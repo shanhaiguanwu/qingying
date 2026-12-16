@@ -720,6 +720,47 @@ void main() {
     );
     expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
   });
+
+  test('206 使用星号未知总长时按无效续传拒绝，不把部分范围当成完整文件', () async {
+    const cut = 1000;
+    const chunk = 500;
+    final part = await _leaveInterruptedPart(temp, apkBytes, cut);
+    final adapter = TestHttpAdapter((options) async {
+      expect(options.headers['Range'], 'bytes=$cut-');
+      return ResponseBody.fromBytes(
+        apkBytes.sublist(cut, cut + chunk),
+        206,
+        headers: {
+          Headers.contentTypeHeader: [
+            'application/vnd.android.package-archive',
+          ],
+          Headers.contentLengthHeader: ['$chunk'],
+          'content-range': ['bytes $cut-${cut + chunk - 1}/*'],
+        },
+      );
+    });
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      downloader.download(
+        testNewerRelease,
+        UpdateChannel.domestic,
+        expectedSha256: apkSha,
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<UpdateException>().having(
+          (error) => error.message,
+          'message',
+          contains('续传范围无效'),
+        ),
+      ),
+    );
+    expect(await part.exists(), false);
+    expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
+  });
 }
 
 String _repeat(String value, int times) => List.filled(times, value).join();

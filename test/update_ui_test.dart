@@ -128,6 +128,8 @@ void main() {
     expect(find.textContaining('来源：国内镜像（gh-proxy.com）'), findsOneWidget);
     expect(find.text('下载并安装'), findsOneWidget);
     expect(find.textContaining('SHA-256'), findsWidgets);
+    expect(find.textContaining('不证明发布者身份'), findsOneWidget);
+    expect(find.textContaining('使用 HTTP 或不可信镜像可能被篡改'), findsOneWidget);
 
     await tester.tap(find.text('稍后'));
     await tester.pumpAndSettle();
@@ -171,6 +173,37 @@ void main() {
 
     expect(installed, [s.updater.downloadedPath]);
     expect(find.textContaining('已打开系统安装界面'), findsOneWidget);
+  });
+
+  testWidgets('就绪对话框按实际下载来源显示，切换通道后不误标自动回退', (tester) async {
+    final s = await _createState(tester);
+    await s.updater.setChannel(UpdateChannel.official);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('来源：GitHub 官方直连'), findsOneWidget);
+    expect(find.textContaining('自动回退'), findsNothing);
+
+    await tester.tap(find.text('下载并安装'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新已下载'), findsOneWidget);
+    expect(find.textContaining('来源：GitHub 官方直连'), findsOneWidget);
+    expect(find.textContaining('自动回退'), findsNothing);
+
+    await s.updater.setChannel(UpdateChannel.domestic);
+    await tester.pumpAndSettle();
+    expect(find.text('更新已下载'), findsOneWidget);
+    expect(find.textContaining('来源：GitHub 官方直连'), findsOneWidget);
+    expect(find.textContaining('自动回退'), findsNothing);
+
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新已下载'), findsOneWidget);
+    expect(find.textContaining('来源：GitHub 官方直连'), findsOneWidget);
+    expect(find.textContaining('自动回退'), findsNothing);
   });
 
   testWidgets('更新通道默认国内镜像，可切换官方或校验自定义前缀', (tester) async {
@@ -391,6 +424,7 @@ void main() {
     final gate = Completer<DownloadedUpdate>();
     final downloader = FakeUpdateDownloader(
       onDownload: (release, channel, expected, progress, token) {
+        progress(2 * 1024 * 1024, -1);
         token?.whenCancel.then((error) {
           if (!gate.isCompleted) gate.completeError(error);
         });
@@ -409,6 +443,8 @@ void main() {
     expect(find.text('后台下载'), findsNothing);
     expect(find.textContaining('退出或系统回收应用会中断下载'), findsOneWidget);
     expect(find.textContaining('更新源支持时从断点续传'), findsOneWidget);
+    expect(find.text('已下载 2.0 MB'), findsOneWidget);
+    expect(find.textContaining('%'), findsNothing);
 
     s.updater.cancelDownload();
     await tester.pumpAndSettle();

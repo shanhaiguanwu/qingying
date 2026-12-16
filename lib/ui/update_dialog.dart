@@ -92,11 +92,8 @@ class _UpdateDialog extends StatelessWidget {
         final downloading = status == AppUpdateStatus.downloading;
         final ready = status == AppUpdateStatus.ready;
         final failed = status == AppUpdateStatus.failed;
-        final source =
-            updater.downloadChannel ??
-            updater.checkedChannel ??
-            updater.channel;
-        final fellBack = source.isOfficial && !updater.channel.isOfficial;
+        final source = updater.sourceChannel;
+        final fellBack = updater.sourceFallbackUsed;
         final title = ready
             ? '更新已下载'
             : failed
@@ -143,6 +140,8 @@ class _UpdateDialog extends StatelessWidget {
                         if (updater.totalBytes > 0)
                           '${formatUpdateBytes(updater.receivedBytes)} / '
                               '${formatUpdateBytes(updater.totalBytes)}',
+                        if (updater.totalBytes == 0)
+                          '已下载 ${formatUpdateBytes(updater.receivedBytes)}',
                         if (updater.downloadProgress != null)
                           '${(updater.downloadProgress! * 100).round()}%',
                       ].join(' · '),
@@ -199,7 +198,8 @@ class _UpdateDialog extends StatelessWidget {
                   Text(
                     '更新会保留现有设置，由系统确认覆盖安装；请勿先卸载。'
                     '下载后会核对更新源提供的 SHA-256（仅用于完整性校验），'
-                    '安装前 Android 还会验证应用签名。',
+                    '不证明发布者身份；使用 HTTP 或不可信镜像可能被篡改、'
+                    '泄露更新请求或无法连接。安装前 Android 还会验证应用签名。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -258,7 +258,7 @@ class _UpdateDialog extends StatelessWidget {
     if (status == AppUpdateStatus.available) {
       return [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => unawaited(_postponeAndClose(context)),
           child: const Text('稍后'),
         ),
         FilledButton(

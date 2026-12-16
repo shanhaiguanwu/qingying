@@ -64,6 +64,7 @@ class AppUpdater extends ChangeNotifier {
   bool _fallback = false;
   String? _error;
   UpdateChannel? _downloadChannel;
+  bool _downloadFallback = false;
   int _received = 0;
   int _total = 0;
   String? _downloadedPath;
@@ -88,6 +89,7 @@ class AppUpdater extends ChangeNotifier {
   bool get fallbackUsed => _fallback;
   String? get error => _error;
   UpdateChannel? get downloadChannel => _downloadChannel;
+  bool get downloadFallbackUsed => _downloadFallback;
   int get receivedBytes => _received;
   int get totalBytes => _total;
   String? get downloadedPath => _downloadedPath;
@@ -104,6 +106,18 @@ class AppUpdater extends ChangeNotifier {
   bool get isChecking => _status == AppUpdateStatus.checking;
   bool get isDownloading => _status == AppUpdateStatus.downloading;
   bool get isReady => _status == AppUpdateStatus.ready;
+
+  /// The source the current dialog should present: the download attempt when
+  /// present, otherwise the completed check, otherwise the current preference.
+  UpdateChannel get sourceChannel =>
+      _downloadChannel ?? _checkedChannel ?? channel;
+
+  /// Whether [sourceChannel] was reached by automatic fallback. This is kept
+  /// separately from the preference because changing channels must not rewrite
+  /// how an existing download/result was actually obtained.
+  bool get sourceFallbackUsed => _downloadChannel != null
+      ? _downloadFallback
+      : _checkedChannel != null && _fallback;
 
   double? get downloadProgress =>
       _total > 0 ? (_received / _total).clamp(0, 1).toDouble() : null;
@@ -150,6 +164,7 @@ class AppUpdater extends ChangeNotifier {
       _release = restored.release;
       _checkedChannel = null;
       _downloadChannel = restored.channel;
+      _downloadFallback = restored.downloadFallback;
       _fallback = false;
       _error = null;
       _installHint = null;
@@ -234,6 +249,7 @@ class AppUpdater extends ChangeNotifier {
       _fallback = false;
       _error = null;
       _lastCheckedAt = null;
+      _downloadFallback = false;
       _downloadedPath = null;
       _downloadedBytes = 0;
       _downloadedSha256 = null;
@@ -283,6 +299,7 @@ class AppUpdater extends ChangeNotifier {
     _fallback = false;
     _error = null;
     _downloadChannel = null;
+    _downloadFallback = false;
     _received = 0;
     _total = 0;
     _downloadedPath = null;
@@ -357,12 +374,12 @@ class AppUpdater extends ChangeNotifier {
     final active = channel;
     // If the mirror failed during the check, go straight to the host that
     // answered. Otherwise follow the channel currently selected by the user.
-    final start = (_fallback && _checkedChannel != null)
-        ? _checkedChannel!
-        : active;
+    final usingCheckedFallback = _fallback && _checkedChannel != null;
+    final start = usingCheckedFallback ? _checkedChannel! : active;
     final channels = <UpdateChannel>[start];
     if (!start.isOfficial) channels.add(UpdateChannel.official);
     _downloadChannel = start;
+    _downloadFallback = usingCheckedFallback;
     _changed();
 
     try {
@@ -371,6 +388,7 @@ class AppUpdater extends ChangeNotifier {
         final candidate = channels[i];
         if (i > 0) {
           _downloadChannel = candidate;
+          _downloadFallback = true;
           _received = 0;
           _total = 0;
           _lastProgressNotify = DateTime.fromMillisecondsSinceEpoch(0);
@@ -419,6 +437,7 @@ class AppUpdater extends ChangeNotifier {
             bytes: file.bytes,
             sha256: file.sha256,
             channel: candidate,
+            downloadFallback: _downloadFallback,
           );
           final saved = await _prefs.setString(
             _pendingUpdateKey,
@@ -493,6 +512,7 @@ class AppUpdater extends ChangeNotifier {
     if (_disposed) return;
     _status = AppUpdateStatus.available;
     _downloadChannel = null;
+    _downloadFallback = false;
     _received = 0;
     _total = 0;
     _error = null;
@@ -570,6 +590,7 @@ class _PendingUpdate {
     required this.bytes,
     required this.sha256,
     required this.channel,
+    required this.downloadFallback,
   });
 
   final ReleaseInfo release;
@@ -577,6 +598,7 @@ class _PendingUpdate {
   final int bytes;
   final String sha256;
   final UpdateChannel channel;
+  final bool downloadFallback;
 
   Map<String, Object?> toJson() => {
     'release': {
@@ -589,6 +611,7 @@ class _PendingUpdate {
     'bytes': bytes,
     'sha256': sha256,
     'downloadChannel': {'id': channel.id, 'prefix': channel.prefix},
+    'downloadFallback': downloadFallback,
   };
 
   static _PendingUpdate? fromJson(Object? raw) {
@@ -597,12 +620,14 @@ class _PendingUpdate {
     final path = raw['path'];
     final bytes = raw['bytes'];
     final sha256 = raw['sha256'];
+    final downloadFallback = raw['downloadFallback'];
     final channel = _channelFromJson(raw['downloadChannel']);
     if (releaseRaw is! Map ||
         path is! String ||
         bytes is! int ||
         bytes <= 0 ||
         sha256 is! String ||
+        (downloadFallback != null && downloadFallback is! bool) ||
         channel == null) {
       return null;
     }
@@ -631,6 +656,7 @@ class _PendingUpdate {
       bytes: bytes,
       sha256: sha256,
       channel: channel,
+      downloadFallback: downloadFallback == true,
     );
   }
 

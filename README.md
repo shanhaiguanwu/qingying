@@ -114,7 +114,7 @@ flutter test --no-pub -d windows --dart-define=PUBLIC_BUILD=true "--dart-define=
 
 ## 测试验证
 
-第 21 版新增应用内更新：修复轮和复审加固后 `flutter analyze` 无问题，`flutter test` 169 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release 编译通过，Windows 可执行文件版本资源仍为 1.0.0+20。Android v21 的修复轮构建已验证通道切换失效、手动刷新、校验配对回退、大小受限下载、断流 Range 续传、待安装状态重启恢复，并在模拟器用本地 v1.2.0+220 夹具覆盖安装成功；复审补齐范围短读、确定性 HTTP 失败清理、缓存路径约束、ready/failed 版本显示和下载中切换通道的重试语义。首轮真实默认国内镜像完整下载线上 v20 APK 并校验的记录保留为历史；v21 尚未发布到 GitHub Releases，详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+第 21 版新增应用内更新：修复轮和两轮复审加固后 `flutter analyze` 无问题，`flutter test` 173 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release 编译通过，Windows 可执行文件版本资源仍为 1.0.0+20。Android v21 的模拟器覆盖安装验收基于修复轮 `cffd511`，验证了通道切换失效、手动刷新、校验配对回退、大小受限下载、断流 Range 续传和待安装状态重启恢复；复审补齐范围短读、确定性 HTTP 失败清理、缓存路径约束、真实来源/回退标记、范围总长、更新提示与未知总长进度显示。首轮真实默认国内镜像完整下载线上 v20 APK 并校验的记录保留为历史；v21 尚未发布到 GitHub Releases，详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 第 20 版验证包括默认构建测试、独立的空片源配置测试，以及慢站搜索、分片并行探测、持续缓冲和历史记录回归。下方保留历史版本的验证范围。
 

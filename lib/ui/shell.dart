@@ -1529,7 +1529,7 @@ Future<void> _checkForAppUpdate(BuildContext context, AppState app) async {
   final source = updater.checkedChannel;
   final via = source == null
       ? ''
-      : source.isOfficial && !updater.channel.isOfficial
+      : updater.sourceFallbackUsed
       ? ' · 已回退 GitHub 官方直连'
       : ' · ${source.label}';
   message(context, '已是最新版本 ${ReleaseVersion.current.label}$via');

@@ -168,35 +168,32 @@ class DioUpdateDownloader implements UpdateDownloader {
       final int total;
       final int? responseLength;
       if (status == 206) {
-        final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$')
+        final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$')
             .firstMatch(response.headers.value('content-range')?.trim() ?? '');
         final start = range == null ? null : int.tryParse(range.group(1)!);
         final end = range == null ? null : int.tryParse(range.group(2)!);
-        final rawTotal = range?.group(3);
-        final rangeTotal = rawTotal == null || rawTotal == '*'
-            ? null
-            : int.tryParse(rawTotal);
+        final rangeTotal = range == null ? null : int.tryParse(range.group(3)!);
         final contentLength = body.contentLength;
         final validRange =
             requestingRange &&
+            rangeTotal != null &&
             start != null &&
             start == existing &&
             end != null &&
             end >= start &&
-            (rangeTotal == null || end < rangeTotal) &&
+            end < rangeTotal &&
             (contentLength < 0 || contentLength == end - start + 1);
         if (!validRange) {
           await _cancelBody(body);
           throw const UpdateException('更新源返回的续传范围无效，已清理未完成的文件。');
         }
-        if ((rangeTotal != null && rangeTotal > maxUpdateBytes) ||
+        if (rangeTotal > maxUpdateBytes ||
             (contentLength >= 0 && existing + contentLength > maxUpdateBytes)) {
           await _cancelBody(body);
           throw UpdateException(_tooLargeMessage);
         }
         receivedBefore = existing;
-        total =
-            rangeTotal ?? (contentLength >= 0 ? existing + contentLength : -1);
+        total = rangeTotal;
         responseLength = contentLength >= 0 ? contentLength : end - start + 1;
       } else {
         // When a server ignores Range the file below is truncated: old partial

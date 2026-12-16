@@ -156,6 +156,13 @@ void main() {
     expect(downloader.expectedHashes, [testReleaseSha, testReleaseSha]);
     expect(updater.status, AppUpdateStatus.ready);
     expect(updater.downloadChannel, UpdateChannel.official);
+    expect(updater.downloadFallbackUsed, true);
+    expect(updater.sourceChannel, UpdateChannel.official);
+    expect(updater.sourceFallbackUsed, true);
+    final pending = jsonDecode(
+      prefs.getString('appUpdatePending')!,
+    ) as Map<String, Object?>;
+    expect(pending['downloadFallback'], true);
     expect(updater.downloadedPath, 'fake/official.apk');
   });
 
@@ -172,6 +179,8 @@ void main() {
     await updater.download();
     expect(downloader.checksumChannels, [UpdateChannel.official]);
     expect(downloader.downloadChannels, [UpdateChannel.official]);
+    expect(updater.downloadFallbackUsed, true);
+    expect(updater.sourceFallbackUsed, true);
   });
 
   test('切换通道会作废在途检查，旧通道结果不能覆盖新通道', () async {
@@ -320,6 +329,60 @@ void main() {
     await third.initialize();
     expect(third.status, AppUpdateStatus.ready);
     expect(third.promptSerial, 0, reason: 'ready 的稍后记录应在重启后继续生效');
+  });
+
+  test('实际回退来源随已校验下载持久化，就绪后切换通道不会改写它', () async {
+    final temp = await Directory.systemTemp.createTemp('qingying_source_test_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final updates = Directory('${temp.path}/updates');
+    await updates.create(recursive: true);
+    final apk = File('${updates.path}/${testNewerRelease.assetName}');
+    final bytes = List<int>.filled(1024, 0x50);
+    await apk.writeAsBytes(bytes);
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) async {
+        if (channel == UpdateChannel.domestic) {
+          throw const UpdateException('国内镜像下载失败');
+        }
+        return DownloadedUpdate(
+          path: apk.path,
+          bytes: bytes.length,
+          sha256: expected,
+        );
+      },
+    );
+    final first = create(
+      downloader: downloader,
+      cacheDirectory: () async => temp,
+    );
+    await first.check();
+    await first.download();
+    expect(first.status, AppUpdateStatus.ready);
+    expect(first.downloadChannel, UpdateChannel.official);
+    expect(first.downloadFallbackUsed, true);
+    final pending = jsonDecode(
+      prefs.getString('appUpdatePending')!,
+    ) as Map<String, Object?>;
+    expect(pending['downloadFallback'], true);
+
+    final second = create(
+      downloader: FakeUpdateDownloader(),
+      cacheDirectory: () async => temp,
+    );
+    await second.initialize();
+    expect(second.status, AppUpdateStatus.ready);
+    expect(second.sourceChannel, UpdateChannel.official);
+    expect(second.sourceFallbackUsed, true);
+    expect(second.downloadFallbackUsed, true);
+
+    await second.setChannel(UpdateChannel.official);
+    expect(second.sourceChannel, UpdateChannel.official);
+    expect(second.sourceFallbackUsed, true);
+    await second.setChannel(UpdateChannel.domestic);
+    expect(second.sourceChannel, UpdateChannel.official);
+    expect(second.sourceFallbackUsed, true);
   });
 
   test('待安装缓存文件缺失或记录损坏时清除记录并清理残余 APK', () async {
@@ -511,12 +574,47 @@ void main() {
     firstDownload.completeError(const UpdateException('官方下载失败'));
     await running;
     expect(updater.status, AppUpdateStatus.failed);
+    expect(updater.downloadFallbackUsed, true);
+    expect(updater.sourceFallbackUsed, true);
 
     await updater.download();
     expect(downloader.checksumChannels.last, custom);
     expect(downloader.downloadChannels.last, custom);
     expect(updater.status, AppUpdateStatus.ready);
     expect(updater.downloadChannel, custom);
+    expect(updater.downloadFallbackUsed, false);
+    expect(updater.sourceChannel, custom);
+    expect(updater.sourceFallbackUsed, false);
+  });
+
+  test('下载中切换通道不会把原本直选的官方来源误标为自动回退', () async {
+    final firstDownload = Completer<DownloadedUpdate>();
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) =>
+          firstDownload.future,
+    );
+    final updater = create(downloader: downloader);
+    await updater.setChannel(UpdateChannel.official);
+    await updater.check();
+    expect(updater.fallbackUsed, false);
+    final running = updater.download();
+    for (var i = 0; i < 20 && downloader.downloadChannels.isEmpty; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(updater.isDownloading, true);
+    expect(downloader.downloadChannels, [UpdateChannel.official]);
+
+    await updater.setChannel(UpdateChannel.custom('https://mirror.example/gh'));
+    expect(updater.downloadChannel, UpdateChannel.official);
+    expect(updater.downloadFallbackUsed, false);
+    expect(updater.sourceChannel, UpdateChannel.official);
+    expect(updater.sourceFallbackUsed, false);
+
+    firstDownload.completeError(const UpdateException('官方下载失败'));
+    await running;
+    expect(updater.status, AppUpdateStatus.failed);
+    expect(updater.sourceChannel, UpdateChannel.official);
+    expect(updater.sourceFallbackUsed, false);
   });
 
   test('安装权限未允许时保留已下载状态，允许后可再次启动安装', () async {
