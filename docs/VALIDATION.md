@@ -1,5 +1,12 @@
 # 验证记录
 
+## 独立仓库迁移时的本地复核（2026-12-16）
+
+- 环境：Windows x64、Flutter 3.47.7 stable、Dart 3.13.5。
+- `flutter analyze`：通过，`No issues found!`。
+- `flutter test`：111 项通过、1 项跳过。
+- 本次复核未执行 APK 构建、Windows 打包或 Android 集成测试，不能视为安装包构建验收。
+
 ## 本次上传前复核（2026-10-21）
 
 - flutter analyze --no-pub：通过，No issues found。

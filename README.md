@@ -1,7 +1,5 @@
 # 清影 · Android 与 Windows 播放客户端
 
-[返回工具目录](../README.md)
-
 ## 介绍
 
 基于 Flutter 的无广告点播与个人片库客户端。Android 端通过原生服务提供后台下载和画中画，Windows x64 端提供桌面播放。直播功能已移除。
@@ -43,7 +41,7 @@ Android 第 20 版默认使用多源直连，保留已配置的 MacCMS 接口。
 
 | 平台 | 下载与安装 | 功能范围 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/Codex_workspace/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/Codex_workspace/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存。旧版可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
+| Android 7.0 及以上 | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存。旧版可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
 | Windows 10/11 x64 | 运行 EXE，或解压安装 ZIP 后运行其中的 EXE。从开始菜单打开清影。[Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速和全屏。后台缓存、画中画和屏幕亮度控制由 Android 端提供。 |
 
 第 20 版可直接覆盖同包名、同签名的旧版，请勿先卸载。历史和收藏按片源区分。当前 Windows 安装包和 Android public.10 从空片源启动。
@@ -56,7 +54,7 @@ Android 第 20 版默认使用多源直连，保留已配置的 MacCMS 接口。
 
 ### Android 环境与构建命令
 
-在 `qingying/` 目录执行以下命令。默认构建和发布的 APK 使用多源直连。若需要仅由用户配置片源的版本，构建时追加 `--dart-define=PUBLIC_BUILD=true`。准备正式分发时请按下方说明配置发布证书。
+在本仓库根目录执行以下命令。默认构建和发布的 APK 使用多源直连。若需要仅由用户配置片源的版本，构建时追加 `--dart-define=PUBLIC_BUILD=true`。准备正式分发时请按下方说明配置发布证书。
 
 本地验证环境：Flutter 3.47.7 / Dart 3.13.5、JDK 21、Android SDK。最低 Android API 24。
 
@@ -76,7 +74,7 @@ Android 第 20 版默认使用多源直连，保留已配置的 MacCMS 接口。
 
 ### Windows x64 公开版
 
-在 Windows 上安装 Flutter、Visual Studio 的 C++ 桌面开发工具、Inno Setup 和 PowerShell 7。已验证 Flutter 3.47.7、Visual Studio 2022 Build Tools 与 Inno Setup 6。然后在 `qingying/` 目录运行：
+在 Windows 上安装 Flutter、Visual Studio 的 C++ 桌面开发工具、Inno Setup 和 PowerShell 7。已验证 Flutter 3.47.7、Visual Studio 2022 Build Tools 与 Inno Setup 6。然后在仓库根目录运行：
 
 ```powershell
 pwsh -NoProfile -File .\windows\release\build.ps1
@@ -156,3 +154,9 @@ release 安装包另已完成签名验证、安装及冷启动检查，实际加
 - `android/app/src/main/kotlin/`：画中画、文件选择和后台下载。
 - `windows/release/`：Windows x64 公开版打包脚本、安装配置与第三方许可。
 - `test/`、`integration_test/`：单元、界面及 Android、Windows 集成验证。
+
+## 仓库与迁移
+
+清影原本位于 [Codex_workspace](https://github.com/shanhaiguanwu/Codex_workspace) 的 `qingying/` 子目录。自 2026-12-16 起迁移为独立仓库，保留了原有提交历史；源码、问题反馈和后续 Android 发行以本仓库为准。
+
+原仓库的 [qingying 目录快照](https://github.com/shanhaiguanwu/Codex_workspace/tree/22ee2715e3de3cd27f768deedada8b9ae4668131/qingying) 仍可用于查阅迁移前的文件。Android public.10 与 Windows 1.0.0 安装包继续由[项目发行页](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases)提供。
