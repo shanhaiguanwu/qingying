@@ -62,3 +62,6 @@ verification/.fixtures/
 
 # Locally recovered protocol material; never publish.
 .local/
+
+# Locally backed-up build artifacts (see dist/README.md)
+/dist/
