@@ -494,6 +494,232 @@ void main() {
     expect(await part.exists(), false);
     expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
   });
+
+  test('206 只返回部分续传范围时保留已收前缀，下一次重试继续到文件尾', () async {
+    const cut = 1000;
+    const chunk = 500;
+    final part = await _leaveInterruptedPart(temp, apkBytes, cut);
+    final partialAdapter = TestHttpAdapter((options) async {
+      expect(options.headers['Range'], 'bytes=$cut-');
+      final bytes = Uint8List.fromList(apkBytes.sublist(cut, cut + chunk));
+      return ResponseBody(
+        Stream.fromIterable([bytes]),
+        206,
+        headers: {
+          Headers.contentTypeHeader: [
+            'application/vnd.android.package-archive',
+          ],
+          Headers.contentLengthHeader: ['$chunk'],
+          'content-range': ['bytes $cut-${cut + chunk - 1}/${apkBytes.length}'],
+        },
+      );
+    });
+    final first = DioUpdateDownloader(
+      dio: _dio(partialAdapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      first.download(
+        testNewerRelease,
+        UpdateChannel.domestic,
+        expectedSha256: apkSha,
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<IncompleteDownloadException>().having(
+          (error) => error.message,
+          'message',
+          contains('仅返回了部分续传范围'),
+        ),
+      ),
+    );
+    expect(await part.exists(), true);
+    expect(await part.length(), cut + chunk);
+    final finalPath = '${temp.path}/updates/${testNewerRelease.assetName}';
+    expect(await File(finalPath).exists(), false);
+
+    final resumedAdapter = TestHttpAdapter((options) async {
+      expect(options.headers['Range'], 'bytes=${cut + chunk}-');
+      final rest = Uint8List.fromList(apkBytes.sublist(cut + chunk));
+      return ResponseBody(
+        Stream.fromIterable([rest]),
+        206,
+        headers: {
+          Headers.contentTypeHeader: [
+            'application/vnd.android.package-archive',
+          ],
+          Headers.contentLengthHeader: ['${rest.length}'],
+          'content-range': [
+            'bytes ${cut + chunk}-${apkBytes.length - 1}/${apkBytes.length}',
+          ],
+        },
+      );
+    });
+    final second = DioUpdateDownloader(
+      dio: _dio(resumedAdapter),
+      directory: () async => temp,
+    );
+    final result = await second.download(
+      testNewerRelease,
+      UpdateChannel.domestic,
+      expectedSha256: apkSha,
+      onProgress: (_, _) {},
+    );
+    expect(result.sha256, apkSha);
+    expect(await File(result.path).readAsBytes(), apkBytes);
+    expect(await part.exists(), false);
+  });
+
+  test('206 声明完整剩余范围但响应提前结束时保留已写前缀，不误报哈希错误', () async {
+    const cut = 1000;
+    const delivered = 600;
+    final part = await _leaveInterruptedPart(temp, apkBytes, cut);
+    final adapter = TestHttpAdapter((options) async {
+      expect(options.headers['Range'], 'bytes=$cut-');
+      return ResponseBody(
+        Stream.fromIterable([
+          Uint8List.fromList(apkBytes.sublist(cut, cut + delivered)),
+        ]),
+        206,
+        headers: {
+          Headers.contentTypeHeader: [
+            'application/vnd.android.package-archive',
+          ],
+          Headers.contentLengthHeader: ['${apkBytes.length - cut}'],
+          'content-range': [
+            'bytes $cut-${apkBytes.length - 1}/${apkBytes.length}',
+          ],
+        },
+      );
+    });
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      downloader.download(
+        testNewerRelease,
+        UpdateChannel.domestic,
+        expectedSha256: apkSha,
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<IncompleteDownloadException>().having(
+          (error) => error.message,
+          'message',
+          contains('提前结束'),
+        ),
+      ),
+    );
+    expect(await part.exists(), true);
+    expect(await part.length(), cut + delivered);
+    expect(
+      await File('${temp.path}/updates/${testNewerRelease.assetName}').exists(),
+      false,
+    );
+  });
+
+  test('已有分片时收到 404 等确定性 HTTP 拒绝会清理分片', () async {
+    const cut = 1000;
+    final part = await _leaveInterruptedPart(temp, apkBytes, cut);
+    final adapter = TestHttpAdapter((options) async {
+      expect(options.headers['Range'], 'bytes=$cut-');
+      return ResponseBody.fromBytes(
+        'not found'.codeUnits,
+        404,
+        headers: {
+          Headers.contentTypeHeader: ['text/plain'],
+          Headers.contentLengthHeader: ['9'],
+        },
+      );
+    });
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      downloader.download(
+        testNewerRelease,
+        UpdateChannel.domestic,
+        expectedSha256: apkSha,
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<UpdateException>().having(
+          (error) => error.message,
+          'message',
+          contains('HTTP 404'),
+        ),
+      ),
+    );
+    expect(await part.exists(), false);
+    expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
+  });
+
+  test('不足四字节的 PK 前缀即使是源声明的哈希也不能作为 APK 通过', () async {
+    final short = Uint8List.fromList([0x50, 0x4B]);
+    final adapter = TestHttpAdapter(
+      (options) async => _response(
+        short,
+        contentType: 'application/vnd.android.package-archive',
+      ),
+    );
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      downloader.download(
+        testNewerRelease,
+        UpdateChannel.domestic,
+        expectedSha256: sha256.convert(short).toString(),
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<UpdateException>().having(
+          (error) => error.message,
+          'message',
+          contains('不是有效安装包'),
+        ),
+      ),
+    );
+    expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
+  });
+
+  test('响应字节超过 Content-Length 声明时拒绝并清理分片', () async {
+    final adapter = TestHttpAdapter((options) async {
+      return ResponseBody(
+        Stream.fromIterable([apkBytes]),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [
+            'application/vnd.android.package-archive',
+          ],
+          Headers.contentLengthHeader: ['${apkBytes.length - 10}'],
+        },
+      );
+    });
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      downloader.download(
+        testNewerRelease,
+        UpdateChannel.domestic,
+        expectedSha256: apkSha,
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<UpdateException>().having(
+          (error) => error.message,
+          'message',
+          contains('响应长度超过声明范围'),
+        ),
+      ),
+    );
+    expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
+  });
 }
 
 String _repeat(String value, int times) => List.filled(times, value).join();

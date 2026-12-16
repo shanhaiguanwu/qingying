@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,7 @@ void main() {
     ReleaseFeedClient? client,
     UpdateDownloader? downloader,
     Future<InstallUpdateOutcome> Function(String path)? installer,
+    Future<Directory> Function()? cacheDirectory,
     bool supported = true,
   }) {
     final updater = AppUpdater(
@@ -30,6 +32,7 @@ void main() {
       client: client ?? FakeReleaseFeed(),
       downloader: downloader ?? FakeUpdateDownloader(),
       installer: installer ?? (_) async => InstallUpdateOutcome.started,
+      cacheDirectory: cacheDirectory,
       supported: supported,
     );
     addTearDown(updater.dispose);
@@ -291,6 +294,7 @@ void main() {
     final second = create(
       client: feed,
       downloader: secondDownloader,
+      cacheDirectory: () async => temp,
       installer: (path) async {
         installed = path;
         return InstallUpdateOutcome.started;
@@ -312,7 +316,7 @@ void main() {
     expect(installed, apk.path);
 
     await second.postponeCurrent();
-    final third = create();
+    final third = create(cacheDirectory: () async => temp);
     await third.initialize();
     expect(third.status, AppUpdateStatus.ready);
     expect(third.promptSerial, 0, reason: 'ready 的稍后记录应在重启后继续生效');
@@ -340,6 +344,56 @@ void main() {
     expect(prefs.getString('appUpdatePending'), isNull);
     expect(thirdDownloader.pruneCalls, [null]);
     expect(thirdDownloader.pruneWithPartials, [true]);
+  });
+
+  test('待安装记录指向缓存 updates 外的同名同长文件时不会恢复为 ready', () async {
+    final temp = await Directory.systemTemp.createTemp('qingying_path_test_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final appUpdates = Directory('${temp.path}/updates');
+    await appUpdates.create(recursive: true);
+    final apk = File('${appUpdates.path}/${testNewerRelease.assetName}');
+    final bytes = List<int>.filled(1024, 0x50);
+    await apk.writeAsBytes(bytes);
+    final firstDownloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) async =>
+          DownloadedUpdate(
+            path: apk.path,
+            bytes: bytes.length,
+            sha256: expected,
+          ),
+    );
+    final first = create(
+      downloader: firstDownloader,
+      cacheDirectory: () async => temp,
+    );
+    await first.check();
+    await first.download();
+    expect(first.status, AppUpdateStatus.ready);
+
+    final outsideUpdates = Directory('${temp.path}/outside/updates');
+    await outsideUpdates.create(recursive: true);
+    final outsideApk = File(
+      '${outsideUpdates.path}/${testNewerRelease.assetName}',
+    );
+    await outsideApk.writeAsBytes(bytes);
+    final pending = jsonDecode(
+      prefs.getString('appUpdatePending')!,
+    ) as Map<String, Object?>;
+    pending['path'] = outsideApk.path;
+    await prefs.setString('appUpdatePending', jsonEncode(pending));
+
+    final secondDownloader = FakeUpdateDownloader();
+    final second = create(
+      downloader: secondDownloader,
+      cacheDirectory: () async => temp,
+    );
+    await second.initialize();
+    expect(second.status, AppUpdateStatus.idle);
+    expect(second.downloadedPath, isNull);
+    expect(prefs.getString('appUpdatePending'), isNull);
+    expect(secondDownloader.pruneWithPartials, [true]);
   });
 
   test('SHA-256 校验失败不会进入可安装状态，也不会调用安装器', () async {
@@ -418,6 +472,51 @@ void main() {
     expect(downloader.downloadChannels, isEmpty);
     expect(downloader.pruneCalls, [null]);
     expect(downloader.pruneWithPartials, [true]);
+  });
+
+  test('下载中切换通道后，失败重试遵循新通道而不是旧元数据回退来源', () async {
+    final firstDownload = Completer<DownloadedUpdate>();
+    var downloadCalls = 0;
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) {
+        downloadCalls++;
+        if (downloadCalls == 1) return firstDownload.future;
+        return Future.value(
+          DownloadedUpdate(
+            path: 'fake/${release.assetName}',
+            bytes: 1024,
+            sha256: expected,
+          ),
+        );
+      },
+    );
+    final updater = create(
+      client: FakeReleaseFeed(channel: UpdateChannel.official, fallback: true),
+      downloader: downloader,
+    );
+    await updater.check();
+    expect(updater.fallbackUsed, true);
+    final running = updater.download();
+    for (var i = 0; i < 20 && downloader.downloadChannels.isEmpty; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(updater.isDownloading, true);
+    expect(downloader.downloadChannels, [UpdateChannel.official]);
+
+    final custom = UpdateChannel.custom('https://mirror.example/gh');
+    await updater.setChannel(custom);
+    expect(updater.isDownloading, true);
+    expect(updater.fallbackUsed, false);
+    expect(updater.checkedChannel, isNull);
+    firstDownload.completeError(const UpdateException('官方下载失败'));
+    await running;
+    expect(updater.status, AppUpdateStatus.failed);
+
+    await updater.download();
+    expect(downloader.checksumChannels.last, custom);
+    expect(downloader.downloadChannels.last, custom);
+    expect(updater.status, AppUpdateStatus.ready);
+    expect(updater.downloadChannel, custom);
   });
 
   test('安装权限未允许时保留已下载状态，允许后可再次启动安装', () async {

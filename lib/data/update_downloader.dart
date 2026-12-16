@@ -20,6 +20,12 @@ class DownloadedUpdate {
   final String sha256;
 }
 
+/// A valid, resumable prefix was written, but the response did not finish the
+/// requested range. The partial file must survive so a retry can continue it.
+class IncompleteDownloadException extends UpdateException {
+  const IncompleteDownloadException(super.message);
+}
+
 abstract interface class UpdateDownloader {
   Future<String> checksum(
     ReleaseInfo release,
@@ -160,6 +166,7 @@ class DioUpdateDownloader implements UpdateDownloader {
       }
       final int receivedBefore;
       final int total;
+      final int? responseLength;
       if (status == 206) {
         final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$')
             .firstMatch(response.headers.value('content-range')?.trim() ?? '');
@@ -190,6 +197,7 @@ class DioUpdateDownloader implements UpdateDownloader {
         receivedBefore = existing;
         total =
             rangeTotal ?? (contentLength >= 0 ? existing + contentLength : -1);
+        responseLength = contentLength >= 0 ? contentLength : end - start + 1;
       } else {
         // When a server ignores Range the file below is truncated: old partial
         // bytes must never be prepended to a fresh full response.
@@ -199,6 +207,7 @@ class DioUpdateDownloader implements UpdateDownloader {
           throw UpdateException(_tooLargeMessage);
         }
         receivedBefore = 0;
+        responseLength = body.contentLength >= 0 ? body.contentLength : null;
       }
       var received = receivedBefore;
       final sink = part.openWrite(
@@ -221,6 +230,16 @@ class DioUpdateDownloader implements UpdateDownloader {
         await sink.close();
       }
       if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
+      final responseBytes = received - receivedBefore;
+      if (responseLength != null && responseBytes > responseLength) {
+        throw const UpdateException('更新源返回的响应长度超过声明范围，已清理未完成的文件。');
+      }
+      if (responseLength != null && responseBytes < responseLength) {
+        throw const IncompleteDownloadException('下载响应提前结束，已保留分片，请重试继续下载。');
+      }
+      if (total >= 0 && received < total) {
+        throw const IncompleteDownloadException('更新源仅返回了部分续传范围，已保留分片，请重试继续下载。');
+      }
       final bytes = await part.length();
       if (bytes == 0 || !await _looksLikeZip(part)) {
         throw const UpdateException('下载的文件不是有效安装包，可能被镜像返回了错误页面。');
@@ -242,7 +261,12 @@ class DioUpdateDownloader implements UpdateDownloader {
         await _delete(part);
         rethrow;
       }
+      if (error.type == DioExceptionType.badResponse) await _delete(part);
       throw UpdateException('下载更新失败：${describeDioError(error)}');
+    } on IncompleteDownloadException {
+      // Keep the prefix for Range resume instead of reporting it as a bad
+      // checksum or a corrupt range.
+      rethrow;
     } on UpdateException {
       // Size limits, bad ZIP headers and checksum mismatches describe an
       // unusable partial. Network failures take the DioException path above
@@ -308,11 +332,10 @@ Future<bool> _looksLikeZip(File file) async {
   final handle = await file.open();
   try {
     final header = await handle.read(4);
-    return header.length >= 2 &&
+    return header.length == 4 &&
         header[0] == 0x50 &&
         header[1] == 0x4B &&
-        (header.length < 4 ||
-            (header[2] == 0x03 && header[3] == 0x04) ||
+        ((header[2] == 0x03 && header[3] == 0x04) ||
             (header[2] == 0x05 && header[3] == 0x06));
   } finally {
     await handle.close();

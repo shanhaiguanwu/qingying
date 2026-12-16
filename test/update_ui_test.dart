@@ -342,6 +342,51 @@ void main() {
     expect(s.prefs.getInt('appUpdateSkippedBuild'), 220);
   });
 
+  testWidgets('ready 与 failed 对话框在发布标题不含版本时仍显示新旧版本', (tester) async {
+    final plainTitleRelease = ReleaseInfo(
+      version: const ReleaseVersion(1, 2, 0, 220),
+      tag: 'qingying-v1.2.0-220',
+      title: '修复若干问题',
+      notes: '',
+      publishedAt: DateTime.utc(2026, 12, 20),
+    );
+    final readyState = await _createState(
+      tester,
+      feed: FakeReleaseFeed(release: plainTitleRelease),
+    );
+    await _pumpSettings(tester, readyState.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载并安装'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新已下载'), findsOneWidget);
+    expect(find.text('当前版本 1.0.0（20）'), findsOneWidget);
+    expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('修复若干问题'), findsOneWidget);
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+
+    final failedState = await _createState(
+      tester,
+      feed: FakeReleaseFeed(release: plainTitleRelease),
+      downloader: FakeUpdateDownloader(
+        onDownload: (release, channel, expected, progress, token) async =>
+            throw const UpdateException('测试下载失败'),
+      ),
+    );
+    await _pumpSettings(tester, failedState.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载并安装'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新未完成'), findsOneWidget);
+    expect(find.text('当前版本 1.0.0（20）'), findsOneWidget);
+    expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('修复若干问题'), findsOneWidget);
+  });
+
   testWidgets('下载中只承诺应用内继续，说明退出应用会中断并可在重试时续传', (tester) async {
     final gate = Completer<DownloadedUpdate>();
     final downloader = FakeUpdateDownloader(

@@ -115,6 +115,13 @@ class _UpdateDialog extends StatelessWidget {
                     '当前版本 ${ReleaseVersion.current.label}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
+                  if (ready || failed) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '新版本 ${release.version.name}（${release.version.build}）',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ],
                   if (release.title.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(

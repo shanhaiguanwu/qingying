@@ -1,6 +1,6 @@
 # 清影 Android 应用内更新（1.1.0 / 第 21 版）
 
-日期：2026-12-16（Asia/Shanghai）。对象是独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述修复轮后的当前行为，首轮实现记录单独标为历史。
+日期：2026-12-16（Asia/Shanghai）。对象是独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。复审加固在现有分支继续更新。本文件描述当前行为，首轮实现记录单独标为历史。
 
 ## 结论与发布状态
 
@@ -43,8 +43,8 @@
 
 - 用户明确点击“下载并安装”后才下载 APK。下载上限为 **256 MiB**（`maxUpdateBytes`，可按构造参数调整）：先检查响应声明的 `Content-Length`，再流式累计检查实际写入字节，未知长度也受限制。超限会取消响应并清理分片，不留下可安装文件。
 - 文件流式写入应用缓存 `updates/` 下与 URL 和预期 SHA-256 绑定的 `<资产名>.<key>.part`；只有完整校验通过才重命名为最终 `<资产名>` 并进入待安装状态。界面显示已下载/总字节、百分比；关闭弹窗不取消下载，进度仍可从设置进入。
-- 网络中断或进程被杀后保留当前分片。下一次用户点击下载时如更新源支持 `Range`，用 `Range: bytes=<已有长度>-` 请求并从该分片续传；验证 `206`、`Content-Range` 起点/范围、总大小和实际响应长度，并继续执行同一大小上限。服务端忽略 Range 返回 `200` 时截断重写，不把完整响应追加到旧分片；`416` 或无效续传范围会清理分片并给出可重试错误。不同版本、通道或预期哈希不会复用彼此的分片。
-- 下载后拒绝 HTML 页面、空文件和无效 ZIP 头，计算完整文件的 SHA-256。取消、网络以外的确定性失败（超限、无效响应、HTML、校验不符等）或无效续传都会清理当前分片；连接中断/超时保留分片等待续传。取消下载还会移除待安装记录并清理分片，不进入可安装状态。
+- 网络中断或进程被杀后保留当前分片。下一次用户点击下载时如更新源支持 `Range`，用 `Range: bytes=<已有长度>-` 请求并从该分片续传；验证 `206`、`Content-Range` 起点/范围、总大小和实际响应长度，并继续执行同一大小上限。服务端忽略 Range 返回 `200` 时截断重写，不把完整响应追加到旧分片；`416` 或无效续传范围会清理分片并给出可重试错误。服务端只返回未到文件尾的部分 `206`，或响应提前结束、没有达到声明的单段/总长度时，保留已收到的有效前缀并提示重试；下一次重试从新的分片长度继续请求 Range，不把它误报为 SHA-256 不符。不同版本、通道或预期哈希不会复用彼此的分片。
+- 下载后拒绝 HTML 页面、空文件和不足四字节或不匹配 `PK\x03\x04`/`PK\x05\x06` 的 ZIP 头，计算完整文件的 SHA-256。取消、网络以外的确定性失败（超限、无效响应、HTML、校验不符、响应超出声明长度等）或无效续传都会清理当前分片；`404`/`410` 等非 2xx HTTP 拒绝也清理当前分片；连接中断/超时保留分片等待续传。取消下载还会移除待安装记录并清理分片，不进入可安装状态。
 - 拿到 100% 后哈希仍可能持续数秒，此间取消也不会把文件重命名交付。只有校验通过、保存 `appUpdatePending` 成功后才进入“更新已下载”；保存失败作为下载失败提示，不暴露可安装路径。成功或取消后更新缓存清理不会误删当前待安装 APK。
 - 校验通过才由原生 `installUpdate` 处理：只允许规范化后位于 `cacheDir/updates/` 内的 `.apk`，通过 `FileProvider`（authority `${applicationId}.updatefileprovider`）授予临时只读 URI，以 `ACTION_VIEW` 拉起 Android 包安装器。原生桥接把结果解析为强类型 `InstallUpdateOutcome.started` 或 `InstallUpdateOutcome.permissionRequired`；原生返回未知字符串或 null 时抛出 `PlatformException(code: invalid_install_result)`，不再静默当作“无权限”。
 - 未授权“安装未知应用”时打开系统对应设置页并返回 `permission`，界面提示允许后返回再点“安装更新”。`REQUEST_INSTALL_PACKAGES` 已声明；实际签名和覆盖安装确认由 Android 系统完成。
@@ -65,31 +65,36 @@
 ### 静态与自动化测试
 
 - `dart format`：本次改动的 Dart 文件已格式化；`flutter analyze`：通过，`No issues found!`。
-- `flutter test --reporter expanded`：**161 项通过、1 项跳过**。首轮为 142 项通过、1 项跳过，修复轮新增 19 项通过测试，覆盖：通道切换使旧检查失效（含手动检查在途切换后不弹旧结果、不误报已是最新）；可更新/最新/失败状态下手动重查；并发手动检查共用请求且只弹一个对话框；待安装状态“稍后”持久化并在重启后保留；启动恢复待安装文件、缺失/损坏记录清理；镜像校验值格式正确但 APK 错误时官方回退会重取官方校验；两侧通道错误合并；下载 `Content-Length` 声明超限与未知长度流式超限；取消下载或取消校验清理分片；校验绑定分片在断流后由新下载器用 Range 续传、服务端忽略 Range 时重写、无效 `206` 清理；安装结果 `started`/`permission`/非法字符串/null；关于页显示实际安装版本；两层版本常量与 `android/version.properties`/`pubspec.yaml` 对齐。
+- `flutter test --reporter expanded`：**169 项通过、1 项跳过**。首轮为 142 项通过、1 项跳过，首轮修复新增 19 项通过测试；复审加固新增 8 项通过测试：仅返回部分 `206` 时保留前缀且下一次 Range 续传完成、`206` 提前结束保留分片而不误报哈希、响应超过 `Content-Length` 拒绝并清理、已有分片遇到 `HTTP 404` 清理、两字节 `PK` 不能冒充 APK、待安装路径位于缓存 `updates/` 之外时拒绝恢复、下载中切换通道后重试遵循新通道、ready/failed 对话框标题不含版本时仍显示新旧版本。修复轮已有覆盖：通道切换使旧检查失效（含手动检查在途切换后不弹旧结果、不误报已是最新）；可更新/最新/失败状态下手动重查；并发手动检查共用请求且只弹一个对话框；待安装状态“稍后”持久化并在重启后保留；启动恢复待安装文件、缺失/损坏记录清理；镜像校验值格式正确但 APK 错误时官方回退会重取官方校验；两侧通道错误合并；下载 `Content-Length` 声明超限与未知长度流式超限；取消下载或取消校验清理分片；校验绑定分片在断流后由新下载器用 Range 续传、服务端忽略 Range 时重写、无效 `206` 清理；安装结果 `started`/`permission`/非法字符串/null；关于页显示实际安装版本；两层版本常量与 `android/version.properties`/`pubspec.yaml` 对齐。
 - `flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart`：通过。`flutter build windows --release`：通过；`build/windows/x64/runner/Release/qingying.exe` 的 `FileVersion` 与 `ProductVersion` 均为 **`1.0.0+20`**，确认 Android 升版不再改动 Windows 版本资源。Windows 端没有新增更新设置或行为，本轮没有启动 Windows 界面做手工回归。
 - 未在自动化测试中模拟真实 Android 进程被系统杀死后的下载续传；续传由真实临时文件、可抛出断流异常的 HTTP 适配器和全新下载器实例验证。通道竞态、错误校验配对的官方回退、大小上限、取消清理同样由单元/界面测试验证。
-- 一次全量运行曾在既有的 `test/hls_ads_test.dart` 文件重命名断言遇到 Windows `PathAccessException`（临时 `tasks.json.tmp` 被拒绝访问）；单独重跑 4 项通过，随后全量 161 通过/1 跳过。该失败与更新功能无关，但保留记录。
+- 修复轮一次全量运行曾在既有的 `test/hls_ads_test.dart` 文件重命名断言遇到 Windows `PathAccessException`（临时 `tasks.json.tmp` 被拒绝访问）；单独重跑 4 项通过，随后全量 161 通过/1 跳过。复审加固后最终全量 169 通过/1 跳过。该失败与更新功能无关，但保留记录。
 
 ### 构建与版本约束
 
 - 修复后 `flutter build apk --release` 成功；`aapt dump badging` 显示 `app.qingying.qingying`、`versionName=1.1.0`、`versionCode=21`、minSdk 24、targetSdk 36，原生码 `arm64-v8a`、`armeabi-v7a`、`x86_64`。文件大小 **106,682,421 B**。
-- 最终源码重建并归档的 `dist/qingying-1.1.0-21-release.apk` SHA-256：`dfebee74613a097e8d9c9a0e74133750de5bcb098b8eb498822dec385b0e95b2`。
+- 复审加固后重建并归档的 `dist/qingying-1.1.0-21-release.apk` SHA-256：`074624847ff8aa0214467a2e4f1ab99ddf1e748b9bfe9087c52c1ca47e3bbbf0`。
 - `apksigner verify --verbose --print-certs`：通过，APK Signature Scheme v2；证书 `CN=Qingying, O=Qingying, C=CN`，证书 SHA-256 指纹 `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae`（与 v20 相同）。
 - `flutter build apk --release --split-per-abi --target-platform android-x64 --no-pub` 在 Gradle 配置阶段按预期失败，错误为“清影应用内更新只支持 universal APK：请运行 flutter build apk --release，不要使用 --split-per-abi。”，没有产出 split APK。
-- 用上述 Gradle 属性从最终源码覆盖构建本地夹具成功，`aapt` 显示 `versionName=1.2.0`、`versionCode=220`，大小 **106,682,421 B**、SHA-256 `e33ac8ef4f01a28b5a313b2c68aa3737fee246e55862e12545262c4666d281c8`；仅存于 `build/verification/update-e2e/`，没有上传或归档为发行包。最终工作区/归档 APK 已恢复为 v21。
+- 用上述 Gradle 属性从复审加固后的源码覆盖构建本地夹具成功，`aapt` 显示 `versionName=1.2.0`、`versionCode=220`，大小 **106,682,421 B**、SHA-256 `04131298943099e4c93fb564d74b0fa78f37eca443484a2ec2212b4a023d6085`；仅存于 `build/verification/update-e2e/`，没有上传或归档为发行包。最终工作区/归档 APK 已恢复为 v21。
 
-### 模拟器修复流程（本地 v1.2.0+220 夹具，非 GitHub Release）
+### 修复轮模拟器验收（`cffd511` 构建，本地 v1.2.0+220 夹具，非 GitHub Release）
 
 模拟器 `emulator-5554`（Medium_Phone，Android 17 / API 37，x86_64）通过主机 `http://10.0.2.2:18767/` 上的 Node 夹具（Atom、校验文件、v220 APK）验收。较早的修复候选先走通：手动检查发现更新；点“稍后”后设置行保留已下载的 v220；再次点击应用更新时夹具记录的 Atom 请求数从 4 增到 5 并再次显示对话框；下载并校验；强制停止重启后 Atom 请求数保持 5、待安装包直接恢复；系统确认后覆盖安装为 `versionCode=220`/`versionName=1.2.0`。该候选用于发现并补上最后两处取消/过期提示加固；随后从最终源码重新构建 v21 与夹具并复核。
 
-最终源码构建的复核：
+修复轮源码 `cffd511` 构建的复核：
 
-1. 卸载旧夹具数据后全新安装最终 v21（归档哈希 `dfebee…`）；“我的 → 更新”显示当前 `1.1.0（21）`、“国内镜像（默认）”。切换为 `自定义镜像` 指向本地 Node 夹具，手动检查得到 `发现新版本 1.2.0（220）`、当前 `1.1.0（21）`、最终夹具 SHA-256 `e33ac8ef…`、自定义来源、发布说明和完整性说明。
+1. 卸载旧夹具数据后全新安装该轮 v21（归档哈希 `dfebee…`）；“我的 → 更新”显示当前 `1.1.0（21）`、“国内镜像（默认）”。切换为 `自定义镜像` 指向本地 Node 夹具，手动检查得到 `发现新版本 1.2.0（220）`、当前 `1.1.0（21）`、该轮夹具 SHA-256 `e33ac8ef…`、自定义来源、发布说明和完整性说明。
 2. 点“下载并安装”。最终构建的下载对话框不出现“后台下载”，显示关闭弹窗不中断当前进程下载、退出/系统回收会中断且重试可在源支持时续传；夹具收到所选通道的 `.sha256` 和 APK 请求。约 50 秒后（含手机端哈希）显示“安装包已下载，SHA-256 校验通过，可以安装。”和“安装更新”。
 3. 点“稍后”：待安装记录和 v220 文件保留，设置行显示“新版本 1.2.0（220） 已下载，点击安装”。强制停止并重启应用，夹具 Atom 请求总数保持 6 不变、未自动弹窗；进入“我的 → 更新”仍显示已下载的 v220。点击该行直接恢复待安装对话框，未重新请求 Atom、校验或 APK，也不重新下载。
 4. 点“安装更新”跳到系统的清影“Install unknown apps”设置页；允许后返回应用并再次点“安装更新”，系统显示 “Update this app? 清影”。确认 “Update” 后显示 “App updated”；`dumpsys package app.qingying.qingying` 显示 `versionCode=220`、`versionName=1.2.0`。这是同一包名、同一签名的本地夹具覆盖安装，完成后没有修改线上 Release。
 
-人工证据保存在 `build/verification/repair-e2e-final/`（最终构建的 `available.png`、`ready.png`、`restored.png`、`updated.png` 与相应 UI dump）及 `build/verification/repair-e2e/`（较早候选），属于本地验证材料，不提交源码仓库。模拟器最终安装的是本地 v220 夹具。
+人工证据保存在 `build/verification/repair-e2e-final/`（修复轮构建的 `available.png`、`ready.png`、`restored.png`、`updated.png` 与相应 UI dump）及 `build/verification/repair-e2e/`（较早候选），属于本地验证材料，不提交源码仓库。该次模拟器最终安装的是本地 v220 夹具。
+
+### 复审加固与证据边界
+
+- 独立 Standards/Spec 复审确认了 6 项规格偏差并已修复：`206` 仅返回部分范围或响应提前结束时的实际字节数/总长度核对（保留有效前缀供下一次 Range 继续）；非 2xx 确定性 HTTP 拒绝清理分片；不足四字节的 `PK` 不当成 ZIP；待安装记录必须位于实际应用缓存 `updates/`；ready/failed 对话框始终显示新旧版本；下载中切换通道后重试按新通道执行。新增 8 项回归测试，最终全量 **169 通过、1 跳过**。
+- 复审后重新执行 `flutter analyze`、全量 `flutter test`、`PUBLIC_BUILD` 测试、Android release 与 Windows release 构建；最终归档（`0746248…`）和本地夹具（`0413129…`）均从复审代码重新构建。上述模拟器安装验收是在修复轮 `cffd511` 构建上完成，没有在复审后的新 APK 上重新跑完整设备流程；复审新增边界由自动化测试覆盖，设备结论不冒充最新构建的实测。
 
 ### 限制与未验证项
 

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/release_update.dart';
@@ -34,10 +35,12 @@ class AppUpdater extends ChangeNotifier {
     ReleaseFeedClient? client,
     UpdateDownloader? downloader,
     Future<InstallUpdateOutcome> Function(String path)? installer,
+    Future<Directory> Function()? cacheDirectory,
     bool? supported,
   }) : _client = client ?? DioReleaseFeedClient(),
        _downloader = downloader ?? DioUpdateDownloader(),
        _installer = installer ?? NativeBridge.installUpdate,
+       _cacheDirectory = cacheDirectory ?? getTemporaryDirectory,
        supported = supported ?? (!kIsWeb && Platform.isAndroid);
 
   static const _channelKey = 'appUpdateChannel';
@@ -49,6 +52,7 @@ class AppUpdater extends ChangeNotifier {
   final ReleaseFeedClient _client;
   final UpdateDownloader _downloader;
   final Future<InstallUpdateOutcome> Function(String path) _installer;
+  final Future<Directory> Function() _cacheDirectory;
 
   /// Supports installing an Android APK. Other platforms keep the existing
   /// Android release channel out of their settings UI.
@@ -168,14 +172,19 @@ class AppUpdater extends ChangeNotifier {
   Future<bool> _isPendingFileValid(_PendingUpdate pending) async {
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(pending.sha256) ||
         pending.bytes <= 0 ||
+        !p.isAbsolute(pending.path) ||
         p.basename(pending.path) != pending.release.version.assetName ||
         p.basename(p.dirname(pending.path)) != 'updates') {
       return false;
     }
     try {
-      final file = File(pending.path);
+      final root = await _cacheDirectory();
+      final expectedDirectory = p.normalize(p.join(root.path, 'updates'));
+      final normalizedPath = p.normalize(pending.path);
+      if (!p.equals(p.dirname(normalizedPath), expectedDirectory)) return false;
+      final file = File(normalizedPath);
       return await file.exists() && await file.length() == pending.bytes;
-    } on FileSystemException {
+    } on Exception {
       return false;
     }
   }
@@ -229,6 +238,11 @@ class AppUpdater extends ChangeNotifier {
       _downloadedBytes = 0;
       _downloadedSha256 = null;
       _installHint = null;
+    } else if (_downloadFuture != null) {
+      // Keep the active download and its partial, but a later retry must follow
+      // the newly selected channel instead of the old metadata fallback.
+      _fallback = false;
+      _checkedChannel = null;
     }
     _changed();
   }
@@ -375,16 +389,14 @@ class AppUpdater extends ChangeNotifier {
           );
         } catch (error) {
           if (token.isCancelled) {
-            await _discardPendingUpdate();
-            _finishCancelled();
+            await _finishCancelledDownload();
             return;
           }
           failures.add('${candidate.label}：${_errorText(error)}');
           continue;
         }
         if (token.isCancelled) {
-          await _discardPendingUpdate();
-          _finishCancelled();
+          await _finishCancelledDownload();
           return;
         }
 
@@ -398,8 +410,7 @@ class AppUpdater extends ChangeNotifier {
           );
           if (_disposed) return;
           if (token.isCancelled) {
-            await _discardPendingUpdate();
-            _finishCancelled();
+            await _finishCancelledDownload();
             return;
           }
           final pending = _PendingUpdate(
@@ -418,15 +429,13 @@ class AppUpdater extends ChangeNotifier {
           }
           if (_disposed) return;
           if (token.isCancelled) {
-            await _discardPendingUpdate();
-            _finishCancelled();
+            await _finishCancelledDownload();
             return;
           }
           await _pruneCache(keepPath: file.path, includePartials: true);
           if (_disposed) return;
           if (token.isCancelled) {
-            await _discardPendingUpdate();
-            _finishCancelled();
+            await _finishCancelledDownload();
             return;
           }
           _downloadedPath = file.path;
@@ -441,16 +450,14 @@ class AppUpdater extends ChangeNotifier {
           return;
         } catch (error) {
           if (token.isCancelled) {
-            await _discardPendingUpdate();
-            _finishCancelled();
+            await _finishCancelledDownload();
             return;
           }
           failures.add('${candidate.label}：${_errorText(error)}');
         }
       }
       if (token.isCancelled) {
-        await _discardPendingUpdate();
-        _finishCancelled();
+        await _finishCancelledDownload();
         return;
       }
       throw UpdateException(
@@ -459,8 +466,7 @@ class AppUpdater extends ChangeNotifier {
     } catch (error) {
       if (_disposed) return;
       if (token.isCancelled) {
-        await _discardPendingUpdate();
-        _finishCancelled();
+        await _finishCancelledDownload();
         return;
       }
       _status = AppUpdateStatus.failed;
@@ -482,7 +488,8 @@ class AppUpdater extends ChangeNotifier {
     }
   }
 
-  void _finishCancelled() {
+  Future<void> _finishCancelledDownload() async {
+    await _discardPendingUpdate();
     if (_disposed) return;
     _status = AppUpdateStatus.available;
     _downloadChannel = null;
