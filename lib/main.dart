@@ -43,6 +43,7 @@ class _BootstrapState extends State<Bootstrap> {
       await LibraryStore.open(),
     );
     await state.restoreSession();
+    await state.updater.initialize();
     unawaited(state.updater.checkOnLaunch());
     return state;
   }
@@ -59,7 +60,7 @@ class _BootstrapState extends State<Bootstrap> {
         if (installed != null) ReleaseVersion.current = installed;
       }
     } on PlatformException {
-      // Keep the values compiled from pubspec if package metadata is absent.
+      // Keep the platform's compiled fallback if package metadata is absent.
     } on MissingPluginException {
       // Non-Android hosts do not provide the platform channel.
     }

@@ -43,16 +43,24 @@ String formatUpdateBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
+final Expando<bool> _updateDialogOpen = Expando<bool>();
+
 /// Shows the update dialog. Dismissing an available (not downloaded) update
 /// remembers this build so only a newer release prompts again at launch.
 Future<void> showUpdateDialog(BuildContext context, AppUpdater updater) async {
-  await showDialog<void>(
-    context: context,
-    barrierDismissible: true,
-    builder: (_) => _UpdateDialog(updater: updater),
-  );
-  if (updater.status == AppUpdateStatus.available && updater.hasUpdate) {
-    await updater.postponeCurrent();
+  if (!context.mounted || _updateDialogOpen[updater] == true) return;
+  _updateDialogOpen[updater] = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (_) => _UpdateDialog(updater: updater),
+    );
+    if (updater.status == AppUpdateStatus.available && updater.hasUpdate) {
+      await updater.postponeCurrent();
+    }
+  } finally {
+    _updateDialogOpen[updater] = false;
   }
 }
 
@@ -134,7 +142,11 @@ class _UpdateDialog extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 4),
-                    const Text('取消弹窗或点“后台下载”不会中断下载，进度可在设置中查看。'),
+                    const Text(
+                      '关闭弹窗不会中断应用内的下载，进度可在设置中查看。'
+                      '退出或系统回收应用会中断下载；之后再次点“下载并安装”会重试，'
+                      '更新源支持时从断点续传。',
+                    ),
                   ],
                   if (failed) ...[
                     const SizedBox(height: 14),
@@ -179,7 +191,8 @@ class _UpdateDialog extends StatelessWidget {
                   const SizedBox(height: 14),
                   Text(
                     '更新会保留现有设置，由系统确认覆盖安装；请勿先卸载。'
-                    '下载后会先核对发布页提供的 SHA-256，并再次由系统校验应用签名。',
+                    '下载后会核对更新源提供的 SHA-256（仅用于完整性校验），'
+                    '安装前 Android 还会验证应用签名。',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -207,14 +220,14 @@ class _UpdateDialog extends StatelessWidget {
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('后台下载'),
+          child: const Text('关闭弹窗'),
         ),
       ];
     }
     if (ready) {
       return [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => unawaited(_postponeAndClose(context)),
           child: const Text('稍后'),
         ),
         FilledButton(
@@ -253,6 +266,11 @@ class _UpdateDialog extends StatelessWidget {
         child: const Text('关闭'),
       ),
     ];
+  }
+
+  Future<void> _postponeAndClose(BuildContext context) async {
+    await updater.postponeCurrent();
+    if (context.mounted) Navigator.of(context).pop();
   }
 }
 
@@ -368,8 +386,9 @@ class _UpdateChannelDialogState extends State<_UpdateChannelDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                '所有通道都会核对发布页校验文件中的 SHA-256；'
-                '安装前 Android 还会验证应用签名。使用不可信的 HTTP 镜像仍可能遇到连接失败。',
+                'SHA-256 来自所选更新通道，只用于完整性校验，不能证明发布者身份；'
+                '安装前 Android 还会验证应用签名。'
+                '使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

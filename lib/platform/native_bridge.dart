@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'desktop_downloads.dart';
 
+enum InstallUpdateOutcome { started, permissionRequired }
+
 class NativeBridge {
   static bool get isWindows => Platform.isWindows;
   static const channel = MethodChannel('app.qingying/platform');
@@ -66,9 +68,18 @@ class NativeBridge {
   static Future<void> taskAction(String action, String id) =>
       invoke<void>('downloadAction', {'action': action, 'id': id});
 
-  /// Returns `started`, `permission`, or throws when the installer is absent.
-  static Future<String?> installUpdate(String path) =>
-      invoke<String>('installUpdate', {'path': path});
+  /// Opens Android's package installer or its unknown-sources permission page.
+  static Future<InstallUpdateOutcome> installUpdate(String path) async {
+    final result = await invoke<String>('installUpdate', {'path': path});
+    return switch (result) {
+      'started' => InstallUpdateOutcome.started,
+      'permission' => InstallUpdateOutcome.permissionRequired,
+      _ => throw PlatformException(
+        code: 'invalid_install_result',
+        message: '系统安装器返回了未知状态：${result ?? 'null'}',
+      ),
+    };
+  }
 
   /// The installed package's versionName and numeric versionCode. Used so an
   /// update check follows the APK actually installed, including custom build

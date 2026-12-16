@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../app_updater.dart';
 import '../app_state.dart';
-import '../app_version.dart';
 import '../domain/models.dart';
 import '../data/catalog.dart';
 import '../data/direct_catalog.dart';
@@ -1479,7 +1478,7 @@ class SettingsPage extends StatelessWidget {
             onTap: () => showAboutDialog(
               context: context,
               applicationName: '清影',
-              applicationVersion: appVersionName,
+              applicationVersion: ReleaseVersion.current.name,
               applicationLegalese: '收藏与历史保存在设备内。搜索词、影片名称和详情请求会发送到启用的资源站。多源直连不使用原片源账号。卸载会移除本地记录和应用内缓存。',
               children: [
                 const SizedBox(height: 12),
@@ -1506,11 +1505,13 @@ class SettingsPage extends StatelessWidget {
 
 Future<void> _checkForAppUpdate(BuildContext context, AppState app) async {
   final updater = app.updater;
-  if (updater.isChecking) return;
-  if (updater.isDownloading || updater.isReady || updater.hasUpdate) {
+  if (updater.isDownloading || updater.isReady) {
     await showUpdateDialog(context, updater);
     return;
   }
+  // Manual update checks always refresh the Release metadata unless an APK is
+  // already downloading or ready to install. Joining an in-flight check is
+  // safe because showUpdateDialog de-duplicates presentation for one updater.
   await updater.check();
   if (!context.mounted) return;
   if (updater.hasUpdate) {
@@ -1522,6 +1523,9 @@ Future<void> _checkForAppUpdate(BuildContext context, AppState app) async {
     message(context, '检查更新失败：$error');
     return;
   }
+  // A channel switch can invalidate this check while it is in flight. Do not
+  // report the now-empty state as "up to date" for the newly selected channel.
+  if (updater.status != AppUpdateStatus.upToDate) return;
   final source = updater.checkedChannel;
   final via = source == null
       ? ''

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -5,7 +6,6 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../app_version.dart';
 import 'release_update.dart';
 
 class DownloadedUpdate {
@@ -34,24 +34,35 @@ abstract interface class UpdateDownloader {
     required void Function(int received, int total) onProgress,
     CancelToken? cancelToken,
   });
+
+  /// Deletes finished and partial APKs in the temporary update directory,
+  /// except for [keepPath] when it is still waiting to be installed.
+  Future<void> pruneCache({String? keepPath, bool includePartials = false});
 }
 
 class DioUpdateDownloader implements UpdateDownloader {
-  DioUpdateDownloader({Dio? dio, Future<Directory> Function()? directory})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              connectTimeout: const Duration(seconds: 15),
-              receiveTimeout: const Duration(seconds: 60),
-            ),
-          ),
-      _directory = directory ?? getTemporaryDirectory;
+  DioUpdateDownloader({
+    Dio? dio,
+    Future<Directory> Function()? directory,
+    this.maxUpdateBytes = 256 * 1024 * 1024,
+  }) : assert(maxUpdateBytes > 0),
+       _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: const Duration(seconds: 15),
+               receiveTimeout: const Duration(seconds: 60),
+             ),
+           ),
+       _directory = directory ?? getTemporaryDirectory;
 
   final Dio _dio;
   final Future<Directory> Function() _directory;
+  final int maxUpdateBytes;
 
-  static const _headers = {'User-Agent': 'Qingying/$appVersionName (Android)'};
+  static Map<String, String> get _headers => {
+    'User-Agent': 'Qingying/${ReleaseVersion.current.name} (Android)',
+  };
 
   @override
   Future<String> checksum(
@@ -95,28 +106,119 @@ class DioUpdateDownloader implements UpdateDownloader {
     final directory = Directory(p.join(root.path, 'updates'));
     await directory.create(recursive: true);
     final target = File(p.join(directory.path, release.assetName));
-    final part = File('${target.path}.part');
-    await _delete(part);
+    final uri = release.assetUri(channel);
+    // Bind a partial file to both the URL and the expected content hash. An
+    // interrupted mirror download can never be appended to an official file or
+    // to a different release that happens to use the same asset name.
+    final partKey = sha256
+        .convert(utf8.encode('$uri\n${expectedSha256.toLowerCase()}'))
+        .toString()
+        .substring(0, 16);
+    final part = File('${target.path}.$partKey.part');
     try {
-      final response = await _dio.download(
-        release.assetUri(channel).toString(),
-        part.path,
+      final existing = await part.exists() ? await part.length() : 0;
+      if (existing > maxUpdateBytes) {
+        await _delete(part);
+        throw UpdateException(_tooLargeMessage);
+      }
+      final requestingRange = existing > 0;
+      final response = await _dio.get<ResponseBody>(
+        uri.toString(),
         cancelToken: cancelToken,
-        onReceiveProgress: onProgress,
-        deleteOnError: true,
         options: Options(
+          responseType: ResponseType.stream,
           headers: {
             ..._headers,
             'Accept': 'application/vnd.android.package-archive, application/octet-stream;q=0.9, */*;q=0.1',
+            if (requestingRange) 'Range': 'bytes=$existing-',
           },
           receiveTimeout: const Duration(seconds: 60),
+          validateStatus: (status) =>
+              status != null &&
+              ((status >= 200 && status < 300) || status == 416),
         ),
       );
+      if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
+      final body = response.data;
+      if (body == null) throw const UpdateException('更新源没有返回安装包');
+      final status = response.statusCode;
+      if (status == 416 && requestingRange) {
+        await _cancelBody(body);
+        await _delete(part);
+        throw const UpdateException('续传位置已失效，未完成的文件已清理，请重试下载。');
+      }
+      if (status != 200 && status != 206) {
+        await _cancelBody(body);
+        throw UpdateException('更新源返回了异常响应（HTTP $status）。');
+      }
       final contentType =
           response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ??
           '';
       if (contentType.contains('text/html')) {
+        await _cancelBody(body);
         throw const UpdateException('镜像返回了网页，没有拿到安装包。请切换更新通道后重试。');
+      }
+      final int receivedBefore;
+      final int total;
+      if (status == 206) {
+        final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+|\*)$')
+            .firstMatch(response.headers.value('content-range')?.trim() ?? '');
+        final start = range == null ? null : int.tryParse(range.group(1)!);
+        final end = range == null ? null : int.tryParse(range.group(2)!);
+        final rawTotal = range?.group(3);
+        final rangeTotal = rawTotal == null || rawTotal == '*'
+            ? null
+            : int.tryParse(rawTotal);
+        final contentLength = body.contentLength;
+        final validRange =
+            requestingRange &&
+            start != null &&
+            start == existing &&
+            end != null &&
+            end >= start &&
+            (rangeTotal == null || end < rangeTotal) &&
+            (contentLength < 0 || contentLength == end - start + 1);
+        if (!validRange) {
+          await _cancelBody(body);
+          throw const UpdateException('更新源返回的续传范围无效，已清理未完成的文件。');
+        }
+        if ((rangeTotal != null && rangeTotal > maxUpdateBytes) ||
+            (contentLength >= 0 && existing + contentLength > maxUpdateBytes)) {
+          await _cancelBody(body);
+          throw UpdateException(_tooLargeMessage);
+        }
+        receivedBefore = existing;
+        total =
+            rangeTotal ?? (contentLength >= 0 ? existing + contentLength : -1);
+      } else {
+        // When a server ignores Range the file below is truncated: old partial
+        // bytes must never be prepended to a fresh full response.
+        total = body.contentLength;
+        if (total > maxUpdateBytes) {
+          await _cancelBody(body);
+          throw UpdateException(_tooLargeMessage);
+        }
+        receivedBefore = 0;
+      }
+      var received = receivedBefore;
+      final sink = part.openWrite(
+        mode: status == 206 ? FileMode.append : FileMode.write,
+      );
+      try {
+        await for (final chunk in body.stream) {
+          if (cancelToken?.isCancelled ?? false) {
+            throw cancelToken!.cancelError!;
+          }
+          received += chunk.length;
+          if (received > maxUpdateBytes) {
+            throw UpdateException(_tooLargeMessage);
+          }
+          sink.add(chunk);
+          onProgress(received, total);
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
       }
       if (cancelToken?.isCancelled ?? false) throw cancelToken!.cancelError!;
       final bytes = await part.length();
@@ -135,12 +237,62 @@ class DioUpdateDownloader implements UpdateDownloader {
       await part.rename(target.path);
       return DownloadedUpdate(path: target.path, bytes: bytes, sha256: actual);
     } on DioException catch (error) {
-      await _delete(part);
-      if (error.type == DioExceptionType.cancel) rethrow;
+      if (error.type == DioExceptionType.cancel ||
+          (cancelToken?.isCancelled ?? false)) {
+        await _delete(part);
+        rethrow;
+      }
       throw UpdateException('下载更新失败：${describeDioError(error)}');
-    } finally {
-      if (await part.exists()) await _delete(part);
+    } on UpdateException {
+      // Size limits, bad ZIP headers and checksum mismatches describe an
+      // unusable partial. Network failures take the DioException path above
+      // and deliberately retain the partial for a later Range request.
+      await _delete(part);
+      rethrow;
+    } on FileSystemException catch (error) {
+      await _delete(part);
+      throw UpdateException('保存更新安装包失败：${error.message}');
     }
+  }
+
+  String get _tooLargeMessage =>
+      '安装包超过 ${(maxUpdateBytes / (1024 * 1024)).ceil()} MiB 大小上限，已取消下载。';
+
+  @override
+  Future<void> pruneCache({
+    String? keepPath,
+    bool includePartials = false,
+  }) async {
+    try {
+      final root = await _directory();
+      final directory = Directory(p.join(root.path, 'updates'));
+      if (!await directory.exists()) return;
+      final keep = keepPath == null
+          ? null
+          : p.normalize(File(keepPath).absolute.path);
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = p.basename(entity.path);
+        final isFinal = name.endsWith('.apk');
+        final isPartial = includePartials && name.endsWith('.part');
+        if (!isFinal && !isPartial) continue;
+        if (keep != null && p.equals(p.normalize(entity.absolute.path), keep)) {
+          continue;
+        }
+        await _delete(entity);
+      }
+    } on FileSystemException {
+      // The cache is best-effort; Android may also clear it independently.
+    }
+  }
+}
+
+Future<void> _cancelBody(ResponseBody body) async {
+  try {
+    final subscription = body.stream.listen((_) {});
+    await subscription.cancel();
+  } on Object {
+    // The response is already unusable; closing it is best-effort cleanup.
   }
 }
 

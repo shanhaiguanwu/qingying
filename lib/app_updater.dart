@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/release_update.dart';
@@ -23,15 +25,15 @@ enum AppUpdateStatus {
 /// Application-level GitHub Release updater.
 ///
 /// Metadata is checked first so the UI can offer an update; downloading is
-/// explicit (or continues in the background after the dialog is hidden) and
-/// always verifies the published SHA-256 before handing the file to Android's
-/// package installer.
+/// explicit (closing the dialog does not cancel it while this process lives)
+/// and always verifies the published SHA-256 before handing the file to
+/// Android's package installer.
 class AppUpdater extends ChangeNotifier {
   AppUpdater(
     this._prefs, {
     ReleaseFeedClient? client,
     UpdateDownloader? downloader,
-    Future<String?> Function(String path)? installer,
+    Future<InstallUpdateOutcome> Function(String path)? installer,
     bool? supported,
   }) : _client = client ?? DioReleaseFeedClient(),
        _downloader = downloader ?? DioUpdateDownloader(),
@@ -41,11 +43,12 @@ class AppUpdater extends ChangeNotifier {
   static const _channelKey = 'appUpdateChannel';
   static const _customMirrorKey = 'appUpdateCustomMirror';
   static const _skippedBuildKey = 'appUpdateSkippedBuild';
+  static const _pendingUpdateKey = 'appUpdatePending';
 
   final SharedPreferences _prefs;
   final ReleaseFeedClient _client;
   final UpdateDownloader _downloader;
-  final Future<String?> Function(String path) _installer;
+  final Future<InstallUpdateOutcome> Function(String path) _installer;
 
   /// Supports installing an Android APK. Other platforms keep the existing
   /// Android release channel out of their settings UI.
@@ -60,11 +63,15 @@ class AppUpdater extends ChangeNotifier {
   int _received = 0;
   int _total = 0;
   String? _downloadedPath;
+  int _downloadedBytes = 0;
+  String? _downloadedSha256;
   String? _installHint;
   DateTime? _lastCheckedAt;
   int _promptSerial = 0;
   bool _autoStarted = false;
   bool _disposed = false;
+  int _checkGeneration = 0;
+  Future<void>? _initializeFuture;
   Future<void>? _checkFuture;
   Future<void>? _downloadFuture;
   Future<void>? _installFuture;
@@ -80,6 +87,8 @@ class AppUpdater extends ChangeNotifier {
   int get receivedBytes => _received;
   int get totalBytes => _total;
   String? get downloadedPath => _downloadedPath;
+  int get downloadedBytes => _downloadedBytes;
+  String? get downloadedSha256 => _downloadedSha256;
   String? get installHint => _installHint;
   DateTime? get lastCheckedAt => _lastCheckedAt;
 
@@ -107,13 +116,109 @@ class AppUpdater extends ChangeNotifier {
     return UpdateChannel.domestic;
   }
 
+  /// Restores a verified pending APK and removes stale files in the cache.
+  ///
+  /// Bootstrap awaits this before returning the app so a previous download is
+  /// immediately installable, even when the process was killed after the
+  /// "ready" state was shown.
+  Future<void> initialize() {
+    if (!supported || _disposed) return Future<void>.value();
+    return _initializeFuture ??= _restorePendingUpdate();
+  }
+
+  Future<void> _restorePendingUpdate() async {
+    final raw = _prefs.getString(_pendingUpdateKey);
+    if (raw == null) {
+      await _pruneCache();
+      return;
+    }
+    _PendingUpdate? pending;
+    try {
+      pending = _PendingUpdate.fromJson(jsonDecode(raw));
+    } on FormatException {
+      pending = null;
+    }
+    if (pending != null &&
+        pending.release.version.isNewerThan(ReleaseVersion.current) &&
+        await _isPendingFileValid(pending)) {
+      if (_disposed) return;
+      final restored = pending;
+      _release = restored.release;
+      _checkedChannel = null;
+      _downloadChannel = restored.channel;
+      _fallback = false;
+      _error = null;
+      _installHint = null;
+      _downloadedPath = restored.path;
+      _downloadedBytes = restored.bytes;
+      _downloadedSha256 = restored.sha256;
+      _received = restored.bytes;
+      _total = restored.bytes;
+      _status = AppUpdateStatus.ready;
+      _lastCheckedAt = null;
+      if (restored.release.version.build > skippedBuild) _promptSerial++;
+      _changed();
+      await _pruneCache(keepPath: restored.path, includePartials: true);
+      return;
+    }
+    await _prefs.remove(_pendingUpdateKey);
+    await _pruneCache(includePartials: true);
+  }
+
+  Future<bool> _isPendingFileValid(_PendingUpdate pending) async {
+    if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(pending.sha256) ||
+        pending.bytes <= 0 ||
+        p.basename(pending.path) != pending.release.version.assetName ||
+        p.basename(p.dirname(pending.path)) != 'updates') {
+      return false;
+    }
+    try {
+      final file = File(pending.path);
+      return await file.exists() && await file.length() == pending.bytes;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<void> _pruneCache({
+    String? keepPath,
+    bool includePartials = false,
+  }) async {
+    try {
+      await _downloader.pruneCache(
+        keepPath: keepPath,
+        includePartials: includePartials,
+      );
+    } on Object {
+      // Cache cleanup is best-effort and must not block an installed update.
+    }
+  }
+
+  Future<void> _discardPendingUpdate() async {
+    try {
+      await _prefs.remove(_pendingUpdateKey);
+    } on Object {
+      // A missing record is also cleared on the next failed restore.
+    }
+    await _pruneCache(includePartials: true);
+  }
+
   Future<void> setChannel(UpdateChannel value) async {
+    if (value == channel) return;
+    final invalidateCheck =
+        _downloadFuture == null && _status != AppUpdateStatus.ready;
+    if (invalidateCheck) {
+      _checkGeneration++;
+      // The old future may still be waiting on the network. Detach it so a
+      // new check can start immediately; its result will be ignored.
+      if (_status == AppUpdateStatus.checking) _checkFuture = null;
+    }
     await _prefs.setString(_channelKey, value.id);
     if (value.id == 'custom') {
       await _prefs.setString(_customMirrorKey, value.prefix);
     }
     // Do not discard a file that is already downloading or ready to install.
-    if (_downloadFuture == null && _status != AppUpdateStatus.ready) {
+    if (invalidateCheck) {
       _status = AppUpdateStatus.idle;
       _release = null;
       _checkedChannel = null;
@@ -121,6 +226,8 @@ class AppUpdater extends ChangeNotifier {
       _error = null;
       _lastCheckedAt = null;
       _downloadedPath = null;
+      _downloadedBytes = 0;
+      _downloadedSha256 = null;
       _installHint = null;
     }
     _changed();
@@ -130,6 +237,8 @@ class AppUpdater extends ChangeNotifier {
   Future<void> checkOnLaunch() async {
     if (!supported || _autoStarted) return;
     _autoStarted = true;
+    await initialize();
+    if (_disposed || _status == AppUpdateStatus.ready) return;
     await check(prompt: true);
   }
 
@@ -153,6 +262,7 @@ class AppUpdater extends ChangeNotifier {
   }
 
   Future<void> _runCheck({required bool prompt}) async {
+    final generation = ++_checkGeneration;
     _status = AppUpdateStatus.checking;
     _release = null;
     _checkedChannel = null;
@@ -162,12 +272,14 @@ class AppUpdater extends ChangeNotifier {
     _received = 0;
     _total = 0;
     _downloadedPath = null;
+    _downloadedBytes = 0;
+    _downloadedSha256 = null;
     _installHint = null;
     _changed();
     try {
       final active = channel;
       final result = await _client.latest(active);
-      if (_disposed) return;
+      if (_disposed || generation != _checkGeneration) return;
       final newer = result.release.version.isNewerThan(ReleaseVersion.current);
       _release = result.release;
       _checkedChannel = result.channel;
@@ -179,7 +291,7 @@ class AppUpdater extends ChangeNotifier {
       }
       _changed();
     } catch (error) {
-      if (_disposed) return;
+      if (_disposed || generation != _checkGeneration) return;
       _status = AppUpdateStatus.failed;
       _error = _errorText(error);
       _changed();
@@ -203,7 +315,9 @@ class AppUpdater extends ChangeNotifier {
       return;
     }
     final release = _release;
-    if (release == null || !hasUpdate) return;
+    if (release == null || !hasUpdate || _status == AppUpdateStatus.ready) {
+      return;
+    }
     final future = _runDownload(release);
     _downloadFuture = future;
     try {
@@ -222,6 +336,8 @@ class AppUpdater extends ChangeNotifier {
     _received = 0;
     _total = 0;
     _downloadedPath = null;
+    _downloadedBytes = 0;
+    _downloadedSha256 = null;
     _lastProgressNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
     final active = channel;
@@ -236,30 +352,7 @@ class AppUpdater extends ChangeNotifier {
     _changed();
 
     try {
-      String? checksum;
-      Object? lastChecksumError;
-      for (final candidate in channels) {
-        try {
-          checksum = await _downloader.checksum(
-            release,
-            candidate,
-            cancelToken: token,
-          );
-          break;
-        } catch (error) {
-          if (token.isCancelled) break;
-          lastChecksumError = error;
-        }
-      }
-      if (token.isCancelled) {
-        _finishCancelled();
-        return;
-      }
-      if (checksum == null) {
-        throw lastChecksumError ?? const UpdateException('无法获取更新校验文件');
-      }
-
-      Object? lastDownloadError;
+      final failures = <String>[];
       for (var i = 0; i < channels.length; i++) {
         final candidate = channels[i];
         if (i > 0) {
@@ -269,6 +362,32 @@ class AppUpdater extends ChangeNotifier {
           _lastProgressNotify = DateTime.fromMillisecondsSinceEpoch(0);
           _changed();
         }
+
+        // Each channel supplies both its checksum and its APK. In particular a
+        // valid-looking but stale mirror checksum must not veto GitHub's file:
+        // the official fallback re-fetches its own checksum before downloading.
+        final String checksum;
+        try {
+          checksum = await _downloader.checksum(
+            release,
+            candidate,
+            cancelToken: token,
+          );
+        } catch (error) {
+          if (token.isCancelled) {
+            await _discardPendingUpdate();
+            _finishCancelled();
+            return;
+          }
+          failures.add('${candidate.label}：${_errorText(error)}');
+          continue;
+        }
+        if (token.isCancelled) {
+          await _discardPendingUpdate();
+          _finishCancelled();
+          return;
+        }
+
         try {
           final file = await _downloader.download(
             release,
@@ -278,7 +397,41 @@ class AppUpdater extends ChangeNotifier {
             cancelToken: token,
           );
           if (_disposed) return;
+          if (token.isCancelled) {
+            await _discardPendingUpdate();
+            _finishCancelled();
+            return;
+          }
+          final pending = _PendingUpdate(
+            release: release,
+            path: file.path,
+            bytes: file.bytes,
+            sha256: file.sha256,
+            channel: candidate,
+          );
+          final saved = await _prefs.setString(
+            _pendingUpdateKey,
+            jsonEncode(pending.toJson()),
+          );
+          if (!saved) {
+            throw const UpdateException('无法保存待安装更新，请重试。');
+          }
+          if (_disposed) return;
+          if (token.isCancelled) {
+            await _discardPendingUpdate();
+            _finishCancelled();
+            return;
+          }
+          await _pruneCache(keepPath: file.path, includePartials: true);
+          if (_disposed) return;
+          if (token.isCancelled) {
+            await _discardPendingUpdate();
+            _finishCancelled();
+            return;
+          }
           _downloadedPath = file.path;
+          _downloadedBytes = file.bytes;
+          _downloadedSha256 = file.sha256;
           _downloadChannel = candidate;
           _received = file.bytes;
           _total = file.bytes;
@@ -288,27 +441,25 @@ class AppUpdater extends ChangeNotifier {
           return;
         } catch (error) {
           if (token.isCancelled) {
+            await _discardPendingUpdate();
             _finishCancelled();
             return;
           }
-          lastDownloadError = error;
+          failures.add('${candidate.label}：${_errorText(error)}');
         }
       }
       if (token.isCancelled) {
+        await _discardPendingUpdate();
         _finishCancelled();
         return;
       }
-      final detail = _errorText(
-        lastDownloadError ?? const UpdateException('下载更新失败'),
-      );
       throw UpdateException(
-        channels.length > 1
-            ? '${channels.first.label}未能完成下载，GitHub 官方直连也未成功。$detail'
-            : detail,
+        failures.isEmpty ? '无法获取更新校验文件' : '更新下载未完成。${failures.join('；')}',
       );
     } catch (error) {
       if (_disposed) return;
       if (token.isCancelled) {
+        await _discardPendingUpdate();
         _finishCancelled();
         return;
       }
@@ -371,9 +522,11 @@ class AppUpdater extends ChangeNotifier {
     try {
       final outcome = await _installer(path);
       if (_disposed) return;
-      _installHint = outcome == 'permission'
-          ? '请先允许“清影”安装未知应用，返回后再点“安装更新”。'
-          : '已打开系统安装界面，请按提示确认覆盖安装。';
+      _installHint = switch (outcome) {
+        InstallUpdateOutcome.permissionRequired =>
+          '请先允许“清影”安装未知应用，返回后再点“安装更新”。',
+        InstallUpdateOutcome.started => '已打开系统安装界面，请按提示确认覆盖安装。',
+      };
     } catch (error) {
       if (_disposed) return;
       final detail = error is PlatformException
@@ -400,5 +553,89 @@ class AppUpdater extends ChangeNotifier {
     _disposed = true;
     _cancelToken?.cancel('页面已关闭');
     super.dispose();
+  }
+}
+
+class _PendingUpdate {
+  const _PendingUpdate({
+    required this.release,
+    required this.path,
+    required this.bytes,
+    required this.sha256,
+    required this.channel,
+  });
+
+  final ReleaseInfo release;
+  final String path;
+  final int bytes;
+  final String sha256;
+  final UpdateChannel channel;
+
+  Map<String, Object?> toJson() => {
+    'release': {
+      'tag': release.tag,
+      'title': release.title,
+      'notes': release.notes,
+      'publishedAt': release.publishedAt?.toIso8601String(),
+    },
+    'path': path,
+    'bytes': bytes,
+    'sha256': sha256,
+    'downloadChannel': {'id': channel.id, 'prefix': channel.prefix},
+  };
+
+  static _PendingUpdate? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final releaseRaw = raw['release'];
+    final path = raw['path'];
+    final bytes = raw['bytes'];
+    final sha256 = raw['sha256'];
+    final channel = _channelFromJson(raw['downloadChannel']);
+    if (releaseRaw is! Map ||
+        path is! String ||
+        bytes is! int ||
+        bytes <= 0 ||
+        sha256 is! String ||
+        channel == null) {
+      return null;
+    }
+    final tag = releaseRaw['tag'];
+    final title = releaseRaw['title'];
+    final notes = releaseRaw['notes'];
+    final publishedRaw = releaseRaw['publishedAt'];
+    if (tag is! String || title is! String || notes is! String) return null;
+    final version = ReleaseVersion.fromTag(tag);
+    if (version == null) return null;
+    DateTime? publishedAt;
+    if (publishedRaw != null) {
+      if (publishedRaw is! String) return null;
+      publishedAt = DateTime.tryParse(publishedRaw);
+      if (publishedAt == null) return null;
+    }
+    return _PendingUpdate(
+      release: ReleaseInfo(
+        version: version,
+        tag: tag,
+        title: title,
+        notes: notes,
+        publishedAt: publishedAt,
+      ),
+      path: path,
+      bytes: bytes,
+      sha256: sha256,
+      channel: channel,
+    );
+  }
+
+  static UpdateChannel? _channelFromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'];
+    final prefix = raw['prefix'];
+    if (id == UpdateChannel.domestic.id) return UpdateChannel.domestic;
+    if (id == UpdateChannel.official.id) return UpdateChannel.official;
+    if (id == 'custom' && prefix is String) {
+      return UpdateChannel.tryCustom(prefix);
+    }
+    return null;
   }
 }

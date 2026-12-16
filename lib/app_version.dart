@@ -1,9 +1,11 @@
-/// Fallback values for the current app version. Keep them aligned with
-/// `version:` in `pubspec.yaml`.
-///
-/// Android startup replaces these with the installed package's `PackageInfo`,
-/// so `--build-name` / `--build-number` builds still compare against the
-/// version the device actually has. The versionCode and GitHub Release build
-/// number use the same value; tests guard against drift in the defaults.
-const appVersionName = '1.1.0';
-const appVersionCode = 21;
+/// Default for the Windows package and tests. Keep them aligned with
+/// `version:` in `pubspec.yaml`. Android is versioned independently so its
+/// updater releases do not change the Windows executable metadata or installer.
+const appVersionName = '1.0.0';
+const appVersionCode = 20;
+
+/// Compile-time fallback for Android before `PackageManager` reports the
+/// installed package at startup. Keep these aligned with
+/// `android/version.properties`; tests guard against drift.
+const androidAppVersionName = '1.1.0';
+const androidAppVersionCode = 21;

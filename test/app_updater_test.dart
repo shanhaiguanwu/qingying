@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_updater.dart';
 import 'package:qingying/data/release_update.dart';
 import 'package:qingying/data/update_downloader.dart';
+import 'package:qingying/platform/native_bridge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'update_test_support.dart';
@@ -20,14 +22,14 @@ void main() {
   AppUpdater create({
     ReleaseFeedClient? client,
     UpdateDownloader? downloader,
-    Future<String?> Function(String path)? installer,
+    Future<InstallUpdateOutcome> Function(String path)? installer,
     bool supported = true,
   }) {
     final updater = AppUpdater(
       prefs,
       client: client ?? FakeReleaseFeed(),
       downloader: downloader ?? FakeUpdateDownloader(),
-      installer: installer ?? (_) async => 'started',
+      installer: installer ?? (_) async => InstallUpdateOutcome.started,
       supported: supported,
     );
     addTearDown(updater.dispose);
@@ -95,7 +97,7 @@ void main() {
       downloader: downloader,
       installer: (path) async {
         installedPath = path;
-        return 'started';
+        return InstallUpdateOutcome.started;
       },
     );
     await updater.check();
@@ -122,7 +124,7 @@ void main() {
     expect(updater.installHint, contains('已打开系统安装界面'));
   });
 
-  test('国内镜像下载失败会回退 GitHub 官方，并继续使用同一份校验值', () async {
+  test('国内镜像下载失败会回退官方，并为官方重新取得校验值', () async {
     final downloader = FakeUpdateDownloader(
       onDownload: (release, channel, expected, progress, token) async {
         if (channel == UpdateChannel.domestic) {
@@ -141,6 +143,10 @@ void main() {
     await updater.download();
 
     expect(downloader.downloadChannels, [
+      UpdateChannel.domestic,
+      UpdateChannel.official,
+    ]);
+    expect(downloader.checksumChannels, [
       UpdateChannel.domestic,
       UpdateChannel.official,
     ]);
@@ -165,6 +171,177 @@ void main() {
     expect(downloader.downloadChannels, [UpdateChannel.official]);
   });
 
+  test('切换通道会作废在途检查，旧通道结果不能覆盖新通道', () async {
+    final oldCheck = Completer<ReleaseCheck>();
+    final feed = FakeReleaseFeed(
+      onLatest: (channel) => channel == UpdateChannel.domestic
+          ? oldCheck.future
+          : Future.value(ReleaseCheck(testNewerRelease, channel: channel)),
+    );
+    final updater = create(client: feed);
+    final autoCheck = updater.checkOnLaunch();
+    for (var i = 0; i < 20 && feed.calls == 0; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(feed.requested, [UpdateChannel.domestic]);
+    expect(updater.isChecking, true);
+
+    await updater.setChannel(UpdateChannel.official);
+    expect(updater.status, AppUpdateStatus.idle);
+    expect(updater.release, isNull);
+    expect(updater.checkedChannel, isNull);
+
+    await updater.check();
+    expect(updater.status, AppUpdateStatus.available);
+    expect(updater.checkedChannel, UpdateChannel.official);
+    expect(updater.promptSerial, 0);
+
+    oldCheck.complete(
+      ReleaseCheck(testNewerRelease, channel: UpdateChannel.domestic),
+    );
+    await autoCheck;
+    expect(feed.requested, [UpdateChannel.domestic, UpdateChannel.official]);
+    expect(updater.status, AppUpdateStatus.available);
+    expect(updater.checkedChannel, UpdateChannel.official);
+    expect(updater.promptSerial, 0);
+  });
+
+  test('镜像校验成功但 APK 哈希不符时，官方回退会重新取得官方校验值', () async {
+    final officialSha = List.filled(64, 'b').join();
+    final downloader = FakeUpdateDownloader(
+      onChecksum: (release, channel, token) async =>
+          channel == UpdateChannel.official ? officialSha : testReleaseSha,
+      onDownload: (release, channel, expected, progress, token) async {
+        if (channel == UpdateChannel.domestic) {
+          throw const UpdateException('安装包 SHA-256 校验失败，已删除下载的文件。');
+        }
+        progress(1024, 1024);
+        return DownloadedUpdate(
+          path: 'fake/official.apk',
+          bytes: 1024,
+          sha256: expected,
+        );
+      },
+    );
+    final updater = create(downloader: downloader);
+    await updater.check();
+    await updater.download();
+
+    expect(updater.status, AppUpdateStatus.ready);
+    expect(downloader.checksumChannels, [
+      UpdateChannel.domestic,
+      UpdateChannel.official,
+    ]);
+    expect(downloader.expectedHashes, [testReleaseSha, officialSha]);
+    expect(updater.downloadChannel, UpdateChannel.official);
+  });
+
+  test('镜像和官方都失败时，错误文案保留两侧具体原因', () async {
+    final downloader = FakeUpdateDownloader(
+      onChecksum: (release, channel, token) async {
+        if (channel == UpdateChannel.domestic) {
+          throw const UpdateException('国内校验超时');
+        }
+        throw const UpdateException('官方校验 HTTP 503');
+      },
+    );
+    final updater = create(downloader: downloader);
+    await updater.check();
+    await updater.download();
+
+    expect(updater.status, AppUpdateStatus.failed);
+    expect(
+      updater.error,
+      allOf(contains('国内镜像（默认）：国内校验超时'), contains('GitHub 官方直连：官方校验 HTTP 503')),
+    );
+    expect(downloader.downloadChannels, isEmpty);
+  });
+
+  test('已校验 APK 和 ready 状态跨实例恢复，重启后直接可安装且不重新联网', () async {
+    final temp = await Directory.systemTemp.createTemp('qingying_ready_test_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final updates = Directory('${temp.path}${Platform.pathSeparator}updates');
+    await updates.create(recursive: true);
+    final apk = File(
+      '${updates.path}${Platform.pathSeparator}${testNewerRelease.assetName}',
+    );
+    final bytes = List<int>.filled(1024, 0x50);
+    await apk.writeAsBytes(bytes);
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) async {
+        progress(bytes.length, bytes.length);
+        return DownloadedUpdate(
+          path: apk.path,
+          bytes: bytes.length,
+          sha256: expected,
+        );
+      },
+    );
+    final first = create(downloader: downloader);
+    await first.check();
+    await first.download();
+    expect(first.status, AppUpdateStatus.ready);
+    expect(downloader.pruneCalls, [apk.path]);
+
+    final feed = FakeReleaseFeed();
+    final secondDownloader = FakeUpdateDownloader();
+    String? installed;
+    final second = create(
+      client: feed,
+      downloader: secondDownloader,
+      installer: (path) async {
+        installed = path;
+        return InstallUpdateOutcome.started;
+      },
+    );
+    await second.initialize();
+    expect(second.status, AppUpdateStatus.ready);
+    expect(second.downloadedPath, apk.path);
+    expect(second.downloadedSha256, testReleaseSha);
+    expect(second.release!.tag, testNewerRelease.tag);
+    expect(second.downloadChannel, UpdateChannel.domestic);
+    expect(second.promptSerial, 1);
+    expect(secondDownloader.pruneCalls, [apk.path]);
+    expect(secondDownloader.pruneWithPartials, [true]);
+
+    await second.checkOnLaunch();
+    expect(feed.calls, 0, reason: '重启恢复 ready 后不应重新检查或下载');
+    await second.installUpdate();
+    expect(installed, apk.path);
+
+    await second.postponeCurrent();
+    final third = create();
+    await third.initialize();
+    expect(third.status, AppUpdateStatus.ready);
+    expect(third.promptSerial, 0, reason: 'ready 的稍后记录应在重启后继续生效');
+  });
+
+  test('待安装缓存文件缺失或记录损坏时清除记录并清理残余 APK', () async {
+    final first = create();
+    await first.check();
+    await first.download();
+    expect(prefs.getString('appUpdatePending'), isNotNull);
+    final secondDownloader = FakeUpdateDownloader();
+    final second = create(downloader: secondDownloader);
+    await second.initialize();
+    expect(second.status, AppUpdateStatus.idle);
+    expect(second.downloadedPath, isNull);
+    expect(prefs.getString('appUpdatePending'), isNull);
+    expect(secondDownloader.pruneCalls, [null]);
+    expect(secondDownloader.pruneWithPartials, [true]);
+
+    await prefs.setString('appUpdatePending', '{broken');
+    final thirdDownloader = FakeUpdateDownloader();
+    final third = create(downloader: thirdDownloader);
+    await third.initialize();
+    expect(third.status, AppUpdateStatus.idle);
+    expect(prefs.getString('appUpdatePending'), isNull);
+    expect(thirdDownloader.pruneCalls, [null]);
+    expect(thirdDownloader.pruneWithPartials, [true]);
+  });
+
   test('SHA-256 校验失败不会进入可安装状态，也不会调用安装器', () async {
     var installCalls = 0;
     final downloader = FakeUpdateDownloader(
@@ -176,7 +353,7 @@ void main() {
       downloader: downloader,
       installer: (_) async {
         installCalls++;
-        return 'started';
+        return InstallUpdateOutcome.started;
       },
     );
     await updater.check();
@@ -213,10 +390,38 @@ void main() {
     expect(updater.error, isNull);
     expect(updater.downloadedPath, isNull);
     expect(updater.downloadProgress, isNull);
+    expect(downloader.pruneWithPartials, contains(true));
+  });
+
+  test('取消校验请求也会丢弃未完成缓存并回到可重试状态', () async {
+    final downloader = FakeUpdateDownloader(
+      onChecksum: (release, channel, token) {
+        final result = Completer<String>();
+        token!.whenCancel.then((error) {
+          if (!result.isCompleted) result.completeError(error);
+        });
+        return result.future;
+      },
+    );
+    final updater = create(downloader: downloader);
+    await updater.check();
+    final running = updater.download();
+    await Future<void>.delayed(Duration.zero);
+    expect(updater.isDownloading, true);
+
+    updater.cancelDownload();
+    await running;
+
+    expect(updater.status, AppUpdateStatus.available);
+    expect(updater.hasUpdate, true);
+    expect(updater.error, isNull);
+    expect(downloader.downloadChannels, isEmpty);
+    expect(downloader.pruneCalls, [null]);
+    expect(downloader.pruneWithPartials, [true]);
   });
 
   test('安装权限未允许时保留已下载状态，允许后可再次启动安装', () async {
-    var outcome = 'permission';
+    var outcome = InstallUpdateOutcome.permissionRequired;
     var calls = 0;
     final updater = create(
       installer: (_) async {
@@ -230,7 +435,7 @@ void main() {
     expect(updater.isReady, true);
     expect(updater.installHint, contains('请先允许'));
 
-    outcome = 'started';
+    outcome = InstallUpdateOutcome.started;
     await updater.installUpdate();
     expect(calls, 2);
     expect(updater.installHint, contains('已打开系统安装界面'));

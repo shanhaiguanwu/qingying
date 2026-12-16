@@ -1,9 +1,41 @@
 import java.util.Properties
+import org.gradle.api.GradleException
 
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Android releases are versioned separately from the Windows installer. The
+// in-app updater compares PackageManager's versionCode with the release tag.
+// Keep version.properties in sync with lib/app_version.dart (checked by tests).
+val androidVersionFile = rootProject.file("version.properties")
+require(androidVersionFile.isFile) { "Missing android/version.properties" }
+val androidVersion = Properties().apply {
+    androidVersionFile.inputStream().use { load(it) }
+}
+val qingyingVersionName = providers.gradleProperty("qingyingVersionName")
+    .orElse(androidVersion.getProperty("VERSION_NAME"))
+    .get()
+val qingyingVersionCode = providers.gradleProperty("qingyingVersionCode")
+    .orElse(androidVersion.getProperty("VERSION_CODE"))
+    .get()
+    .toIntOrNull()
+    ?: throw GradleException("Android VERSION_CODE must be an integer")
+require(Regex("""\d{1,6}\.\d{1,6}\.\d{1,6}""").matches(qingyingVersionName)) {
+    "Android VERSION_NAME must use major.minor.patch"
+}
+require(qingyingVersionCode in 1..999_999_999) {
+    "Android VERSION_CODE must be between 1 and 999999999"
+}
+// Flutter adds 1000 * ABI to split-per-abi versionCodes. Release tags use the
+// universal build number, so a split build would compare against the wrong
+// installed version and could never install a later universal APK.
+if (providers.gradleProperty("split-per-abi").orNull?.toBoolean() == true) {
+    throw GradleException(
+        "清影应用内更新只支持 universal APK：请运行 flutter build apk --release，不要使用 --split-per-abi。"
+    )
 }
 
 val localSigning = Properties()
@@ -40,12 +72,11 @@ android {
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
-        versionCode = flutter.versionCode
-        versionName = flutter.versionName
+        // Deliberately not flutter.versionCode/flutter.versionName: pubspec.yaml
+        // stays on the Windows version. Local release fixtures may override with
+        // --android-project-arg=qingyingVersionName=X.Y.Z (and VersionCode=B).
+        versionCode = qingyingVersionCode
+        versionName = qingyingVersionName
     }
 
     signingConfigs {

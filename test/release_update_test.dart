@@ -1,31 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_version.dart';
 import 'package:qingying/data/release_update.dart';
 
-class _FeedAdapter implements HttpClientAdapter {
-  _FeedAdapter(this.handler);
-
-  final Future<ResponseBody> Function(RequestOptions options) handler;
-  final requested = <String>[];
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) {
-    requested.add(options.uri.toString());
-    return handler(options);
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
+import 'update_test_support.dart';
 
 String atomFeed({
   String tag = 'qingying-v1.2.0-220',
@@ -202,7 +183,7 @@ void main() {
   });
 
   test('默认先请求国内 Atom 镜像，成功时不访问 GitHub 官方', () async {
-    final adapter = _FeedAdapter(
+    final adapter = TestHttpAdapter(
       (options) async =>
           _text(atomFeed(), 200, 'application/atom+xml; charset=utf-8'),
     );
@@ -222,7 +203,7 @@ void main() {
   });
 
   test('镜像失败时自动回退 GitHub 官方并标明来源', () async {
-    final adapter = _FeedAdapter((options) async {
+    final adapter = TestHttpAdapter((options) async {
       if (options.uri.host == 'gh-proxy.com') {
         return _text('upstream unavailable', 502);
       }
@@ -243,7 +224,7 @@ void main() {
   });
 
   test('镜像和官方均失败时错误包含两条通道的可读原因', () async {
-    final adapter = _FeedAdapter(
+    final adapter = TestHttpAdapter(
       (options) async =>
           _text('unavailable', options.uri.host == 'gh-proxy.com' ? 502 : 503),
     );
@@ -264,7 +245,7 @@ void main() {
     );
   });
 
-  test('内置版本与 pubspec 的版本名、构建号一致', () {
+  test('Windows 版本与 pubspec 对齐，Android 版本与 Gradle 属性文件对齐', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final match = RegExp(
       r'^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$',
@@ -275,5 +256,18 @@ void main() {
     expect(int.parse(match.group(2)!), appVersionCode);
     expect(ReleaseVersion.current.name, appVersionName);
     expect(ReleaseVersion.current.build, appVersionCode);
+
+    final androidVersion = File('android/version.properties')
+        .readAsStringSync();
+    final androidName = RegExp(
+      r'^VERSION_NAME=(\d+\.\d+\.\d+)\s*$',
+      multiLine: true,
+    ).firstMatch(androidVersion);
+    final androidCode = RegExp(
+      r'^VERSION_CODE=(\d+)\s*$',
+      multiLine: true,
+    ).firstMatch(androidVersion);
+    expect(androidName?.group(1), androidAppVersionName);
+    expect(int.parse(androidCode!.group(1)!), androidAppVersionCode);
   });
 }

@@ -6,7 +6,7 @@
 
 ### 当前状态
 
-Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并保留已配置的 MacCMS 接口。第 21 版新增应用内 GitHub Release 更新（默认国内镜像，失败可回退官方直连），但本轮尚未上传 GitHub；线上公开下载仍是第 20 版，旧版没有更新入口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
+Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并保留已配置的 MacCMS 接口。第 21 版新增应用内 GitHub Release 更新（默认国内镜像，失败可回退官方直连），但本轮尚未上传 GitHub；线上公开下载仍是第 20 版，旧版没有更新入口。Android 版本独立记录在 `android/version.properties`，Windows 版本仍为 `pubspec.yaml` 的 `1.0.0+20`。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
 首页、片库和我的三个入口分别提供继续观看与发现、收藏与历史及离线缓存、片源与播放设置。点击选集旁的线路名即可切换同集线路。自动过滤重复地址和缺集线路。
 
@@ -50,7 +50,7 @@ Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并�
 
 通过分类、筛选或关键词搜索查找影片，在详情中选集和切换线路；播放器支持倍速、续播、全屏和手势控制。本地收藏与观看历史用于管理片库，下载缓存可供离线播放。账号、互动、云同步和投屏的验收范围见“已知限制”。
 
-“我的 → 更新”提供“应用更新”和“更新通道”。应用启动后静默检查 GitHub Release 一次，有新版本时可查看说明、下载、校验 SHA-256 并交给 Android 系统确认安装；可在“更新通道”选择国内镜像（默认）、官方直连或自定义镜像。此功能仅 Android，且是启动时或手动检查，不是后台推送。发布约定和验证见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+“我的 → 更新”提供“应用更新”和“更新通道”。应用启动后静默检查 GitHub Release 一次，已知有更新时仍可手动刷新；有新版本时可查看说明、下载、校验 SHA-256 并交给 Android 系统确认安装；可在“更新通道”选择国内镜像（默认）、官方直连或自定义镜像。此功能仅 Android，且是启动时或手动检查，不是后台推送。下载运行在应用进程内，关闭弹窗不会中断；退出或系统回收会中断，下次重试时更新源支持 Range 才从校验值绑定的分片续传，否则重新下载。校验通过的待安装 APK 会在重启后恢复，“稍后”也会同时记录待安装构建。发布约定和验证见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ## 构建方法
 
@@ -66,7 +66,7 @@ Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并�
     flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
     flutter build apk --release
 
-发布 Android 更新时，GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-21`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。构建号以 Android `versionCode` 为准，启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+Android 发布版本以 `android/version.properties` 为准，与 Windows 的 `pubspec.yaml` 分开维护。发布 Android 更新前同时更新该文件的两行（默认与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release` 构建 universal APK；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖，不要改 `pubspec.yaml`。GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-21`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ### 原片源本地配置
 
@@ -114,7 +114,7 @@ flutter test --no-pub -d windows --dart-define=PUBLIC_BUILD=true "--dart-define=
 
 ## 测试验证
 
-第 21 版新增应用内更新：`flutter analyze` 无问题，`flutter test` 142 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release 编译通过；真实默认国内镜像完整下载线上 v20 APK 并校验；本地夹具模拟 v1.2.0+220 Release 从 v21 发现更新、下载校验、系统覆盖安装成功。v21 尚未发布到 GitHub Releases，详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+第 21 版新增应用内更新：修复轮 `flutter analyze` 无问题，`flutter test` 161 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release 编译通过，Windows 可执行文件版本资源仍为 1.0.0+20。Android v21 已验证通道切换失效、手动刷新、校验配对回退、大小受限下载、断流 Range 续传、待安装状态重启恢复，并在模拟器用本地 v1.2.0+220 夹具覆盖安装成功。首轮真实默认国内镜像完整下载线上 v20 APK 并校验的记录保留为历史；v21 尚未发布到 GitHub Releases，详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 第 20 版验证包括默认构建测试、独立的空片源配置测试，以及慢站搜索、分片并行探测、持续缓冲和历史记录回归。下方保留历史版本的验证范围。
 

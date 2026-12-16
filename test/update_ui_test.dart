@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_state.dart';
@@ -5,7 +7,9 @@ import 'package:qingying/app_updater.dart';
 import 'package:qingying/data/catalog.dart';
 import 'package:qingying/data/library_store.dart';
 import 'package:qingying/data/release_update.dart';
+import 'package:qingying/data/update_downloader.dart';
 import 'package:qingying/domain/models.dart';
+import 'package:qingying/platform/native_bridge.dart';
 import 'package:qingying/ui/shell.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show inMemoryDatabasePath;
@@ -44,7 +48,7 @@ Future<_TestState> _createState(
   WidgetTester tester, {
   FakeReleaseFeed? feed,
   FakeUpdateDownloader? downloader,
-  Future<String?> Function(String path)? installer,
+  Future<InstallUpdateOutcome> Function(String path)? installer,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -52,7 +56,7 @@ Future<_TestState> _createState(
     prefs,
     client: feed ?? FakeReleaseFeed(),
     downloader: downloader ?? FakeUpdateDownloader(),
-    installer: installer ?? (_) async => 'started',
+    installer: installer ?? (_) async => InstallUpdateOutcome.started,
     supported: true,
   );
   final app = (await tester.runAsync(() async {
@@ -143,7 +147,7 @@ void main() {
       downloader: downloader,
       installer: (path) async {
         installed.add(path);
-        return 'started';
+        return InstallUpdateOutcome.started;
       },
     );
     await _pumpSettings(tester, s.app);
@@ -241,5 +245,154 @@ void main() {
     await s.updater.check(prompt: true);
     await tester.pumpAndSettle();
     expect(find.text('下载并安装'), findsNothing, reason: '同一构建已选择稍后');
+  });
+
+  testWidgets('已有可用更新时再次手动检查会刷新并显示更高的版本', (tester) async {
+    final secondRelease = ReleaseInfo(
+      version: const ReleaseVersion(1, 2, 1, 221),
+      tag: 'qingying-v1.2.1-221',
+      title: '清影 Android 1.2.1（第 221 版）',
+      notes: '后续发布的更新说明',
+      publishedAt: DateTime.utc(2026, 12, 21),
+    );
+    var calls = 0;
+    final feed = FakeReleaseFeed(
+      onLatest: (channel) async {
+        calls++;
+        return ReleaseCheck(
+          calls == 1 ? testNewerRelease : secondRelease,
+          channel: channel,
+        );
+      },
+    );
+    final s = await _createState(tester, feed: feed);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    expect(feed.calls, 2);
+    expect(find.text('发现新版本 1.2.1（221）'), findsOneWidget);
+    expect(find.textContaining('后续发布的更新说明'), findsOneWidget);
+  });
+
+  testWidgets('检查进行中连续点击手动检查只等待同一次请求并只显示一个对话框', (tester) async {
+    final gate = Completer<ReleaseCheck>();
+    final feed = FakeReleaseFeed(onLatest: (channel) => gate.future);
+    final s = await _createState(tester, feed: feed);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+
+    await tester.tap(find.text('应用更新'));
+    await tester.pump();
+    expect(s.updater.isChecking, true);
+    await tester.tap(find.text('应用更新'));
+    await tester.pump();
+    gate.complete(
+      ReleaseCheck(testNewerRelease, channel: UpdateChannel.domestic),
+    );
+    await tester.pumpAndSettle();
+
+    expect(feed.calls, 1);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+  });
+
+  testWidgets('手动检查在途时切换通道，旧结果不会显示对话框或误报已是最新', (tester) async {
+    final gate = Completer<ReleaseCheck>();
+    final feed = FakeReleaseFeed(onLatest: (channel) => gate.future);
+    final s = await _createState(tester, feed: feed);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+
+    await tester.tap(find.text('应用更新'));
+    await tester.pump();
+    expect(s.updater.isChecking, true);
+    await s.updater.setChannel(UpdateChannel.official);
+    gate.complete(
+      ReleaseCheck(testNewerRelease, channel: UpdateChannel.domestic),
+    );
+    await tester.pumpAndSettle();
+
+    expect(feed.calls, 1);
+    expect(s.updater.channel, UpdateChannel.official);
+    expect(s.updater.status, AppUpdateStatus.idle);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('ready 对话框的稍后写入跳过记录，并关闭对话框', (tester) async {
+    final s = await _createState(tester);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载并安装'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新已下载'), findsOneWidget);
+
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(s.prefs.getInt('appUpdateSkippedBuild'), 220);
+  });
+
+  testWidgets('下载中只承诺应用内继续，说明退出应用会中断并可在重试时续传', (tester) async {
+    final gate = Completer<DownloadedUpdate>();
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) {
+        token?.whenCancel.then((error) {
+          if (!gate.isCompleted) gate.completeError(error);
+        });
+        return gate.future;
+      },
+    );
+    final s = await _createState(tester, downloader: downloader);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('下载并安装'));
+    await tester.pump();
+
+    expect(find.text('关闭弹窗'), findsOneWidget);
+    expect(find.text('后台下载'), findsNothing);
+    expect(find.textContaining('退出或系统回收应用会中断下载'), findsOneWidget);
+    expect(find.textContaining('更新源支持时从断点续传'), findsOneWidget);
+
+    s.updater.cancelDownload();
+    await tester.pumpAndSettle();
+    expect(find.text('下载并安装'), findsOneWidget);
+  });
+
+  testWidgets('隐私与关于显示系统实际安装的版本名，而不是编译期回退常量', (tester) async {
+    final original = ReleaseVersion.current;
+    addTearDown(() => ReleaseVersion.current = original);
+    ReleaseVersion.current = ReleaseVersion.fromNameAndBuild('1.2.0', 220)!;
+    final s = await _createState(tester);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '隐私与关于');
+    await tester.tap(find.text('隐私与关于'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.textContaining('1.2.0'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AboutDialog),
+        matching: find.textContaining('1.1.0'),
+      ),
+      findsNothing,
+    );
   });
 }

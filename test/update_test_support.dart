@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:qingying/data/release_update.dart';
 import 'package:qingying/data/update_downloader.dart';
@@ -28,12 +30,14 @@ class FakeReleaseFeed implements ReleaseFeedClient {
     this.channel,
     this.fallback = false,
     this.error,
+    this.onLatest,
   }) : release = release ?? testNewerRelease;
 
   final ReleaseInfo release;
   final UpdateChannel? channel;
   final bool fallback;
   final Object? error;
+  final Future<ReleaseCheck> Function(UpdateChannel channel)? onLatest;
   final requested = <UpdateChannel>[];
   int calls = 0;
 
@@ -42,6 +46,7 @@ class FakeReleaseFeed implements ReleaseFeedClient {
     requested.add(channel);
     calls++;
     if (error != null) throw error!;
+    if (onLatest != null) return onLatest!(channel);
     return ReleaseCheck(
       release,
       channel: this.channel ?? channel,
@@ -70,6 +75,8 @@ class FakeUpdateDownloader implements UpdateDownloader {
   final checksumChannels = <UpdateChannel>[];
   final downloadChannels = <UpdateChannel>[];
   final expectedHashes = <String>[];
+  final pruneCalls = <String?>[];
+  final pruneWithPartials = <bool>[];
 
   @override
   Future<String> checksum(
@@ -104,4 +111,34 @@ class FakeUpdateDownloader implements UpdateDownloader {
       sha256: expectedSha256,
     );
   }
+
+  @override
+  Future<void> pruneCache({
+    String? keepPath,
+    bool includePartials = false,
+  }) async {
+    pruneCalls.add(keepPath);
+    pruneWithPartials.add(includePartials);
+  }
+}
+
+/// Shared HTTP adapter fake for feed and downloader tests.
+class TestHttpAdapter implements HttpClientAdapter {
+  TestHttpAdapter(this.handler);
+
+  final Future<ResponseBody> Function(RequestOptions options) handler;
+  final requested = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    requested.add(options.uri.toString());
+    return handler(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

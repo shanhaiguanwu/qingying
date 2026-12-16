@@ -1,4 +1,7 @@
+import 'dart:io' show Platform;
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:xml/xml.dart';
 
 import '../app_version.dart';
@@ -23,11 +26,11 @@ class ReleaseVersion implements Comparable<ReleaseVersion> {
 
   final int major, minor, patch, build;
 
-  /// Seeded from the compiled defaults, then replaced on Android startup with
-  /// the installed package version reported by `PackageManager`.
+  /// Seeded from the platform's compiled defaults, then replaced on Android
+  /// startup with the installed package version reported by `PackageManager`.
   static ReleaseVersion current = ReleaseVersion._nameAndBuild(
-    appVersionName,
-    appVersionCode,
+    !kIsWeb && Platform.isAndroid ? androidAppVersionName : appVersionName,
+    !kIsWeb && Platform.isAndroid ? androidAppVersionCode : appVersionCode,
   );
   static final _tagPattern = RegExp(
     r'^qingying-v(\d{1,6})\.(\d{1,6})\.(\d{1,6})-(\d{1,9})$',
@@ -333,9 +336,9 @@ class DioReleaseFeedClient implements ReleaseFeedClient {
 
   final Dio _dio;
 
-  static const _headers = {
+  static Map<String, String> get _headers => {
     'Accept': 'application/atom+xml, application/xml;q=0.9, text/xml;q=0.8',
-    'User-Agent': 'Qingying/$appVersionName (Android)',
+    'User-Agent': 'Qingying/${ReleaseVersion.current.name} (Android)',
   };
 
   @override

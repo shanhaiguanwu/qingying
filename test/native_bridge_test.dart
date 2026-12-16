@@ -62,7 +62,7 @@ void main() {
     final outcome = await NativeBridge.installUpdate(
       '/data/user/0/app.qingying.qingying/cache/updates/qingying-1.2.0-220-release.apk',
     );
-    expect(outcome, 'started');
+    expect(outcome, InstallUpdateOutcome.started);
     expect(seen?.method, 'installUpdate');
     expect(
       (seen?.arguments as Map)['path'],
@@ -80,5 +80,27 @@ void main() {
     expect(seen?.method, 'appVersion');
     expect(info?['versionName'], '1.2.0');
     expect(info?['versionCode'], 220);
+  });
+  testWidgets('安装结果只接受 started 或 permission，未知状态和空值明确报错', (tester) async {
+    Object? reply = 'permission';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async => reply);
+    expect(
+      await NativeBridge.installUpdate('/cache/updates/qingying.apk'),
+      InstallUpdateOutcome.permissionRequired,
+    );
+    for (final invalid in <Object?>['unexpected', null]) {
+      reply = invalid;
+      await expectLater(
+        NativeBridge.installUpdate('/cache/updates/qingying.apk'),
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'invalid_install_result',
+          ),
+        ),
+      );
+    }
   });
 }
