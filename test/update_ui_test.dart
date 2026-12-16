@@ -1,0 +1,245 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qingying/app_state.dart';
+import 'package:qingying/app_updater.dart';
+import 'package:qingying/data/catalog.dart';
+import 'package:qingying/data/library_store.dart';
+import 'package:qingying/data/release_update.dart';
+import 'package:qingying/domain/models.dart';
+import 'package:qingying/ui/shell.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show inMemoryDatabasePath;
+
+import 'update_test_support.dart';
+
+class _Provider extends CatalogProvider {
+  @override
+  final SourceConfig config = const SourceConfig(
+    name: '测试片源',
+    endpoint: 'https://example.test/api',
+  );
+
+  @override
+  Future<List<Category>> categories() async => const [];
+
+  @override
+  Future<CatalogPage> browse({
+    String category = '',
+    String query = '',
+    int page = 1,
+    Map<String, String> filters = const {},
+  }) async => const CatalogPage([], 1, 1);
+
+  @override
+  Future<Film> detail(Film film) async => film;
+}
+
+typedef _TestState = ({
+  AppState app,
+  AppUpdater updater,
+  SharedPreferences prefs,
+});
+
+Future<_TestState> _createState(
+  WidgetTester tester, {
+  FakeReleaseFeed? feed,
+  FakeUpdateDownloader? downloader,
+  Future<String?> Function(String path)? installer,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final updater = AppUpdater(
+    prefs,
+    client: feed ?? FakeReleaseFeed(),
+    downloader: downloader ?? FakeUpdateDownloader(),
+    installer: installer ?? (_) async => 'started',
+    supported: true,
+  );
+  final app = (await tester.runAsync(() async {
+    final state = AppState(
+      prefs,
+      await LibraryStore.open(databasePath: inMemoryDatabasePath),
+      updateService: updater,
+    );
+    state.provider = _Provider();
+    return state;
+  }))!;
+  addTearDown(app.library.db.close);
+  addTearDown(app.dispose);
+  return (app: app, updater: updater, prefs: prefs);
+}
+
+Future<void> _pumpSettings(WidgetTester tester, AppState app) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(body: SettingsPage(app: app)),
+    ),
+  );
+  await tester.pump();
+}
+
+Future<void> _reveal(WidgetTester tester, String label) async {
+  final finder = find.text(label);
+  if (finder.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      finder,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+  } else {
+    await tester.ensureVisible(finder);
+  }
+  await tester.pumpAndSettle();
+}
+
+Future<void> _settleSqlite(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 30)),
+    );
+    await tester.pump(const Duration(milliseconds: 60));
+  }
+}
+
+Finder _inDialog(Finder matching) {
+  return find.descendant(of: find.byType(AlertDialog), matching: matching);
+}
+
+void main() {
+  testWidgets('设置默认用国内镜像检查更新，显示版本说明并可稍后提醒', (tester) async {
+    final feed = FakeReleaseFeed();
+    final s = await _createState(tester, feed: feed);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+
+    expect(find.textContaining(ReleaseVersion.current.label), findsOneWidget);
+    expect(find.text('国内镜像（默认）'), findsOneWidget);
+
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+
+    expect(feed.requested, [UpdateChannel.domestic]);
+    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.textContaining('应用内可以直接检查并安装新版本'), findsOneWidget);
+    expect(find.textContaining('来源：国内镜像（gh-proxy.com）'), findsOneWidget);
+    expect(find.text('下载并安装'), findsOneWidget);
+    expect(find.textContaining('SHA-256'), findsWidgets);
+
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('下载并安装'), findsNothing);
+    expect(s.prefs.getInt('appUpdateSkippedBuild'), 220);
+    expect(find.textContaining('发现新版本 1.2.0（220）'), findsOneWidget);
+  });
+
+  testWidgets('下载更新后显示校验成功，安装按钮把已下载文件交给系统', (tester) async {
+    final feed = FakeReleaseFeed();
+    final downloader = FakeUpdateDownloader();
+    final installed = <String>[];
+    final s = await _createState(
+      tester,
+      feed: feed,
+      downloader: downloader,
+      installer: (path) async {
+        installed.add(path);
+        return 'started';
+      },
+    );
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('下载并安装'));
+    await tester.pumpAndSettle();
+
+    expect(downloader.checksumChannels, [UpdateChannel.domestic]);
+    expect(downloader.downloadChannels, [UpdateChannel.domestic]);
+    expect(downloader.expectedHashes, [testReleaseSha]);
+    expect(s.updater.status, AppUpdateStatus.ready);
+    expect(find.text('更新已下载'), findsOneWidget);
+    expect(find.textContaining('SHA-256 校验通过'), findsOneWidget);
+    expect(find.text('安装更新'), findsOneWidget);
+
+    await tester.tap(find.text('安装更新'));
+    await tester.pumpAndSettle();
+
+    expect(installed, [s.updater.downloadedPath]);
+    expect(find.textContaining('已打开系统安装界面'), findsOneWidget);
+  });
+
+  testWidgets('更新通道默认国内镜像，可切换官方或校验自定义前缀', (tester) async {
+    final s = await _createState(tester);
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '更新通道');
+    expect(s.updater.channel, UpdateChannel.domestic);
+    expect(find.text('国内镜像（默认）'), findsOneWidget);
+
+    await tester.tap(find.text('更新通道'));
+    await tester.pumpAndSettle();
+    expect(_inDialog(find.text('更新通道')), findsOneWidget, reason: '弹出设置对话框');
+    await tester.tap(_inDialog(find.text('GitHub 官方直连')));
+    await tester.pump();
+    await tester.tap(_inDialog(find.text('保存')));
+    await tester.pumpAndSettle();
+    expect(s.updater.channel, UpdateChannel.official);
+    expect(s.prefs.getString('appUpdateChannel'), 'official');
+
+    await _reveal(tester, '更新通道');
+    await tester.tap(find.text('更新通道'));
+    await tester.pumpAndSettle();
+    await tester.tap(_inDialog(find.text('自定义镜像')));
+    await tester.pumpAndSettle();
+    final field = _inDialog(find.byType(TextField));
+    expect(field, findsOneWidget);
+    await tester.enterText(field, 'ftp://bad');
+    await tester.tap(_inDialog(find.text('保存')));
+    await tester.pumpAndSettle();
+    expect(find.text('请填写有效的 http(s) 镜像前缀地址'), findsOneWidget);
+    expect(s.updater.channel, UpdateChannel.official);
+
+    await tester.enterText(field, 'https://mirror.example/gh');
+    await tester.tap(_inDialog(find.text('保存')));
+    await tester.pumpAndSettle();
+    expect(s.updater.channel.id, 'custom');
+    expect(s.updater.channel.prefix, 'https://mirror.example/gh/');
+    expect(
+      s.prefs.getString('appUpdateCustomMirror'),
+      'https://mirror.example/gh/',
+    );
+  });
+
+  testWidgets('首页启动检查发现新版本会弹出提示，稍后不会在同版本再次弹出', (tester) async {
+    final feed = FakeReleaseFeed();
+    final s = await _createState(tester, feed: feed);
+    await tester.pumpWidget(
+      AppScope(
+        state: s.app,
+        child: MaterialApp(
+          navigatorObservers: [routeObserver],
+          home: const HomeShell(),
+        ),
+      ),
+    );
+    await _settleSqlite(tester);
+    expect(find.text('发现新版本 1.2.0（220）'), findsNothing);
+
+    await s.updater.checkOnLaunch();
+    await tester.pumpAndSettle();
+
+    expect(feed.calls, 1);
+    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('下载并安装'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    expect(find.text('下载并安装'), findsNothing);
+    expect(s.prefs.getInt('appUpdateSkippedBuild'), 220);
+
+    await s.updater.check(prompt: true);
+    await tester.pumpAndSettle();
+    expect(find.text('下载并安装'), findsNothing, reason: '同一构建已选择稍后');
+  });
+}

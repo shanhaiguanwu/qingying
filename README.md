@@ -6,7 +6,7 @@
 
 ### 当前状态
 
-Android 第 20 版默认使用多源直连，保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
+Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并保留已配置的 MacCMS 接口。第 21 版新增应用内 GitHub Release 更新（默认国内镜像，失败可回退官方直连），但本轮尚未上传 GitHub；线上公开下载仍是第 20 版，旧版没有更新入口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
 首页、片库和我的三个入口分别提供继续观看与发现、收藏与历史及离线缓存、片源与播放设置。点击选集旁的线路名即可切换同集线路。自动过滤重复地址和缺集线路。
 
@@ -50,6 +50,8 @@ Android 第 20 版默认使用多源直连，保留已配置的 MacCMS 接口。
 
 通过分类、筛选或关键词搜索查找影片，在详情中选集和切换线路；播放器支持倍速、续播、全屏和手势控制。本地收藏与观看历史用于管理片库，下载缓存可供离线播放。账号、互动、云同步和投屏的验收范围见“已知限制”。
 
+“我的 → 更新”提供“应用更新”和“更新通道”。应用启动后静默检查 GitHub Release 一次，有新版本时可查看说明、下载、校验 SHA-256 并交给 Android 系统确认安装；可在“更新通道”选择国内镜像（默认）、官方直连或自定义镜像。此功能仅 Android，且是启动时或手动检查，不是后台推送。发布约定和验证见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+
 ## 构建方法
 
 ### Android 环境与构建命令
@@ -63,6 +65,8 @@ Android 第 20 版默认使用多源直连，保留已配置的 MacCMS 接口。
     flutter test
     flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
     flutter build apk --release
+
+发布 Android 更新时，GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-21`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。构建号以 Android `versionCode` 为准，启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ### 原片源本地配置
 
@@ -109,6 +113,8 @@ flutter test --no-pub -d windows --dart-define=PUBLIC_BUILD=true "--dart-define=
 本仓库提交开发源码与验证说明。原 APK、逆向产物、提取素材、私钥、会话数据、SDK、构建缓存和本机配置不属于源码交付。
 
 ## 测试验证
+
+第 21 版新增应用内更新：`flutter analyze` 无问题，`flutter test` 142 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release 编译通过；真实默认国内镜像完整下载线上 v20 APK 并校验；本地夹具模拟 v1.2.0+220 Release 从 v21 发现更新、下载校验、系统覆盖安装成功。v21 尚未发布到 GitHub Releases，详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 第 20 版验证包括默认构建测试、独立的空片源配置测试，以及慢站搜索、分片并行探测、持续缓冲和历史记录回归。下方保留历史版本的验证范围。
 

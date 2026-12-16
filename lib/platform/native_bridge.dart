@@ -65,4 +65,14 @@ class NativeBridge {
   });
   static Future<void> taskAction(String action, String id) =>
       invoke<void>('downloadAction', {'action': action, 'id': id});
+
+  /// Returns `started`, `permission`, or throws when the installer is absent.
+  static Future<String?> installUpdate(String path) =>
+      invoke<String>('installUpdate', {'path': path});
+
+  /// The installed package's versionName and numeric versionCode. Used so an
+  /// update check follows the APK actually installed, including custom build
+  /// numbers supplied at build time.
+  static Future<Map<String, Object?>?> appVersion() =>
+      channel.invokeMapMethod<String, Object?>('appVersion');
 }

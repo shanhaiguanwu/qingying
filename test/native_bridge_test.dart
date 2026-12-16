@@ -52,4 +52,33 @@ void main() {
       expect(NativeBridge.pictureInPicture.value, active);
     }
   });
+  testWidgets('更新安装请求把已校验 APK 路径交给系统通道', (tester) async {
+    MethodCall? seen;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async {
+          seen = call;
+          return 'started';
+        });
+    final outcome = await NativeBridge.installUpdate(
+      '/data/user/0/app.qingying.qingying/cache/updates/qingying-1.2.0-220-release.apk',
+    );
+    expect(outcome, 'started');
+    expect(seen?.method, 'installUpdate');
+    expect(
+      (seen?.arguments as Map)['path'],
+      '/data/user/0/app.qingying.qingying/cache/updates/qingying-1.2.0-220-release.apk',
+    );
+  });
+  testWidgets('从系统包信息读取实际安装的版本号', (tester) async {
+    MethodCall? seen;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async {
+          seen = call;
+          return <Object?, Object?>{'versionName': '1.2.0', 'versionCode': 220};
+        });
+    final info = await NativeBridge.appVersion();
+    expect(seen?.method, 'appVersion');
+    expect(info?['versionName'], '1.2.0');
+    expect(info?['versionCode'], 220);
+  });
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -5,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_state.dart';
 import 'data/library_store.dart';
+import 'data/release_update.dart';
 import 'platform/native_bridge.dart';
 import 'ui/shell.dart';
 import 'ui/common.dart';
@@ -34,12 +37,32 @@ class _BootstrapState extends State<Bootstrap> {
 
   Future<AppState> load() async {
     MediaKit.ensureInitialized();
+    await _loadInstalledVersion();
     final state = AppState(
       await SharedPreferences.getInstance(),
       await LibraryStore.open(),
     );
     await state.restoreSession();
+    unawaited(state.updater.checkOnLaunch());
     return state;
+  }
+
+  Future<void> _loadInstalledVersion() async {
+    if (NativeBridge.isWindows) return;
+    try {
+      final info = await NativeBridge.appVersion();
+      final name = info?['versionName'];
+      final rawCode = info?['versionCode'];
+      final code = rawCode is int ? rawCode : int.tryParse('$rawCode');
+      if (name is String && code != null) {
+        final installed = ReleaseVersion.fromNameAndBuild(name, code);
+        if (installed != null) ReleaseVersion.current = installed;
+      }
+    } on PlatformException {
+      // Keep the values compiled from pubspec if package metadata is absent.
+    } on MissingPluginException {
+      // Non-Android hosts do not provide the platform channel.
+    }
   }
 
   @override
