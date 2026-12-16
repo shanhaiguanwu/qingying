@@ -1,17 +1,21 @@
 package app.qingying.qingying
 
 import android.app.PictureInPictureParams
+import android.content.ClipData
 import android.content.Intent
 import android.content.res.Configuration
 import android.provider.Settings
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Rational
 import android.media.AudioManager
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
+import java.io.File
 
 class MainActivity : FlutterActivity() {
  private var platformChannel: MethodChannel? = null
@@ -22,6 +26,11 @@ class MainActivity : FlutterActivity() {
   platformChannel = MethodChannel(engine.dartExecutor.binaryMessenger, "app.qingying/platform")
   platformChannel!!.setMethodCallHandler { call, result ->
    try { when(call.method) {
+    "appVersion" -> {
+     val info=packageManager.getPackageInfo(packageName,0)
+     val code=if(Build.VERSION.SDK_INT>=28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+     result.success(mapOf("versionName" to info.versionName,"versionCode" to code))
+    }
     "sessionRead" -> result.success(SessionVault(this).read())
     "sessionSave" -> { SessionVault(this).save(call.argument<String>("value") ?: throw IllegalArgumentException("缺少会话")); result.success(null) }
     "sessionClear" -> { SessionVault(this).clear(); result.success(null) }
@@ -37,6 +46,25 @@ class MainActivity : FlutterActivity() {
     "downloadList" -> result.success(DownloadService.tasks(this))
     "downloadEnqueue" -> { val title=call.argument<String>("title")?:"视频"; val url=call.argument<String>("url")?:""; val headers=call.argument<Map<String,String>>("headers")?:emptyMap(); DownloadService.enqueue(this,title,url,JSONObject(headers),call.argument<String>("playlist")); result.success(null) }
     "downloadAction" -> { DownloadService.command(this,call.argument<String>("action")?:"",call.argument<String>("id")?:""); result.success(null) }
+    "installUpdate" -> {
+     val raw=call.argument<String>("path")?:throw IllegalArgumentException("缺少更新包")
+     val dir=File(cacheDir,"updates").canonicalFile
+     val file=File(raw).canonicalFile
+     if(file.parentFile!=dir || !file.name.endsWith(".apk") || !file.isFile) throw IllegalArgumentException("更新包无效")
+     if(Build.VERSION.SDK_INT>=26 && !packageManager.canRequestPackageInstalls()) {
+      startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:$packageName")))
+      result.success("permission")
+     } else {
+      val uri=FileProvider.getUriForFile(this,"$packageName.updatefileprovider",file)
+      val intent=Intent(Intent.ACTION_VIEW).apply {
+       setDataAndType(uri,"application/vnd.android.package-archive")
+       clipData=ClipData.newRawUri("",uri)
+       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      startActivity(intent)
+      result.success("started")
+     }
+    }
     else -> result.notImplemented()
    }} catch(e:Exception) { result.error("platform",e.message,null) }
   }

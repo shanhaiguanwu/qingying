@@ -3,15 +3,18 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../app_updater.dart';
 import '../app_state.dart';
 import '../domain/models.dart';
 import '../data/catalog.dart';
 import '../data/direct_catalog.dart';
+import '../data/release_update.dart';
 import '../data/original_catalog.dart';
 import '../platform/native_bridge.dart';
 import 'movie_page.dart';
 import 'common.dart';
 import 'account_page.dart';
+import 'update_dialog.dart';
 
 /// 让首页在从影片页返回时刷新“继续观看”，不必轮询片库。
 final routeObserver = RouteObserver<ModalRoute<void>>();
@@ -41,6 +44,48 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int index = 0;
+  AppUpdater? _updateNotifier;
+  int _handledUpdatePrompt = 0;
+  bool _updateDialogOpen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = AppScope.of(context).updater;
+    if (identical(next, _updateNotifier)) return;
+    _updateNotifier?.removeListener(_onUpdateChanged);
+    _updateNotifier = next;
+    next.addListener(_onUpdateChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowUpdate());
+  }
+
+  void _onUpdateChanged() {
+    if (mounted) _maybeShowUpdate();
+  }
+
+  void _maybeShowUpdate() {
+    if (!mounted) return;
+    final updater = _updateNotifier;
+    if (updater == null || updater.promptSerial <= _handledUpdatePrompt) return;
+    _handledUpdatePrompt = updater.promptSerial;
+    if (_updateDialogOpen || !updater.hasUpdate) return;
+    final build = updater.release?.version.build ?? 0;
+    if (build <= updater.skippedBuild) return;
+    _updateDialogOpen = true;
+    unawaited(
+      showUpdateDialog(
+        context,
+        updater,
+      ).whenComplete(() => _updateDialogOpen = false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _updateNotifier?.removeListener(_onUpdateChanged);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -417,14 +462,16 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
                                     .firstOrNull
                                     ?.name ??
                                 '分类',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                   ),
                   Text(
                     widget.app.provider.config.name,
-                    style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 12),
+                    style: TextStyle(
+                      color: scheme.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -536,7 +583,9 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
           ),
           SizedBox(
             // 192 dp for the poster, 20 for spacing and the progress bar.
-            height: 212 + captionHeight.floor().clamp(40, double.infinity).toDouble(),
+            height:
+                212 +
+                captionHeight.floor().clamp(40, double.infinity).toDouble(),
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               scrollDirection: Axis.horizontal,
@@ -582,7 +631,9 @@ class _ContinueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final film = entry.film;
     final total = entry.durationMs;
-    final progress = total > 0 ? (entry.positionMs / total).clamp(0.0, 1.0) : 0.0;
+    final progress = total > 0
+        ? (entry.positionMs / total).clamp(0.0, 1.0)
+        : 0.0;
     final line = entry.line >= 0 && entry.line < film.lines.length
         ? film.lines[entry.line]
         : null;
@@ -943,9 +994,9 @@ class _LibraryPageState extends State<LibraryPage> {
                                 '已看到 ${clock(Duration(milliseconds: w.positionMs))}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -1086,7 +1137,9 @@ class _DownloadPageState extends State<DownloadPage> {
                                   padding: const EdgeInsets.only(right: 12),
                                   child: Icon(
                                     Icons.movie_outlined,
-                                    color: Theme.of(context).colorScheme.primary,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
                                   ),
                                 ),
                                 Expanded(
@@ -1129,9 +1182,9 @@ class _DownloadPageState extends State<DownloadPage> {
                               '${statuses[state] ?? state} · ${((t['bytes'] as num? ?? 0) / 1024 / 1024).toStringAsFixed(1)} MB${(t['segmentTotal'] as num? ?? 0) > 0 ? ' · ${t['segments']}/${t['segmentTotal']} 片段' : ''}',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                             ),
                             if (state == 'failed')
@@ -1354,6 +1407,41 @@ class SettingsPage extends StatelessWidget {
           ),
         ],
       ),
+      if (app.updater.supported)
+        _Group(
+          title: '更新',
+          children: [
+            ListenableBuilder(
+              listenable: app.updater,
+              builder: (context, _) {
+                final updater = app.updater;
+                return ListTile(
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: const Text('应用更新'),
+                  subtitle: Text(updateStatusSubtitle(updater)),
+                  trailing: updater.isChecking || updater.isDownloading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right),
+                  onTap: () => _checkForAppUpdate(context, app),
+                );
+              },
+            ),
+            ListenableBuilder(
+              listenable: app.updater,
+              builder: (context, _) => ListTile(
+                leading: const Icon(Icons.swap_horiz),
+                title: const Text('更新通道'),
+                subtitle: Text(app.updater.channel.label),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _selectUpdateChannel(context, app),
+              ),
+            ),
+          ],
+        ),
       _Group(
         title: '其他',
         children: [
@@ -1390,11 +1478,13 @@ class SettingsPage extends StatelessWidget {
             onTap: () => showAboutDialog(
               context: context,
               applicationName: '清影',
-              applicationVersion: '1.0.0',
+              applicationVersion: ReleaseVersion.current.name,
               applicationLegalese: '收藏与历史保存在设备内。搜索词、影片名称和详情请求会发送到启用的资源站。多源直连不使用原片源账号。卸载会移除本地记录和应用内缓存。',
               children: [
                 const SizedBox(height: 12),
-                const Text('支持本地视频、影视目录、倍速续播、离线缓存、DLNA 投屏与画中画。内容可用性取决于所连接的片源服务。'),
+                const Text(
+                  '支持本地视频、影视目录、倍速续播、离线缓存、DLNA 投屏与画中画。内容可用性取决于所连接的片源服务。',
+                ),
               ],
             ),
           ),
@@ -1411,6 +1501,46 @@ class SettingsPage extends StatelessWidget {
       ),
     ],
   );
+}
+
+Future<void> _checkForAppUpdate(BuildContext context, AppState app) async {
+  final updater = app.updater;
+  if (updater.isDownloading || updater.isReady) {
+    await showUpdateDialog(context, updater);
+    return;
+  }
+  // Manual update checks always refresh the Release metadata unless an APK is
+  // already downloading or ready to install. Joining an in-flight check is
+  // safe because showUpdateDialog de-duplicates presentation for one updater.
+  await updater.check();
+  if (!context.mounted) return;
+  if (updater.hasUpdate) {
+    await showUpdateDialog(context, updater);
+    return;
+  }
+  final error = updater.error;
+  if (error != null) {
+    message(context, '检查更新失败：$error');
+    return;
+  }
+  // A channel switch can invalidate this check while it is in flight. Do not
+  // report the now-empty state as "up to date" for the newly selected channel.
+  if (updater.status != AppUpdateStatus.upToDate) return;
+  final source = updater.checkedChannel;
+  final via = source == null
+      ? ''
+      : updater.sourceFallbackUsed
+      ? ' · 已回退 GitHub 官方直连'
+      : ' · ${source.label}';
+  message(context, '已是最新版本 ${ReleaseVersion.current.label}$via');
+}
+
+Future<void> _selectUpdateChannel(BuildContext context, AppState app) async {
+  final selected = await showUpdateChannelDialog(context, app.updater);
+  if (!context.mounted || selected == null) return;
+  if (selected == app.updater.channel) return;
+  await app.updater.setChannel(selected);
+  if (context.mounted) message(context, '更新通道已切换为 ${selected.label}');
 }
 
 class _ProfileCard extends StatelessWidget {

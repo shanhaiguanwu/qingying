@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_updater.dart';
 import 'data/catalog.dart';
 import 'data/direct_catalog.dart';
 import 'data/original_catalog.dart';
@@ -20,6 +21,7 @@ const enableOriginalSource = !bool.fromEnvironment('PUBLIC_BUILD');
 class AppState extends ChangeNotifier {
   final SharedPreferences prefs;
   final LibraryStore library;
+  final AppUpdater updater;
   late CatalogProvider provider;
   SourceConfig? source;
   bool dark = false;
@@ -34,7 +36,8 @@ class AppState extends ChangeNotifier {
       ? SocialApi(provider as OriginalProvider)
       : null;
   int skipIntro = 0, skipOutro = 0;
-  AppState(this.prefs, this.library) {
+  AppState(this.prefs, this.library, {AppUpdater? updateService})
+    : updater = updateService ?? AppUpdater(prefs) {
     dark = prefs.getBool('dark') ?? false;
     autoNext = prefs.getBool('autoNext') ?? true;
     danmakuEnabled = prefs.getBool('danmaku') ?? false;
@@ -193,6 +196,12 @@ class AppState extends ChangeNotifier {
     await prefs.setInt('skipIntro', skipIntro);
     await prefs.setInt('skipOutro', skipOutro);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    updater.dispose();
+    super.dispose();
   }
 }
 

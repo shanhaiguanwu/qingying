@@ -52,4 +52,55 @@ void main() {
       expect(NativeBridge.pictureInPicture.value, active);
     }
   });
+  testWidgets('更新安装请求把已校验 APK 路径交给系统通道', (tester) async {
+    MethodCall? seen;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async {
+          seen = call;
+          return 'started';
+        });
+    final outcome = await NativeBridge.installUpdate(
+      '/data/user/0/app.qingying.qingying/cache/updates/qingying-1.2.0-220-release.apk',
+    );
+    expect(outcome, InstallUpdateOutcome.started);
+    expect(seen?.method, 'installUpdate');
+    expect(
+      (seen?.arguments as Map)['path'],
+      '/data/user/0/app.qingying.qingying/cache/updates/qingying-1.2.0-220-release.apk',
+    );
+  });
+  testWidgets('从系统包信息读取实际安装的版本号', (tester) async {
+    MethodCall? seen;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async {
+          seen = call;
+          return <Object?, Object?>{'versionName': '1.2.0', 'versionCode': 220};
+        });
+    final info = await NativeBridge.appVersion();
+    expect(seen?.method, 'appVersion');
+    expect(info?['versionName'], '1.2.0');
+    expect(info?['versionCode'], 220);
+  });
+  testWidgets('安装结果只接受 started 或 permission，未知状态和空值明确报错', (tester) async {
+    Object? reply = 'permission';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async => reply);
+    expect(
+      await NativeBridge.installUpdate('/cache/updates/qingying.apk'),
+      InstallUpdateOutcome.permissionRequired,
+    );
+    for (final invalid in <Object?>['unexpected', null]) {
+      reply = invalid;
+      await expectLater(
+        NativeBridge.installUpdate('/cache/updates/qingying.apk'),
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'invalid_install_result',
+          ),
+        ),
+      );
+    }
+  });
 }
