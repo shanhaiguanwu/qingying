@@ -1,12 +1,12 @@
 # 清影 Android 应用内更新（1.1.0 / 第 21 版）
 
-日期：2026-12-16（Asia/Shanghai）。对象是独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。复审加固在现有分支继续更新。本文件描述当前行为，首轮实现记录单独标为历史。
+日期：2026-12-16（Asia/Shanghai）完成实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布。对象是独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
 
 ## 结论与发布状态
 
 - 在“我的 → 更新”加入 **应用更新** 和 **更新通道**。应用启动后静默检查一次 GitHub Release；手动检查在可下载、已是最新或上次失败时都会重新请求，检查中则共用当前请求。默认先走国内镜像 `gh-proxy.com`，失败时自动回退 GitHub 官方直连；可切换官方直连或自定义 http(s) 镜像前缀。
 - 发现更高的 Android `versionCode` 时，在应用内查看版本说明、下载 APK、显示进度、取消或关闭弹窗继续当前进程内的下载。网络中断或进程重启后可重试续传（取决于更新源是否支持 Range）；下载完成后核对 SHA-256，校验通过的待安装包重启后仍可恢复。Android 安装前由系统验证应用签名。
-- Android 版本独立记录在 `android/version.properties`：**`1.1.0+21`**。`pubspec.yaml` 保持 Windows 的 **`1.0.0+20`**，不随 Android 更新发行改动。修复提交位于现有 PR 分支；**没有创建或替换 GitHub Release，没有把 v21 发布为公开下载**。线上最新仍是 `qingying-v1.0.0-20`，因此从 v21 走真实默认通道检查会得到“已是最新版本 1.1.0（21）”；旧 v20 没有更新入口，需要用户先手动安装一次带本功能的构建。
+- Android 版本独立记录在 `android/version.properties`：**`1.1.0+21`**。`pubspec.yaml` 保持 Windows 的 **`1.0.0+20`**，不随 Android 更新发行改动。2026-12-17 已创建正式 GitHub Release [`qingying-v1.1.0-21`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21)，上传 universal APK 与 `.sha256`。旧 v20 没有更新入口，需要用户先手动安装一次带本功能的构建；已安装 v21 的更新源最新也是 v21。
 - 功能范围仅 Android。Windows 设置中不显示更新入口，`AppUpdater` 在非 Android 上不发起网络检查或安装；Windows 版本和既有功能未改动。
 - 本功能是**应用启动时的主动检查 + 设置内手动检查**，不是 GitHub webhook、服务端推送或后台常驻轮询。**没有 Android 前台服务、WorkManager 或系统通知续传**：关闭弹窗只保持当前应用进程内的下载；退出应用或系统回收进程会中断，之后只有用户再次点击下载才会重试。
 
@@ -58,7 +58,7 @@
 4. 上传 `qingying-X.Y.Z-B-release.apk` 和 `qingying-X.Y.Z-B-release.apk.sha256` 两个公开资产，校验文件内容为 `<apk 的 SHA-256>  <资产名>`。原 APK 和校验资产必须来自同一构建。
 5. 已安装旧构建的用户启动或手动检查后会看到该 Release。v20 及更早版本没有本功能，仍需一次性手动升级到 v21 或更高版本。
 
-**本轮没有执行上述 GitHub Release 发布步骤。** 修复后的本地归档在 `dist/qingying-1.1.0-21-release.apk`；在该版本正式发 Release 之前不要把它写成线上可下载链接。
+发布记录见下方“正式发布（2026-12-17）”。本地归档在 `dist/qingying-1.1.0-21-release.apk`，与线上 APK 字节一致。
 
 ## 修复轮验证结果（当前构建）
 
@@ -101,9 +101,17 @@
 - 第二次独立 Standards/Spec 复审确认 5 项规格偏差并已修复：拒绝总长 `*` 的 `206`，不再把部分范围推到完整文件哈希后删片；可用更新的“稍后”按钮改为先 `await` 持久化再关闭；可用更新对话框直接展示 SHA-256 不证明发布者身份及 HTTP/不可信镜像风险；实际回退标记随下载结果持久化并由更新器暴露，不再按当前通道偏好猜测；未知总长下载显示已下载字节。新增 4 项回归测试并扩展现有断言。
 - 当前代码重新执行 `flutter analyze`、全量 `flutter test`、`PUBLIC_BUILD` 测试、Android release 与 Windows release 构建；最新归档 `cd319be…`、本地夹具 `85b896f…`。设备安装证据仍来自上面的修复轮 `cffd511` 构建，没有在最新 APK 上重跑完整模拟器流程；本轮新增边界由自动化测试覆盖。
 
+### 正式发布（2026-12-17）
+
+- 发布前从干净工作区确认 `main = origin/main = 33465ef281bcd1e48e18609750b51852bd756840`，重新执行 `flutter analyze`（`No issues found!`）和 `flutter test --reporter expanded`（**173 项通过、1 项跳过**），随后执行 `flutter build apk --release` 成功。
+- 正式 GitHub Release：[清影 Android 1.1.0（第 21 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21)，标签 `qingying-v1.1.0-21` 指向 `33465ef`，非草稿、非预发布，发布时间 `2026-12-17T06:00:35Z`。线上有两个公开资产：`qingying-1.1.0-21-release.apk`（**106,682,421 B**，SHA-256 `cd319bea6dbdb374d5027af56ed49299d224a4343c9a7e660116ee0865690a35`）和 `qingying-1.1.0-21-release.apk.sha256`（96 B，内容为上述哈希、两空格和 APK 资产名）。这是 Android 发行，Windows 版本保持 `1.0.0+20`，本轮未重建 Windows 安装包。
+- APK 元数据：包名 `app.qingying.qingying`，`versionName=1.1.0`，`versionCode=21`，minSdk 24，targetSdk 36，应用名“清影”，原生码 `arm64-v8a`、`armeabi-v7a`、`x86_64`，声明 `REQUEST_INSTALL_PACKAGES`。`apksigner verify --verbose --print-certs` 通过，APK Signature Scheme v2；证书 `CN=Qingying, O=Qingying, C=CN`，证书 SHA-256 `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae`，与 v20 相同；`zipalign -c -P 16 -v 4` 通过。
+- 发布后通过 GitHub API 确认它是 `releases/latest`，下载两个公开资产到本地忽略目录 `build/verification/release-v21-public/`：下载的 APK 为 106,682,421 B、SHA-256 `cd319bea…`，与 `.sha256` 文件、本地归档及 GitHub 资产摘要一致；Release 页面返回 HTTP 200，`releases.atom` 第一条为 `qingying-v1.1.0-21`，标题“清影 Android 1.1.0（第 21 版）”。
+- 本次发布验证没有在设备上重新安装线上 v21，也没有用真实较新 Release 走线上下载安装；模拟器覆盖安装证据仍是上面基于 `cffd511` 构建和本地 v1.2.0+220 夹具的记录。正式 v21 的线上可用性由上述公开 API、页面、Atom 和实际资产下载校验确认。
+
 ### 限制与未验证项
 
-- 本轮没有创建或发布 v21 GitHub Release，也没有用真实较新 Release 验证线上下载安装。首轮真实线上 v20 完整读取/下载校验保留为下面的历史记录，本轮没有重跑 106 MB 线上下载；本轮模拟器流程证实修复后的真实 APK 能发现本地夹具更新、恢复待安装包并覆盖安装。
+- 正式 v21 发布前没有用真实较新 Release 验证线上下载安装；模拟器流程证实修复后的真实 APK 能发现本地夹具更新、恢复待安装包并覆盖安装。发布后已从 GitHub 下载正式资产并核对哈希，但没有在设备上重新执行应用内升级到下一版本的完整流程。
 - 本轮没有在真机、其他 Android 版本或不同网络环境验证；`gh-proxy.com` 是第三方镜像，其可用性、地区和限速不由本项目控制；官方回退在无法访问 GitHub 的网络里也可能失败。回退分支由单元测试覆盖，未在模拟器上人为阻断镜像做线上失败演练。
 - 未在设备上实际中断大文件传输来演练进程被杀后的 Range 续传（时间和封装的测试已覆盖下载器与恢复状态）；也未在设备上让两个通道同时返回错误或构造通道切换竞态。没有 Android 系统级后台下载服务、通知栏续传或后台定时轮询。
 - 更新仅支持 Android universal APK；Windows 不提供更新功能。项目内 Gradle 配置会拒绝 Flutter 的 `--split-per-abi`，但外部手工修改打包流程不在此保证内；发布约定要求正式 Release 使用固定标签格式，不识别 `prerelease` 标记。
