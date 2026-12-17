@@ -373,5 +373,11 @@ void main() {
     ).firstMatch(androidVersion);
     expect(androidName?.group(1), androidAppVersionName);
     expect(int.parse(androidCode!.group(1)!), androidAppVersionCode);
+    // Builds 22–25 were installed before the public build counter caught up.
+    expect(
+      androidAppVersionCode,
+      greaterThan(25),
+      reason: 'Android 构建号必须高于已安装的第 25 版，才能作为应用内更新提供',
+    );
   });
 }

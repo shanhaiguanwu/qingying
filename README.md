@@ -6,7 +6,9 @@
 
 ### 当前状态
 
-Android 与 Windows 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并保留已配置的 MacCMS 接口。第 21 版新增应用内 GitHub Release 更新（默认国内镜像，失败可回退官方直连）：Android 版已发布至 [GitHub Releases](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21)，Windows 1.1.0 安装程序也加入了应用内更新。旧版没有更新入口，需要先手动安装一次第 21 版。Android 版本记录在 `android/version.properties`，Windows 版本记录在 `pubspec.yaml`（现均为 `1.1.0+21`）。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
+Android 源码版本为 `1.1.0+26`（`android/version.properties`），Windows 为 `1.1.0+21`（`pubspec.yaml`）。Android 构建号已提高到 26，以支持已安装第 22 至 25 版的设备升级。当前 [Android 公开下载](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21) 仍为第 21 版，不能覆盖更高构建号的安装。请保留原应用，等待同签名的更高构建号发布。
+
+第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 默认使用多源直连并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
 首页、片库和我的三个入口分别提供继续观看与发现、收藏与历史及离线缓存、片源与播放设置。点击选集旁的线路名即可切换同集线路。自动过滤重复地址和缺集线路。
 
