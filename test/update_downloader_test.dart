@@ -761,6 +761,125 @@ void main() {
     expect(await part.exists(), false);
     expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
   });
+
+  test('Windows 安装包通过 SHA256SUMS 校验并检查 PE 头后保存为 exe', () async {
+    final peBytes = Uint8List(256);
+    peBytes[0] = 0x4D;
+    peBytes[1] = 0x5A;
+    peBytes[0x3C] = 0x80;
+    peBytes[0x80] = 0x50;
+    peBytes[0x81] = 0x45;
+    peBytes[0x82] = 0;
+    peBytes[0x83] = 0;
+    for (var i = 0x84; i < peBytes.length; i++) {
+      peBytes[i] = i % 251;
+    }
+    final peSha = sha256.convert(peBytes).toString();
+    final otherSha = sha256.convert([1, 2, 3]).toString();
+    final adapter = TestHttpAdapter((options) async {
+      if (options.uri.path.endsWith('SHA256SUMS.txt')) {
+        return _response(
+          '$otherSha  Qingying-1.1.0-windows-x64-setup.exe\n'
+                  '$peSha  ${testWindowsRelease.assetName}\n'
+              .codeUnits,
+          contentType: 'text/plain',
+        );
+      }
+      return _response(
+        peBytes,
+        contentType: 'application/vnd.microsoft.portable-executable',
+      );
+    });
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    final checksum = await downloader.checksum(
+      testWindowsRelease,
+      UpdateChannel.official,
+    );
+    expect(checksum, peSha);
+    final result = await downloader.download(
+      testWindowsRelease,
+      UpdateChannel.official,
+      expectedSha256: checksum,
+      onProgress: (_, _) {},
+    );
+    expect(result.path, endsWith(testWindowsRelease.assetName));
+    expect(result.sha256, peSha);
+    expect(await File(result.path).readAsBytes(), peBytes);
+    expect(
+      adapter.requested[0],
+      endsWith('/qingying-windows-v1.2.0-220/SHA256SUMS.txt'),
+    );
+    expect(
+      adapter.requested[1],
+      endsWith(
+        '/qingying-windows-v1.2.0-220/Qingying-1.2.0-windows-x64-setup.exe',
+      ),
+    );
+    expect(adapter.requested[0], startsWith('https://github.com/'));
+    expect(adapter.requested[1], startsWith('https://github.com/'));
+  });
+
+  test('Windows 安装包不是有效 PE 文件时拒绝并清理，不把 MZ 前缀当作安装程序', () async {
+    final fake = Uint8List.fromList([0x4D, 0x5A, ...List<int>.filled(200, 0)]);
+    final adapter = TestHttpAdapter(
+      (options) async => _response(
+        fake,
+        contentType: 'application/vnd.microsoft.portable-executable',
+      ),
+    );
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await expectLater(
+      downloader.download(
+        testWindowsRelease,
+        UpdateChannel.official,
+        expectedSha256: sha256.convert(fake).toString(),
+        onProgress: (_, _) {},
+      ),
+      throwsA(
+        isA<UpdateException>().having(
+          (error) => error.message,
+          'message',
+          contains('不是有效安装包'),
+        ),
+      ),
+    );
+    expect(await Directory('${temp.path}/updates').list().toList(), isEmpty);
+  });
+
+  test('Windows 下载清理旧 exe 安装包，不把 APK 当作 Windows 更新', () async {
+    final updates = Directory('${temp.path}/updates');
+    await updates.create(recursive: true);
+    final oldExe = File('${updates.path}/old.exe');
+    await oldExe.writeAsBytes([1, 2, 3]);
+    final adapter = TestHttpAdapter(
+      (options) async => _response(
+        apkBytes,
+        contentType: 'application/vnd.android.package-archive',
+      ),
+    );
+    final downloader = DioUpdateDownloader(
+      dio: _dio(adapter),
+      directory: () async => temp,
+    );
+    await downloader.pruneCache();
+    expect(await oldExe.exists(), false);
+    await expectLater(
+      downloader.download(
+        testWindowsRelease,
+        UpdateChannel.official,
+        expectedSha256: apkSha,
+        onProgress: (_, _) {},
+      ),
+      throwsA(isA<UpdateException>()),
+    );
+    expect(await updates.list().toList(), isEmpty);
+  });
 }
 
 String _repeat(String value, int times) => List.filled(times, value).join();

@@ -15,6 +15,15 @@ final testNewerRelease = ReleaseInfo(
   publishedAt: DateTime.utc(2026, 12, 20),
 );
 
+final testWindowsRelease = ReleaseInfo(
+  version: const ReleaseVersion(1, 2, 0, 220),
+  tag: 'qingying-windows-v1.2.0-220',
+  title: '清影 Windows 1.2.0（第 220 版）',
+  notes: 'Windows 更新\n- 应用内检查并运行安装程序',
+  publishedAt: DateTime.utc(2026, 12, 20),
+  platform: ReleasePlatform.windows,
+);
+
 final testCurrentRelease = ReleaseInfo(
   version: ReleaseVersion.current,
   tag:

@@ -25,6 +25,7 @@ void main() {
     UpdateDownloader? downloader,
     Future<InstallUpdateOutcome> Function(String path)? installer,
     Future<Directory> Function()? cacheDirectory,
+    ReleasePlatform platform = ReleasePlatform.android,
     bool supported = true,
   }) {
     final updater = AppUpdater(
@@ -33,6 +34,7 @@ void main() {
       downloader: downloader ?? FakeUpdateDownloader(),
       installer: installer ?? (_) async => InstallUpdateOutcome.started,
       cacheDirectory: cacheDirectory,
+      platform: platform,
       supported: supported,
     );
     addTearDown(updater.dispose);
@@ -652,5 +654,98 @@ void main() {
     final restored = create();
     expect(restored.channel.id, 'custom');
     expect(restored.channel.prefix, 'https://mirror.example/gh/');
+  });
+
+  test('Windows 更新流程校验 PE 安装包、持久化平台并恢复为 ready', () async {
+    final temp = await Directory.systemTemp.createTemp('qingying_win_ready_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final updates = Directory('${temp.path}/updates');
+    await updates.create(recursive: true);
+    final installer = File('${updates.path}/${testWindowsRelease.assetName}');
+    await installer.writeAsBytes([0x4D, 0x5A, 1, 2, 3]);
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) async {
+        progress(installer.lengthSync(), installer.lengthSync());
+        return DownloadedUpdate(
+          path: installer.path,
+          bytes: installer.lengthSync(),
+          sha256: expected,
+        );
+      },
+    );
+    final first = create(
+      client: FakeReleaseFeed(release: testWindowsRelease),
+      downloader: downloader,
+      platform: ReleasePlatform.windows,
+      cacheDirectory: () async => temp,
+    );
+    await first.check();
+    expect(first.status, AppUpdateStatus.available);
+    expect(first.release!.platform, ReleasePlatform.windows);
+    await first.download();
+    expect(first.status, AppUpdateStatus.ready);
+    expect(first.downloadedPath, installer.path);
+    final pending = jsonDecode(
+      prefs.getString('appUpdatePending')!,
+    ) as Map<String, Object?>;
+    expect(pending['platform'], 'windows');
+    expect(pending['release'], isA<Map>());
+
+    final secondFeed = FakeReleaseFeed(release: testWindowsRelease);
+    final second = create(
+      client: secondFeed,
+      downloader: FakeUpdateDownloader(),
+      platform: ReleasePlatform.windows,
+      cacheDirectory: () async => temp,
+    );
+    await second.initialize();
+    expect(second.status, AppUpdateStatus.ready);
+    expect(second.release!.platform, ReleasePlatform.windows);
+    expect(second.downloadedPath, installer.path);
+    await second.checkOnLaunch();
+    expect(secondFeed.calls, 0);
+  });
+
+  test('Windows 与 Android 的待安装记录不跨平台恢复，缺失平台字段的旧记录按标签识别', () async {
+    final temp = await Directory.systemTemp.createTemp('qingying_win_cross_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final updates = Directory('${temp.path}/updates');
+    await updates.create(recursive: true);
+    final apk = File('${updates.path}/${testNewerRelease.assetName}');
+    await apk.writeAsBytes([1, 2, 3]);
+    final android = create(
+      client: FakeReleaseFeed(),
+      downloader: FakeUpdateDownloader(
+        onDownload: (release, channel, expected, progress, token) async =>
+            DownloadedUpdate(path: apk.path, bytes: 3, sha256: expected),
+      ),
+      cacheDirectory: () async => temp,
+    );
+    await android.check();
+    await android.download();
+    final raw = jsonDecode(prefs.getString('appUpdatePending')!) as Map;
+    raw.remove('platform');
+    await prefs.setString('appUpdatePending', jsonEncode(raw));
+    final windows = create(
+      client: FakeReleaseFeed(release: testWindowsRelease),
+      platform: ReleasePlatform.windows,
+      cacheDirectory: () async => temp,
+    );
+    await windows.initialize();
+    expect(windows.status, AppUpdateStatus.idle);
+    expect(prefs.getString('appUpdatePending'), isNull);
+
+    final oldAndroid = create(cacheDirectory: () async => temp);
+    final oldRaw = Map<String, Object?>.from(raw);
+    oldRaw['platform'] = null;
+    final updated = Map<String, Object?>.from(oldRaw)..remove('platform');
+    await prefs.setString('appUpdatePending', jsonEncode(updated));
+    await oldAndroid.initialize();
+    expect(oldAndroid.status, AppUpdateStatus.ready);
+    expect(oldAndroid.release!.platform, ReleasePlatform.android);
   });
 }
