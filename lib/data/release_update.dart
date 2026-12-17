@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show appBuildName, appBuildNumber;
 import 'package:xml/xml.dart';
 
 import '../app_version.dart';
@@ -18,9 +19,35 @@ class UpdateException implements Exception {
   String toString() => message;
 }
 
-/// An Android release version: `qingying-v<name>-<build>`.
+/// The release channel and installer format for one platform.
+enum ReleasePlatform {
+  android('android', 'Android'),
+  windows('windows', 'Windows');
+
+  const ReleasePlatform(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static ReleasePlatform? tryParse(String? id) {
+    for (final value in values) {
+      if (value.id == id) return value;
+    }
+    return null;
+  }
+}
+
+/// The platform this process is running on. The updater is only supported on
+/// Android and Windows, so other hosts fall back to the Android code path in
+/// tests and diagnostics without enabling update checks.
+ReleasePlatform get defaultReleasePlatform => !kIsWeb && Platform.isWindows
+    ? ReleasePlatform.windows
+    : ReleasePlatform.android;
+
+/// A release version.
 ///
-/// Android installs by versionCode, so the build number is the primary order.
+/// Android tags are `qingying-v<name>-<build>`; Windows tags are
+/// `qingying-windows-v<name>-<build>`. The build number is the primary order.
 class ReleaseVersion implements Comparable<ReleaseVersion> {
   const ReleaseVersion(this.major, this.minor, this.patch, this.build);
 
@@ -29,16 +56,29 @@ class ReleaseVersion implements Comparable<ReleaseVersion> {
   /// Seeded from the platform's compiled defaults, then replaced on Android
   /// startup with the installed package version reported by `PackageManager`.
   static ReleaseVersion current = ReleaseVersion._nameAndBuild(
-    !kIsWeb && Platform.isAndroid ? androidAppVersionName : appVersionName,
-    !kIsWeb && Platform.isAndroid ? androidAppVersionCode : appVersionCode,
+    !kIsWeb && Platform.isAndroid
+        ? androidAppVersionName
+        : (appBuildName ?? appVersionName),
+    !kIsWeb && Platform.isAndroid
+        ? androidAppVersionCode
+        : (int.tryParse(appBuildNumber ?? '') ?? appVersionCode),
   );
-  static final _tagPattern = RegExp(
+  static final _androidTagPattern = RegExp(
     r'^qingying-v(\d{1,6})\.(\d{1,6})\.(\d{1,6})-(\d{1,9})$',
+  );
+  static final _windowsTagPattern = RegExp(
+    r'^qingying-windows-v(\d{1,6})\.(\d{1,6})\.(\d{1,6})-(\d{1,9})$',
   );
   static final _namePattern = RegExp(r'^(\d{1,6})\.(\d{1,6})\.(\d{1,6})$');
 
-  static ReleaseVersion? fromTag(String tag) {
-    final match = _tagPattern.firstMatch(tag.trim());
+  static ReleaseVersion? fromTag(
+    String tag, {
+    ReleasePlatform platform = ReleasePlatform.android,
+  }) {
+    final pattern = platform == ReleasePlatform.windows
+        ? _windowsTagPattern
+        : _androidTagPattern;
+    final match = pattern.firstMatch(tag.trim());
     if (match == null) return null;
     return ReleaseVersion(
       int.parse(match.group(1)!),
@@ -70,8 +110,16 @@ class ReleaseVersion implements Comparable<ReleaseVersion> {
 
   String get name => '$major.$minor.$patch';
   String get label => '$name（$build）';
-  String get assetName => 'qingying-$name-$build-release.apk';
-  String get checksumName => '$assetName.sha256';
+
+  String assetNameFor(ReleasePlatform platform) => switch (platform) {
+    ReleasePlatform.android => 'qingying-$name-$build-release.apk',
+    ReleasePlatform.windows => 'Qingying-$name-windows-x64-setup.exe',
+  };
+
+  String checksumNameFor(ReleasePlatform platform) => switch (platform) {
+    ReleasePlatform.android => '${assetNameFor(platform)}.sha256',
+    ReleasePlatform.windows => 'SHA256SUMS.txt',
+  };
 
   bool isNewerThan(ReleaseVersion other) => compareTo(other) > 0;
 
@@ -177,14 +225,16 @@ class ReleaseInfo {
     required this.title,
     required this.notes,
     required this.publishedAt,
+    this.platform = ReleasePlatform.android,
   });
 
   final ReleaseVersion version;
   final String tag, title, notes;
   final DateTime? publishedAt;
+  final ReleasePlatform platform;
 
-  String get assetName => version.assetName;
-  String get checksumName => version.checksumName;
+  String get assetName => version.assetNameFor(platform);
+  String get checksumName => version.checksumNameFor(platform);
   String get pageUrl => '$_github/$updateRepository/releases/tag/$tag';
 
   Uri assetUri(UpdateChannel channel) => Uri.parse(
@@ -216,11 +266,14 @@ class ReleaseCheck {
   final bool fallback;
 }
 
-/// Parses the latest applicable Android release from a GitHub Atom feed.
+/// Parses the latest applicable release for [platform] from a GitHub Atom feed.
 ///
 /// Asset URLs are derived from the fixed repository, validated tag and
 /// version, never from links embedded in the feed body.
-ReleaseInfo parseLatestRelease(String xmlText) {
+ReleaseInfo parseLatestRelease(
+  String xmlText, {
+  ReleasePlatform platform = ReleasePlatform.android,
+}) {
   if (xmlText.length > 2 * 1024 * 1024) {
     throw const FormatException('更新信息过大');
   }
@@ -251,7 +304,7 @@ ReleaseInfo parseLatestRelease(String xmlText) {
       continue;
     }
     final tag = segments[tagAt + 1];
-    final version = ReleaseVersion.fromTag(tag);
+    final version = ReleaseVersion.fromTag(tag, platform: platform);
     if (version == null) continue;
 
     String? childText(String name) {
@@ -263,7 +316,7 @@ ReleaseInfo parseLatestRelease(String xmlText) {
 
     final rawTitle = childText('title') ?? '';
     final title = rawTitle.isEmpty
-        ? '清影 Android ${version.name}（${version.build}）'
+        ? '清影 ${platform.label} ${version.name}（${version.build}）'
         : _plainText(rawTitle).replaceAll(RegExp(r'\s+'), ' ').trim();
     final notes = _plainText(childText('content') ?? '');
     return ReleaseInfo(
@@ -272,9 +325,10 @@ ReleaseInfo parseLatestRelease(String xmlText) {
       title: title,
       notes: notes.length > 2000 ? '${notes.substring(0, 2000)}…' : notes,
       publishedAt: DateTime.tryParse(childText('updated') ?? ''),
+      platform: platform,
     );
   }
-  throw const FormatException('更新源里还没有可用的 Android 发布版本');
+  throw FormatException('更新源里还没有可用的 ${platform.label} 发布版本');
 }
 
 String _plainText(String html) {
@@ -299,19 +353,57 @@ String _plainText(String html) {
       .trim();
 }
 
-/// Parses a release checksum asset such as
-/// `a2c276...  qingying-1.0.0-20-release.apk`.
+/// Parses a checksum asset such as `a2c276...  qingying-1.0.0-20-release.apk`
+/// or a multi-line `SHA256SUMS.txt`, returning the line for [assetName].
 String parseReleaseChecksum(String text, {required String assetName}) {
-  final line = text.trim().split(RegExp(r'\r?\n')).first.trim();
-  final match = RegExp(r'^([a-fA-F0-9]{64})(?:\s+\*?(.+))?$').firstMatch(line);
-  if (match == null) {
-    throw const UpdateException('更新校验文件格式不正确');
+  final lines = text.trim().split(RegExp(r'\r?\n'));
+  final pattern = RegExp(r'^([a-fA-F0-9]{64})(?:\s+\*?(.+))?$');
+  var sawNamedEntry = false;
+  for (final raw in lines) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    final match = pattern.firstMatch(line);
+    if (match == null) {
+      throw const UpdateException('更新校验文件格式不正确');
+    }
+    final named = match.group(2)?.trim();
+    if (named != null && named.isNotEmpty) {
+      sawNamedEntry = true;
+      if (named == assetName) return match.group(1)!.toLowerCase();
+    } else if (lines.length == 1) {
+      return match.group(1)!.toLowerCase();
+    }
   }
-  final named = match.group(2)?.trim();
-  if (named != null && named.isNotEmpty && named != assetName) {
+  if (sawNamedEntry) {
     throw const UpdateException('更新校验文件对应的安装包名称不一致');
   }
-  return match.group(1)!.toLowerCase();
+  throw const UpdateException('更新校验文件格式不正确');
+}
+
+/// The Windows release's `SHA256SUMS.txt` lists several assets. Only the
+/// platform's own setup executable is used, and every checksum line must be
+/// structurally valid so a malformed manifest cannot be mistaken for a match.
+String parseWindowsSetupChecksum(String text, {required String assetName}) {
+  if (!assetName.endsWith('-windows-x64-setup.exe')) {
+    throw const UpdateException('Windows 更新校验文件对应的安装包名称不一致');
+  }
+  final pattern = RegExp(r'^([a-fA-F0-9]{64})\s+\*?(.+)$');
+  String? selected;
+  for (final raw in text.trim().split(RegExp(r'\r?\n'))) {
+    final line = raw.trim();
+    if (line.isEmpty) continue;
+    final match = pattern.firstMatch(line);
+    if (match == null) {
+      throw const UpdateException('更新校验文件格式不正确');
+    }
+    if (match.group(2)!.trim() == assetName) {
+      selected = match.group(1)!.toLowerCase();
+    }
+  }
+  if (selected == null) {
+    throw const UpdateException('更新校验文件对应的安装包名称不一致');
+  }
+  return selected;
 }
 
 String releaseFeedUrl(UpdateChannel channel, {int? cacheBuster}) {
@@ -324,7 +416,7 @@ abstract interface class ReleaseFeedClient {
 }
 
 class DioReleaseFeedClient implements ReleaseFeedClient {
-  DioReleaseFeedClient({Dio? dio})
+  DioReleaseFeedClient({Dio? dio, ReleasePlatform? platform})
     : _dio =
           dio ??
           Dio(
@@ -332,13 +424,15 @@ class DioReleaseFeedClient implements ReleaseFeedClient {
               connectTimeout: const Duration(seconds: 8),
               receiveTimeout: const Duration(seconds: 15),
             ),
-          );
+          ),
+      platform = platform ?? defaultReleasePlatform;
 
   final Dio _dio;
+  final ReleasePlatform platform;
 
-  static Map<String, String> get _headers => {
+  Map<String, String> get _headers => {
     'Accept': 'application/atom+xml, application/xml;q=0.9, text/xml;q=0.8',
-    'User-Agent': 'Qingying/${ReleaseVersion.current.name} (Android)',
+    'User-Agent': 'Qingying/${ReleaseVersion.current.name} (${platform.label})',
   };
 
   @override
@@ -377,7 +471,7 @@ class DioReleaseFeedClient implements ReleaseFeedClient {
         url,
         options: Options(responseType: ResponseType.plain, headers: _headers),
       );
-      return parseLatestRelease(response.data ?? '');
+      return parseLatestRelease(response.data ?? '', platform: platform);
     } on DioException catch (error) {
       if (error.type == DioExceptionType.cancel) {
         throw const UpdateException('检查已取消');

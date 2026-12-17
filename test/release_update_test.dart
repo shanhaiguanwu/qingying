@@ -188,7 +188,10 @@ void main() {
           _text(atomFeed(), 200, 'application/atom+xml; charset=utf-8'),
     );
     final dio = Dio()..httpClientAdapter = adapter;
-    final client = DioReleaseFeedClient(dio: dio);
+    final client = DioReleaseFeedClient(
+      dio: dio,
+      platform: ReleasePlatform.android,
+    );
     final result = await client.latest(UpdateChannel.domestic);
     expect(adapter.requested, hasLength(1));
     expect(
@@ -210,8 +213,10 @@ void main() {
       return _text(atomFeed(), 200, 'application/atom+xml');
     });
     final dio = Dio()..httpClientAdapter = adapter;
-    final result = await DioReleaseFeedClient(dio: dio)
-        .latest(UpdateChannel.domestic);
+    final result = await DioReleaseFeedClient(
+      dio: dio,
+      platform: ReleasePlatform.android,
+    ).latest(UpdateChannel.domestic);
     expect(result.fallback, true);
     expect(result.channel, UpdateChannel.official);
     expect(adapter.requested, hasLength(2));
@@ -230,7 +235,10 @@ void main() {
     );
     final dio = Dio()..httpClientAdapter = adapter;
     await expectLater(
-      DioReleaseFeedClient(dio: dio).latest(UpdateChannel.domestic),
+      DioReleaseFeedClient(
+        dio: dio,
+        platform: ReleasePlatform.android,
+      ).latest(UpdateChannel.domestic),
       throwsA(
         isA<UpdateException>().having(
           (error) => error.message,
@@ -242,6 +250,102 @@ void main() {
           ),
         ),
       ),
+    );
+  });
+
+  test('Windows 只选择 Windows Release，资产和校验文件采用安装包命名', () {
+    final feed =
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<feed xmlns="http://www.w3.org/2005/Atom">'
+        '<entry><updated>2026-12-20T08:30:00Z</updated>'
+        '<link rel="alternate" type="text/html" '
+        'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.2.0-220"/>'
+        '<title>清影 Android 1.2.0（第 220 版）</title>'
+        '<content type="html">&lt;p&gt;Android 更新&lt;/p&gt;</content></entry>'
+        '<entry><updated>2026-12-21T08:30:00Z</updated>'
+        '<link rel="alternate" type="text/html" '
+        'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.2.0-220"/>'
+        '<title>清影 Windows 1.2.0（第 220 版）</title>'
+        '<content type="html">&lt;p&gt;Windows 更新&lt;/p&gt;</content></entry>'
+        '</feed>';
+    final release = parseLatestRelease(feed, platform: ReleasePlatform.windows);
+    expect(release.platform, ReleasePlatform.windows);
+    expect(release.version, const ReleaseVersion(1, 2, 0, 220));
+    expect(release.tag, 'qingying-windows-v1.2.0-220');
+    expect(release.assetName, 'Qingying-1.2.0-windows-x64-setup.exe');
+    expect(release.checksumName, 'SHA256SUMS.txt');
+    expect(
+      release.assetUri(UpdateChannel.official).toString(),
+      'https://github.com/shanhaiguanwu/qingying/releases/download/'
+      'qingying-windows-v1.2.0-220/Qingying-1.2.0-windows-x64-setup.exe',
+    );
+    expect(
+      release.checksumUri(UpdateChannel.official).toString(),
+      'https://github.com/shanhaiguanwu/qingying/releases/download/'
+      'qingying-windows-v1.2.0-220/SHA256SUMS.txt',
+    );
+    expect(
+      ReleaseVersion.fromTag(
+        'qingying-v1.2.0-220',
+        platform: ReleasePlatform.windows,
+      ),
+      isNull,
+    );
+    expect(ReleaseVersion.fromTag('qingying-windows-v1.2.0-220'), isNull);
+  });
+
+  test('Windows 只有 Android Release 时明确报告没有可用版本', () {
+    expect(
+      () => parseLatestRelease(atomFeed(), platform: ReleasePlatform.windows),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('还没有可用的 Windows 发布版本'),
+        ),
+      ),
+    );
+  });
+
+  test('Windows Release 排在 Atom 首位时 Android 更新仍选择自己的版本', () {
+    final feed =
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<feed xmlns="http://www.w3.org/2005/Atom">'
+        '<entry><updated>2026-12-21T08:30:00Z</updated>'
+        '<link rel="alternate" type="text/html" '
+        'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.2.0-220"/>'
+        '<title>清影 Windows 1.2.0（第 220 版）</title>'
+        '<content type="html">&lt;p&gt;Windows 更新&lt;/p&gt;</content></entry>'
+        '<entry><updated>2026-12-20T08:30:00Z</updated>'
+        '<link rel="alternate" type="text/html" '
+        'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.2.0-220"/>'
+        '<title>清影 Android 1.2.0（第 220 版）</title>'
+        '<content type="html">&lt;p&gt;Android 更新&lt;/p&gt;</content></entry>'
+        '</feed>';
+    final release = parseLatestRelease(feed);
+    expect(release.platform, ReleasePlatform.android);
+    expect(release.tag, 'qingying-v1.2.0-220');
+    expect(release.assetName, 'qingying-1.2.0-220-release.apk');
+    expect(release.checksumName, 'qingying-1.2.0-220-release.apk.sha256');
+  });
+
+  test('SHA256SUMS 多行校验清单按 Windows 安装包资产名选取', () {
+    final checksum = _repeat('a', 64);
+    expect(
+      parseReleaseChecksum(
+        '${_repeat('b', 64)}  Qingying-1.1.0-windows-x64-setup.exe\n'
+        '$checksum  Qingying-1.2.0-windows-x64-setup.exe\n'
+        '${_repeat('c', 64)}  SHA256SUMS.txt\n',
+        assetName: 'Qingying-1.2.0-windows-x64-setup.exe',
+      ),
+      checksum,
+    );
+    expect(
+      () => parseReleaseChecksum(
+        '${_repeat('b', 64)}  Qingying-1.1.0-windows-x64-setup.exe\n',
+        assetName: 'Qingying-1.2.0-windows-x64-setup.exe',
+      ),
+      throwsA(isA<UpdateException>()),
     );
   });
 

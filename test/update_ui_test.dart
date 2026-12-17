@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_state.dart';
@@ -49,6 +51,7 @@ Future<_TestState> _createState(
   FakeReleaseFeed? feed,
   FakeUpdateDownloader? downloader,
   Future<InstallUpdateOutcome> Function(String path)? installer,
+  ReleasePlatform platform = ReleasePlatform.android,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -57,6 +60,7 @@ Future<_TestState> _createState(
     client: feed ?? FakeReleaseFeed(),
     downloader: downloader ?? FakeUpdateDownloader(),
     installer: installer ?? (_) async => InstallUpdateOutcome.started,
+    platform: platform,
     supported: true,
   );
   final app = (await tester.runAsync(() async {
@@ -394,7 +398,7 @@ void main() {
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
     expect(find.text('更新已下载'), findsOneWidget);
-    expect(find.text('当前版本 1.0.0（20）'), findsOneWidget);
+    expect(find.text('当前版本 1.1.0（21）'), findsOneWidget);
     expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
     expect(find.text('修复若干问题'), findsOneWidget);
     await tester.tap(find.text('稍后'));
@@ -415,7 +419,7 @@ void main() {
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
     expect(find.text('更新未完成'), findsOneWidget);
-    expect(find.text('当前版本 1.0.0（20）'), findsOneWidget);
+    expect(find.text('当前版本 1.1.0（21）'), findsOneWidget);
     expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
     expect(find.text('修复若干问题'), findsOneWidget);
   });
@@ -475,5 +479,66 @@ void main() {
       ),
       findsNothing,
     );
+  });
+
+  testWidgets('Windows 更新对话框说明安装程序流程与未签名风险，不显示 Android 安装文案', (tester) async {
+    final installed = <String>[];
+    late final Completer<void> started;
+    final temp = Directory.systemTemp.createTempSync('qingying_ui_');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final file = File('${temp.path}/${testWindowsRelease.assetName}')
+      ..writeAsBytesSync([1, 2, 3]);
+    final s = await _createState(
+      tester,
+      downloader: FakeUpdateDownloader(
+        onDownload: (_, _, _, _, _) async => DownloadedUpdate(
+          path: file.path,
+          bytes: 3,
+          sha256: sha256.convert([1, 2, 3]).toString(),
+        ),
+      ),
+      feed: FakeReleaseFeed(release: testWindowsRelease),
+      platform: ReleasePlatform.windows,
+      installer: (path) async {
+        started.complete();
+        installed.add(path);
+        return InstallUpdateOutcome.started;
+      },
+    );
+    await _pumpSettings(tester, s.app);
+    await _reveal(tester, '应用更新');
+    expect(find.textContaining('点击检查 GitHub Release 更新'), findsOneWidget);
+    await tester.tap(find.text('应用更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('下载更新'), findsOneWidget);
+    expect(find.text('下载并安装'), findsNothing);
+    expect(find.textContaining('安装前 Android 还会验证应用签名'), findsNothing);
+    expect(find.textContaining('本安装包未进行代码签名'), findsOneWidget);
+
+    await tester.tap(find.text('下载更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新已下载'), findsOneWidget);
+    expect(find.text('运行安装程序'), findsOneWidget);
+    expect(find.textContaining('可以运行安装程序'), findsOneWidget);
+    expect(find.textContaining('关闭并重新打开应用'), findsOneWidget);
+    expect(find.textContaining('SHA-256 校验通过'), findsOneWidget);
+
+    expect(find.textContaining('直连 GitHub 官方仓库'), findsOneWidget);
+    await tester.runAsync(() async {
+      started = Completer<void>();
+      await tester.tap(find.text('运行安装程序'));
+      await started.future.timeout(const Duration(seconds: 5));
+    });
+    await tester.pumpAndSettle();
+    expect(installed, [s.updater.downloadedPath]);
+    expect(find.textContaining('已启动 Windows 安装程序'), findsOneWidget);
+
+    await tester.tap(find.text('稍后'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('更新通道'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('本 Windows 安装包未进行代码签名'), findsOneWidget);
+    expect(find.textContaining('安装前 Android 还会验证应用签名'), findsNothing);
   });
 }

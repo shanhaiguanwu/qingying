@@ -1,8 +1,10 @@
 #include "desktop_bridge.h"
 #include <flutter/standard_method_codec.h>
 #include <shlobj.h>
+#include <shellapi.h>
 #include <shobjidl.h>
 #include <wincrypt.h>
+#include <cwctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -11,6 +13,10 @@
 namespace {
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
+std::wstring LowerPath(std::wstring value) {
+  for (auto& ch : value) ch = static_cast<wchar_t>(std::towlower(ch));
+  return value;
+}
 std::filesystem::path SessionPath() {
   PWSTR raw = nullptr;
   if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &raw)))
@@ -126,6 +132,51 @@ DesktopBridge::DesktopBridge(flutter::BinaryMessenger* messenger, HWND window) :
         result->Success(Value(false));
       } else if (method == "brightnessReset") {
         result->Success();
+      } else if (method == "installUpdate") {
+        const auto* raw = args ? std::get_if<std::string>(&args->at(Value("path"))) : nullptr;
+        if (!raw) {
+          result->Error("invalid_update_path", "更新安装包路径无效");
+          return;
+        }
+        std::filesystem::path expected;
+        {
+          PWSTR cache = nullptr;
+          if (FAILED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &cache))) {
+            result->Error("invalid_update_path", "无法定位应用更新缓存");
+            return;
+          }
+          expected = std::filesystem::path(cache) / L"Qingying" / L"update-cache" / L"updates";
+          CoTaskMemFree(cache);
+        }
+        std::error_code error;
+        const auto canonicalExpected = std::filesystem::weakly_canonical(expected, error);
+        if (error) {
+          result->Error("invalid_update_path", "无法定位应用更新缓存");
+          return;
+        }
+        const auto candidate = std::filesystem::weakly_canonical(
+            std::filesystem::u8path(raw->begin(), raw->end()), error);
+        const auto parent = std::filesystem::weakly_canonical(candidate.parent_path(), error);
+        const auto name = candidate.filename().wstring();
+        if (error ||
+            LowerPath(parent.wstring()) != LowerPath(canonicalExpected.wstring()) ||
+            !std::filesystem::is_regular_file(candidate, error) ||
+            name.size() < 5 || name.substr(name.size() - 4) != L".exe") {
+          result->Error("invalid_update_path", "更新安装包路径无效");
+          return;
+        }
+        SHELLEXECUTEINFOW info = {sizeof(info)};
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI;
+        info.hwnd = window_;
+        info.lpVerb = L"open";
+        info.lpFile = candidate.c_str();
+        info.nShow = SW_SHOWNORMAL;
+        if (!ShellExecuteExW(&info) || !info.hProcess) {
+          result->Error("desktop_error", "无法启动 Windows 安装程序");
+          return;
+        }
+        CloseHandle(info.hProcess);
+        result->Success(Value("started"));
       } else {
         result->Error("unsupported", "This control is not available on Windows");
       }

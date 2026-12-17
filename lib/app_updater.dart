@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/release_update.dart';
@@ -28,7 +28,7 @@ enum AppUpdateStatus {
 /// Metadata is checked first so the UI can offer an update; downloading is
 /// explicit (closing the dialog does not cancel it while this process lives)
 /// and always verifies the published SHA-256 before handing the file to
-/// Android's package installer.
+/// the platform installer (Android's package installer or the Windows setup).
 class AppUpdater extends ChangeNotifier {
   AppUpdater(
     this._prefs, {
@@ -36,12 +36,21 @@ class AppUpdater extends ChangeNotifier {
     UpdateDownloader? downloader,
     Future<InstallUpdateOutcome> Function(String path)? installer,
     Future<Directory> Function()? cacheDirectory,
+    ReleasePlatform? platform,
     bool? supported,
-  }) : _client = client ?? DioReleaseFeedClient(),
-       _downloader = downloader ?? DioUpdateDownloader(),
+  }) : platform = platform ?? defaultReleasePlatform,
+       _client =
+           client ??
+           DioReleaseFeedClient(platform: platform ?? defaultReleasePlatform),
+       _downloader =
+           downloader ??
+           DioUpdateDownloader(platform: platform ?? defaultReleasePlatform),
        _installer = installer ?? NativeBridge.installUpdate,
-       _cacheDirectory = cacheDirectory ?? getTemporaryDirectory,
-       supported = supported ?? (!kIsWeb && Platform.isAndroid);
+       _cacheDirectory =
+           cacheDirectory ??
+           (() => updateCacheDirectory(platform ?? defaultReleasePlatform)),
+       supported =
+           supported ?? (!kIsWeb && (Platform.isAndroid || Platform.isWindows));
 
   static const _channelKey = 'appUpdateChannel';
   static const _customMirrorKey = 'appUpdateCustomMirror';
@@ -49,13 +58,13 @@ class AppUpdater extends ChangeNotifier {
   static const _pendingUpdateKey = 'appUpdatePending';
 
   final SharedPreferences _prefs;
+  final ReleasePlatform platform;
   final ReleaseFeedClient _client;
   final UpdateDownloader _downloader;
   final Future<InstallUpdateOutcome> Function(String path) _installer;
   final Future<Directory> Function() _cacheDirectory;
 
-  /// Supports installing an Android APK. Other platforms keep the existing
-  /// Android release channel out of their settings UI.
+  /// Supports installing a platform package on Android and Windows.
   final bool supported;
 
   AppUpdateStatus _status = AppUpdateStatus.idle;
@@ -134,7 +143,7 @@ class AppUpdater extends ChangeNotifier {
     return UpdateChannel.domestic;
   }
 
-  /// Restores a verified pending APK and removes stale files in the cache.
+  /// Restores a verified pending installer and removes stale files in the cache.
   ///
   /// Bootstrap awaits this before returning the app so a previous download is
   /// immediately installable, even when the process was killed after the
@@ -152,7 +161,7 @@ class AppUpdater extends ChangeNotifier {
     }
     _PendingUpdate? pending;
     try {
-      pending = _PendingUpdate.fromJson(jsonDecode(raw));
+      pending = _PendingUpdate.fromJson(jsonDecode(raw), platform: platform);
     } on FormatException {
       pending = null;
     }
@@ -188,7 +197,7 @@ class AppUpdater extends ChangeNotifier {
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(pending.sha256) ||
         pending.bytes <= 0 ||
         !p.isAbsolute(pending.path) ||
-        p.basename(pending.path) != pending.release.version.assetName ||
+        p.basename(pending.path) != pending.release.assetName ||
         p.basename(p.dirname(pending.path)) != 'updates') {
       return false;
     }
@@ -198,8 +207,21 @@ class AppUpdater extends ChangeNotifier {
       final normalizedPath = p.normalize(pending.path);
       if (!p.equals(p.dirname(normalizedPath), expectedDirectory)) return false;
       final file = File(normalizedPath);
-      return await file.exists() && await file.length() == pending.bytes;
+      if (!await file.exists() || await file.length() != pending.bytes) {
+        return false;
+      }
+      return platform != ReleasePlatform.windows ||
+          await _matchesWindowsChecksum(file, pending.sha256);
     } on Exception {
+      return false;
+    }
+  }
+
+  Future<bool> _matchesWindowsChecksum(File file, String? expected) async {
+    try {
+      final digest = await sha256.bind(file.openRead()).first;
+      return digest.toString() == expected;
+    } on FileSystemException {
       return false;
     }
   }
@@ -384,6 +406,8 @@ class AppUpdater extends ChangeNotifier {
 
     try {
       final failures = <String>[];
+      // A mirror may deliver the EXE, but must never choose its trusted hash.
+      String? windowsChecksum;
       for (var i = 0; i < channels.length; i++) {
         final candidate = channels[i];
         if (i > 0) {
@@ -395,20 +419,29 @@ class AppUpdater extends ChangeNotifier {
           _changed();
         }
 
-        // Each channel supplies both its checksum and its APK. In particular a
-        // valid-looking but stale mirror checksum must not veto GitHub's file:
-        // the official fallback re-fetches its own checksum before downloading.
+        // Android still pairs each channel's APK with its own checksum.
         final String checksum;
         try {
-          checksum = await _downloader.checksum(
-            release,
-            candidate,
-            cancelToken: token,
-          );
+          if (platform == ReleasePlatform.windows) {
+            checksum = windowsChecksum ??= await _downloader.checksum(
+              release,
+              UpdateChannel.official,
+              cancelToken: token,
+            );
+          } else {
+            checksum = await _downloader.checksum(
+              release,
+              candidate,
+              cancelToken: token,
+            );
+          }
         } catch (error) {
           if (token.isCancelled) {
             await _finishCancelledDownload();
             return;
+          }
+          if (platform == ReleasePlatform.windows) {
+            throw UpdateException('无法获取 GitHub 官方校验清单：${_errorText(error)}');
           }
           failures.add('${candidate.label}：${_errorText(error)}');
           continue;
@@ -524,8 +557,8 @@ class AppUpdater extends ChangeNotifier {
     _cancelToken?.cancel('已取消下载');
   }
 
-  /// Hands the verified file to Android. Permission/setup errors are surfaced
-  /// as a hint so the already-downloaded file can be installed again later.
+  /// Hands the verified file to the platform installer. Permission/setup errors
+  /// are surfaced as a hint so the downloaded file can be retried later.
   Future<void> installUpdate() async {
     final running = _installFuture;
     if (running != null) {
@@ -547,12 +580,31 @@ class AppUpdater extends ChangeNotifier {
     _installHint = null;
     _changed();
     try {
+      if (platform == ReleasePlatform.windows &&
+          !await _matchesWindowsChecksum(File(path), _downloadedSha256)) {
+        await _discardPendingUpdate();
+        if (_disposed) return;
+        _downloadedPath = null;
+        _downloadedBytes = 0;
+        _downloadedSha256 = null;
+        _received = _total = 0;
+        _status = AppUpdateStatus.failed;
+        _error = '安装包已更改或无法读取，请重新下载。';
+        _changed();
+        return;
+      }
+      if (_disposed) return;
       final outcome = await _installer(path);
       if (_disposed) return;
       _installHint = switch (outcome) {
         InstallUpdateOutcome.permissionRequired =>
-          '请先允许“清影”安装未知应用，返回后再点“安装更新”。',
-        InstallUpdateOutcome.started => '已打开系统安装界面，请按提示确认覆盖安装。',
+          platform == ReleasePlatform.windows
+              ? 'Windows 安装程序尚未启动，请关闭占用文件的程序后重试。'
+              : '请先允许“清影”安装未知应用，返回后再点“安装更新”。',
+        InstallUpdateOutcome.started =>
+          platform == ReleasePlatform.windows
+              ? '已启动 Windows 安装程序，请按提示完成安装。'
+              : '已打开系统安装界面，请按提示确认覆盖安装。',
       };
     } catch (error) {
       if (_disposed) return;
@@ -610,11 +662,16 @@ class _PendingUpdate {
     'path': path,
     'bytes': bytes,
     'sha256': sha256,
+    'platform': release.platform.id,
+    if (release.platform == ReleasePlatform.windows) 'checksumSource': 'github',
     'downloadChannel': {'id': channel.id, 'prefix': channel.prefix},
     'downloadFallback': downloadFallback,
   };
 
-  static _PendingUpdate? fromJson(Object? raw) {
+  static _PendingUpdate? fromJson(
+    Object? raw, {
+    required ReleasePlatform platform,
+  }) {
     if (raw is! Map) return null;
     final releaseRaw = raw['release'];
     final path = raw['path'];
@@ -635,8 +692,33 @@ class _PendingUpdate {
     final title = releaseRaw['title'];
     final notes = releaseRaw['notes'];
     final publishedRaw = releaseRaw['publishedAt'];
+    // Discard Windows records created before official checksums were required.
+    if (platform == ReleasePlatform.windows &&
+        raw['checksumSource'] != 'github') {
+      return null;
+    }
+    final savedPlatform = raw['platform'];
     if (tag is! String || title is! String || notes is! String) return null;
-    final version = ReleaseVersion.fromTag(tag);
+    final ReleasePlatform? parsedPlatform;
+    if (savedPlatform == null) {
+      // Legacy records predate Windows support; infer the family from the tag
+      // instead of trusting a missing field or the current host.
+      parsedPlatform = ReleaseVersion.fromTag(tag) != null
+          ? ReleasePlatform.android
+          : ReleaseVersion.fromTag(tag, platform: ReleasePlatform.windows) !=
+                null
+          ? ReleasePlatform.windows
+          : null;
+    } else {
+      parsedPlatform = savedPlatform is String
+          ? ReleasePlatform.tryParse(savedPlatform)
+          : null;
+    }
+    if (parsedPlatform != platform) {
+      return null;
+    }
+    final releasePlatform = parsedPlatform!;
+    final version = ReleaseVersion.fromTag(tag, platform: releasePlatform);
     if (version == null) return null;
     DateTime? publishedAt;
     if (publishedRaw != null) {
@@ -651,6 +733,7 @@ class _PendingUpdate {
         title: title,
         notes: notes,
         publishedAt: publishedAt,
+        platform: releasePlatform,
       ),
       path: path,
       bytes: bytes,

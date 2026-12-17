@@ -74,6 +74,12 @@ $versionMatch = [regex]::Match(
 )
 if (!$versionMatch.Success) { throw 'Set a stable version (x.y.z or x.y.z+build) in pubspec.yaml.' }
 $version = $versionMatch.Groups['version'].Value
+$pubBuildMatch = [regex]::Match(
+    (Get-Content -LiteralPath (Join-Path $project 'pubspec.yaml') -Raw),
+    '(?m)^version:[ \t]*\d+\.\d+\.\d+\+(?<build>\d+)[ \t]*\r?$'
+)
+if (!$pubBuildMatch.Success) { throw 'Set a build number in pubspec.yaml version (x.y.z+build).' }
+$buildNumber = if ($PSBoundParameters.ContainsKey('BuildNumber')) { $BuildNumber } else { [int]$pubBuildMatch.Groups['build'].Value }
 
 Push-Location -LiteralPath $project
 try {
@@ -89,8 +95,11 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Flutter plugin registration failed after creating local junctions.' }
     }
 
-    $flutterArgs = @('build', 'windows', '--release', '--no-pub', '--dart-define=PUBLIC_BUILD=true')
-    if ($PSBoundParameters.ContainsKey('BuildNumber')) { $flutterArgs += "--build-number=$BuildNumber" }
+    # The Windows updater reads the same `version:` in pubspec.yaml that Flutter
+    # stamps into the executable and installer. Keep the public/empty-source
+    # build, but pass the release version explicitly so -BuildNumber is honored
+    # by Dart's compiled ReleaseVersion as well as by the native resources.
+    $flutterArgs = @('build', 'windows', '--release', '--no-pub', '--dart-define=PUBLIC_BUILD=true', "--build-name=$version", "--build-number=$buildNumber")
     & $Flutter @flutterArgs
     if ($LASTEXITCODE -ne 0) { throw "Windows release build failed with exit code $LASTEXITCODE." }
 
@@ -121,7 +130,7 @@ try {
         Copy-Item -LiteralPath $notice -Destination $payload
 
         $installer = "Qingying-$version-windows-x64-setup.exe"
-        & $InnoSetup /Qp "/O$($stage.FullName)" "/DAppVersionText=$version" "/DPayloadDir=$payload" (Join-Path $PSScriptRoot 'Qingying.iss')
+        & $InnoSetup /Qp "/O$($stage.FullName)" "/DAppVersionText=$version" "/DAppBuildNumber=$buildNumber" "/DPayloadDir=$payload" (Join-Path $PSScriptRoot 'Qingying.iss')
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE." }
 
         $package = Join-Path $stage.FullName $installer

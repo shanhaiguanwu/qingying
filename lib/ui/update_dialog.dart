@@ -21,11 +21,35 @@ String updateStatusSubtitle(AppUpdater updater) {
           ? '正在下载更新…'
           : '正在下载更新 ${(progress * 100).round()}%';
     case AppUpdateStatus.ready:
-      return '新版本 ${updater.release!.version.label} 已下载，点击安装';
+      return updater.platform == ReleasePlatform.windows
+          ? '新版本 ${updater.release!.version.label} 已下载，点击运行安装程序'
+          : '新版本 ${updater.release!.version.label} 已下载，点击安装';
     case AppUpdateStatus.failed:
       return updater.hasUpdate ? '更新下载未完成，点击重试' : '检查更新失败，点击重试';
   }
 }
+
+String updateInstallActionLabel(AppUpdater updater) =>
+    updater.platform == ReleasePlatform.windows ? '运行安装程序' : '安装更新';
+
+String updateDownloadActionLabel(AppUpdater updater) =>
+    updater.platform == ReleasePlatform.windows ? '下载更新' : '下载并安装';
+
+String updateInstallNote(AppUpdater updater) =>
+    updater.platform == ReleasePlatform.windows
+    ? '安装包已下载，SHA-256 校验通过，可以运行安装程序。'
+    : '安装包已下载，SHA-256 校验通过，可以安装。';
+
+String updateIntegrityNote(AppUpdater updater) =>
+    updater.platform == ReleasePlatform.windows
+    ? '更新会保留现有设置；Windows 安装程序将关闭并重新打开应用以完成更新，请先结束正在进行的播放或操作。'
+          '即使使用镜像，也需直连 GitHub 官方仓库获取 SHA-256 校验清单。'
+          '使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。'
+          '本安装包未进行代码签名，请确认来源可信。'
+    : '更新会保留现有设置，由系统确认覆盖安装；请勿先卸载。'
+          '下载后会核对更新源提供的 SHA-256（仅用于完整性校验），'
+          '不证明发布者身份；使用 HTTP 或不可信镜像可能被篡改、'
+          '泄露更新请求或无法连接。安装前 Android 还会验证应用签名。';
 
 String updateSourceName(UpdateChannel channel) {
   switch (channel.id) {
@@ -148,9 +172,9 @@ class _UpdateDialog extends StatelessWidget {
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 4),
-                    const Text(
+                    Text(
                       '关闭弹窗不会中断应用内的下载，进度可在设置中查看。'
-                      '退出或系统回收应用会中断下载；之后再次点“下载并安装”会重试，'
+                      '退出或系统回收应用会中断下载；之后再次点“${updateDownloadActionLabel(updater)}”会重试，'
                       '更新源支持时从断点续传。',
                     ),
                   ],
@@ -178,7 +202,7 @@ class _UpdateDialog extends StatelessWidget {
                         color: colors.primaryContainer,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text('安装包已下载，SHA-256 校验通过，可以安装。'),
+                      child: Text(updateInstallNote(updater)),
                     ),
                   ],
                   if (ready && updater.installHint != null) ...[
@@ -196,10 +220,7 @@ class _UpdateDialog extends StatelessWidget {
                   ],
                   const SizedBox(height: 14),
                   Text(
-                    '更新会保留现有设置，由系统确认覆盖安装；请勿先卸载。'
-                    '下载后会核对更新源提供的 SHA-256（仅用于完整性校验），'
-                    '不证明发布者身份；使用 HTTP 或不可信镜像可能被篡改、'
-                    '泄露更新请求或无法连接。安装前 Android 还会验证应用签名。',
+                    updateIntegrityNote(updater),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -239,7 +260,7 @@ class _UpdateDialog extends StatelessWidget {
         ),
         FilledButton(
           onPressed: () => unawaited(updater.installUpdate()),
-          child: const Text('安装更新'),
+          child: Text(updateInstallActionLabel(updater)),
         ),
       ];
     }
@@ -263,7 +284,7 @@ class _UpdateDialog extends StatelessWidget {
         ),
         FilledButton(
           onPressed: () => unawaited(updater.download()),
-          child: const Text('下载并安装'),
+          child: Text(updateDownloadActionLabel(updater)),
         ),
       ];
     }
@@ -393,9 +414,11 @@ class _UpdateChannelDialogState extends State<_UpdateChannelDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'SHA-256 来自所选更新通道，只用于完整性校验，不能证明发布者身份；'
-                '安装前 Android 还会验证应用签名。'
-                '使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。',
+                widget.updater.platform == ReleasePlatform.windows
+                    ? '即使使用镜像，也需直连 GitHub 官方仓库获取 SHA-256 校验清单。'
+                          '本 Windows 安装包未进行代码签名。请仅使用可信镜像。'
+                    : 'SHA-256 来自所选更新通道，只用于完整性校验，不能证明发布者身份；'
+                          '安装前 Android 还会验证应用签名。使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

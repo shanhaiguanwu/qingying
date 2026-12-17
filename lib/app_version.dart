@@ -1,8 +1,8 @@
 /// Default for the Windows package and tests. Keep them aligned with
 /// `version:` in `pubspec.yaml`. Android is versioned independently so its
 /// updater releases do not change the Windows executable metadata or installer.
-const appVersionName = '1.0.0';
-const appVersionCode = 20;
+const appVersionName = '1.1.0';
+const appVersionCode = 21;
 
 /// Compile-time fallback for Android before `PackageManager` reports the
 /// installed package at startup. Keep these aligned with

@@ -41,7 +41,7 @@ abstract interface class UpdateDownloader {
     CancelToken? cancelToken,
   });
 
-  /// Deletes finished and partial APKs in the temporary update directory,
+  /// Deletes finished and partial installers in the update cache directory,
   /// except for [keepPath] when it is still waiting to be installed.
   Future<void> pruneCache({String? keepPath, bool includePartials = false});
 }
@@ -50,6 +50,7 @@ class DioUpdateDownloader implements UpdateDownloader {
   DioUpdateDownloader({
     Dio? dio,
     Future<Directory> Function()? directory,
+    ReleasePlatform? platform,
     this.maxUpdateBytes = 256 * 1024 * 1024,
   }) : assert(maxUpdateBytes > 0),
        _dio =
@@ -60,14 +61,14 @@ class DioUpdateDownloader implements UpdateDownloader {
                receiveTimeout: const Duration(seconds: 60),
              ),
            ),
-       _directory = directory ?? getTemporaryDirectory;
+       _directory = directory ?? (() => updateCacheDirectory(platform));
 
   final Dio _dio;
   final Future<Directory> Function() _directory;
   final int maxUpdateBytes;
 
-  static Map<String, String> get _headers => {
-    'User-Agent': 'Qingying/${ReleaseVersion.current.name} (Android)',
+  static Map<String, String> _headers(ReleasePlatform platform) => {
+    'User-Agent': 'Qingying/${ReleaseVersion.current.name} (${platform.label})',
   };
 
   @override
@@ -83,7 +84,7 @@ class DioUpdateDownloader implements UpdateDownloader {
         options: Options(
           responseType: ResponseType.plain,
           headers: {
-            ..._headers,
+            ..._headers(release.platform),
             'Accept': 'text/plain, application/octet-stream;q=0.8, */*;q=0.1',
           },
           receiveTimeout: const Duration(seconds: 20),
@@ -92,6 +93,9 @@ class DioUpdateDownloader implements UpdateDownloader {
       final text = response.data ?? '';
       if (text.length > 8192) {
         throw const UpdateException('更新校验文件异常');
+      }
+      if (release.platform == ReleasePlatform.windows) {
+        return parseWindowsSetupChecksum(text, assetName: release.assetName);
       }
       return parseReleaseChecksum(text, assetName: release.assetName);
     } on DioException catch (error) {
@@ -134,8 +138,11 @@ class DioUpdateDownloader implements UpdateDownloader {
         options: Options(
           responseType: ResponseType.stream,
           headers: {
-            ..._headers,
-            'Accept': 'application/vnd.android.package-archive, application/octet-stream;q=0.9, */*;q=0.1',
+            ..._headers(release.platform),
+            'Accept': switch (release.platform) {
+              ReleasePlatform.android => 'application/vnd.android.package-archive, application/octet-stream;q=0.9, */*;q=0.1',
+              ReleasePlatform.windows => 'application/vnd.microsoft.portable-executable, application/octet-stream;q=0.9, */*;q=0.1',
+            },
             if (requestingRange) 'Range': 'bytes=$existing-',
           },
           receiveTimeout: const Duration(seconds: 60),
@@ -238,7 +245,7 @@ class DioUpdateDownloader implements UpdateDownloader {
         throw const IncompleteDownloadException('更新源仅返回了部分续传范围，已保留分片，请重试继续下载。');
       }
       final bytes = await part.length();
-      if (bytes == 0 || !await _looksLikeZip(part)) {
+      if (bytes == 0 || !await _looksLikeInstaller(part, release.platform)) {
         throw const UpdateException('下载的文件不是有效安装包，可能被镜像返回了错误页面。');
       }
       final digest = await sha256.bind(part.openRead()).first;
@@ -294,7 +301,7 @@ class DioUpdateDownloader implements UpdateDownloader {
       await for (final entity in directory.list(followLinks: false)) {
         if (entity is! File) continue;
         final name = p.basename(entity.path);
-        final isFinal = name.endsWith('.apk');
+        final isFinal = name.endsWith('.apk') || name.endsWith('.exe');
         final isPartial = includePartials && name.endsWith('.part');
         if (!isFinal && !isPartial) continue;
         if (keep != null && p.equals(p.normalize(entity.absolute.path), keep)) {
@@ -306,6 +313,20 @@ class DioUpdateDownloader implements UpdateDownloader {
       // The cache is best-effort; Android may also clear it independently.
     }
   }
+}
+
+/// The cache root used by both the downloader and the updater's restore
+/// validation. Windows keeps pending installers in its app-specific data
+/// folder; Android keeps the existing cache-directory layout.
+Future<Directory> updateCacheDirectory(ReleasePlatform? platform) async {
+  if ((platform ?? defaultReleasePlatform) == ReleasePlatform.windows) {
+    final local = Platform.environment['LOCALAPPDATA'];
+    if (local == null || local.isEmpty) {
+      throw const FileSystemException('无法定位 Windows 应用数据目录');
+    }
+    return Directory(p.join(local, 'Qingying', 'update-cache'));
+  }
+  return getTemporaryDirectory();
 }
 
 Future<void> _cancelBody(ResponseBody body) async {
@@ -325,15 +346,36 @@ Future<void> _delete(File file) async {
   }
 }
 
-Future<bool> _looksLikeZip(File file) async {
+Future<bool> _looksLikeInstaller(File file, ReleasePlatform platform) async {
   final handle = await file.open();
   try {
-    final header = await handle.read(4);
-    return header.length == 4 &&
-        header[0] == 0x50 &&
-        header[1] == 0x4B &&
-        ((header[2] == 0x03 && header[3] == 0x04) ||
-            (header[2] == 0x05 && header[3] == 0x06));
+    if (platform == ReleasePlatform.android) {
+      final header = await handle.read(4);
+      return header.length == 4 &&
+          header[0] == 0x50 &&
+          header[1] == 0x4B &&
+          ((header[2] == 0x03 && header[3] == 0x04) ||
+              (header[2] == 0x05 && header[3] == 0x06));
+    }
+    // A Windows installer is a PE executable. Check both the DOS MZ header and
+    // the PE signature pointed to by e_lfanew, not just the two leading bytes.
+    final header = await handle.read(64);
+    if (header.length < 64 || header[0] != 0x4D || header[1] != 0x5A) {
+      return false;
+    }
+    final peOffset =
+        header[0x3C] |
+        (header[0x3D] << 8) |
+        (header[0x3E] << 16) |
+        (header[0x3F] << 24);
+    if (peOffset < 0) return false;
+    await handle.setPosition(peOffset);
+    final signature = await handle.read(4);
+    return signature.length == 4 &&
+        signature[0] == 0x50 &&
+        signature[1] == 0x45 &&
+        signature[2] == 0 &&
+        signature[3] == 0;
   } finally {
     await handle.close();
   }

@@ -1,5 +1,8 @@
-﻿#ifndef AppVersionText
+#ifndef AppVersionText
   #error Run build.ps1 to set the release version.
+#endif
+#ifndef AppBuildNumber
+  #error Run build.ps1 to set the release build number.
 #endif
 #ifndef PayloadDir
   #error Run build.ps1 to prepare the installer payload.
@@ -8,7 +11,7 @@
 [Setup]
 AppId=QingyingWindows
 AppName=清影
-AppVersion={#AppVersionText}
+AppVersion={#AppVersionText}+{#AppBuildNumber}
 AppPublisher=shanhaiguanwu
 DefaultDirName={localappdata}\Programs\Qingying
 DisableProgramGroupPage=yes
@@ -22,9 +25,14 @@ OutputBaseFilename=Qingying-{#AppVersionText}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=force
+RestartApplications=no
 
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\清影"; Filename: "{app}\qingying.exe"; WorkingDir: "{app}"
+
+[Run]
+Filename: "{app}\qingying.exe"; WorkingDir: "{app}"; Flags: nowait skipifsilent

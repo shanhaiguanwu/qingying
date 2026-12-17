@@ -6,7 +6,7 @@
 
 ### 当前状态
 
-Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并保留已配置的 MacCMS 接口。第 21 版新增应用内 GitHub Release 更新（默认国内镜像，失败可回退官方直连），已发布至 [GitHub Releases](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21)；旧版没有更新入口，需要先手动安装一次第 21 版。Android 版本独立记录在 `android/version.properties`，Windows 版本仍为 `pubspec.yaml` 的 `1.0.0+20`。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
+Android 与 Windows 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并保留已配置的 MacCMS 接口。第 21 版新增应用内 GitHub Release 更新（默认国内镜像，失败可回退官方直连）：Android 版已发布至 [GitHub Releases](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21)，Windows 1.1.0 安装程序也加入了应用内更新。旧版没有更新入口，需要先手动安装一次第 21 版。Android 版本记录在 `android/version.properties`，Windows 版本记录在 `pubspec.yaml`（现均为 `1.1.0+21`）。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
 首页、片库和我的三个入口分别提供继续观看与发现、收藏与历史及离线缓存、片源与播放设置。点击选集旁的线路名即可切换同集线路。自动过滤重复地址和缺集线路。
 
@@ -43,15 +43,15 @@ Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并�
 | --- | --- | --- |
 | Android 7.0 及以上 | [Android 第 21 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-21/qingying-1.1.0-21-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-21) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
-| Windows 10/11 x64 | 运行 EXE，或解压安装 ZIP 后运行其中的 EXE。从开始菜单打开清影。[Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速和全屏。后台缓存、画中画和屏幕亮度控制由 Android 端提供。 |
+| Windows 10/11 x64 | [Windows 1.1.0 安装程序](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-21)（正式版发布资产） | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
-第 21 版可直接覆盖同包名、同签名的第 20 版，请勿先卸载。历史和收藏按片源区分。当前 Windows 安装包和 Android public.10 从空片源启动。
+Android 第 21 版可直接覆盖同包名、同签名的第 20 版，请勿先卸载。Windows 第 21 版可直接覆盖同一安装目录的旧版；安装程序默认关闭占用文件的清影进程，完成后重新打开应用。历史和收藏按片源区分。当前 Windows 安装包和 Android public.10 从空片源启动。
 
 ### Android 日常使用
 
 通过分类、筛选或关键词搜索查找影片，在详情中选集和切换线路；播放器支持倍速、续播、全屏和手势控制。本地收藏与观看历史用于管理片库，下载缓存可供离线播放。账号、互动、云同步和投屏的验收范围见“已知限制”。
 
-“我的 → 更新”提供“应用更新”和“更新通道”。应用启动后静默检查 GitHub Release 一次，已知有更新时仍可手动刷新；有新版本时可查看说明、下载、校验 SHA-256 并交给 Android 系统确认安装；可在“更新通道”选择国内镜像（默认）、官方直连或自定义镜像。此功能仅 Android，且是启动时或手动检查，不是后台推送。下载运行在应用进程内，关闭弹窗不会中断；退出或系统回收会中断，下次重试时更新源支持 Range 才从校验值绑定的分片续传，否则重新下载。校验通过的待安装 APK 会在重启后恢复，“稍后”也会同时记录待安装构建。发布约定和验证见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+“我的 → 更新”提供“应用更新”和“更新通道”。应用启动后静默检查 GitHub Release 一次，已知有更新时仍可手动刷新；有新版本时可查看说明、下载并校验 SHA-256。Android 交给系统安装器确认覆盖安装；Windows 显示“运行安装程序”，由安装程序关闭并更新应用后重新打开。Windows 即使使用镜像，也需要直连 GitHub 官方仓库获取校验清单，获取失败会停止下载。恢复缓存和运行安装程序前都会重新计算 SHA-256。可在“更新通道”选择国内镜像（默认）、官方直连或自定义镜像。此功能仅 Android 和 Windows，且是启动时或手动检查，不是后台推送。下载运行在应用进程内，关闭弹窗不会中断；退出或系统回收会中断，下次重试时更新源支持 Range 才从校验值绑定的分片续传，否则重新下载。校验通过的待安装包会在重启后恢复，“稍后”也会同时记录待安装构建。发布约定和验证见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ## 构建方法
 
@@ -67,7 +67,7 @@ Android 源码当前为 1.1.0（第 21 版），默认仍使用多源直连并�
     flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
     flutter build apk --release
 
-Android 发布版本以 `android/version.properties` 为准，与 Windows 的 `pubspec.yaml` 分开维护。发布 Android 更新前同时更新该文件的两行（默认与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release` 构建 universal APK；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖，不要改 `pubspec.yaml`。GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-21`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+Android 发布版本以 `android/version.properties` 为准，Windows 发布版本以 `pubspec.yaml` 为准，两者独立维护。发布 Android 更新前同时更新版本文件的两行（与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release` 构建 universal APK；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖。Android GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-21`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ### 原片源本地配置
 
@@ -85,9 +85,9 @@ Android 发布版本以 `android/version.properties` 为准，与 Windows 的 `p
 pwsh -NoProfile -File .\windows\release\build.ps1
 ```
 
-脚本读取 `pubspec.yaml` 的版本和 `pubspec.lock`，构建从空片源启动的公开版。安装包、`SHA256SUMS.txt` 和第三方组件说明写入 `build/windows/installer/<版本>/`。电脑端支持本地文件、视频直链、自配 MacCMS、收藏与观看历史。后台缓存、画中画和屏幕亮度控制由 Android 端提供。
+脚本读取 `pubspec.yaml` 的版本名和构建号以及 `pubspec.lock`，构建从空片源启动的公开版。安装包、`SHA256SUMS.txt` 和第三方组件说明写入 `build/windows/installer/<版本>/`。电脑端支持本地文件、视频直链、自配 MacCMS、收藏、观看历史和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。
 
-Flutter 或 ISCC 未加入 PATH 时，可用 `-Flutter` 和 `-InnoSetup` 指定工具路径。Visual C++ 可再发行文件无法自动定位时，使用 `-VcRuntimeDirectory` 指向包含 x64 运行库 DLL 的目录。`-BuildNumber 11` 可复用首个 Windows 发行版的内部构建号。调整依赖后先更新 `pubspec.lock`，再重新打包。
+Flutter 或 ISCC 未加入 PATH 时，可用 `-Flutter` 和 `-InnoSetup` 指定工具路径。Visual C++ 可再发行文件无法自动定位时，使用 `-VcRuntimeDirectory` 指向包含 x64 运行库 DLL 的目录。`-BuildNumber 11` 可复用首个 Windows 发行版的内部构建号。Windows 更新源使用独立标签 `qingying-windows-v<版本名>-<构建号>`，附件为 `Qingying-<版本名>-windows-x64-setup.exe` 和多行 `SHA256SUMS.txt`；Windows 版检查不会选中 Android APK，反之亦然。调整依赖后先更新 `pubspec.lock`，再重新打包。
 
 播放库的版本和校验值固定在 [Windows 插件构建配置](windows_dependencies/media_kit_libs_windows_video/windows/CMakeLists.txt)。对应源码和许可见 [第三方组件说明](windows/release/THIRD-PARTY-NOTICES.txt)。安装包按当前用户安装，默认未代码签名。
 
@@ -115,7 +115,7 @@ flutter test --no-pub -d windows --dart-define=PUBLIC_BUILD=true "--dart-define=
 
 ## 测试验证
 
-第 21 版新增应用内更新：修复轮和两轮复审加固后 `flutter analyze` 无问题，`flutter test` 173 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release 编译通过，Windows 可执行文件版本资源仍为 1.0.0+20。Android v21 的模拟器覆盖安装验收基于修复轮 `cffd511`，验证了通道切换失效、手动刷新、校验配对回退、大小受限下载、断流 Range 续传和待安装状态重启恢复；复审补齐范围短读、确定性 HTTP 失败清理、缓存路径约束、真实来源/回退标记、范围总长、更新提示与未知总长进度显示。首轮真实默认国内镜像完整下载线上 v20 APK 并校验的记录保留为历史。2026-12-17 已从 `main`（`33465ef`）重新构建并正式发布 v21；公开 APK 与校验文件已下载复核，详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+第 21 版新增应用内更新：Android v21 的模拟器覆盖安装验收基于修复轮 `cffd511`，验证了通道切换失效、手动刷新、校验配对回退、大小受限下载、断流 Range 续传和待安装状态重启恢复；两轮复审补齐范围短读、确定性 HTTP 失败清理、缓存路径约束、真实来源/回退标记、范围总长、更新提示与未知总长进度显示。Windows v21 新增同一更新流程：读取 Windows 安装包 Release、PE 校验、从应用内运行 Inno Setup 安装程序并重启应用。当前 `flutter analyze` 无问题，`flutter test` 183 项通过、1 项跳过，`PUBLIC_BUILD` 测试和 Windows release/安装程序构建通过；Windows 1.1.0 安装程序已在临时目录静默安装、启动并完成卸载检查，但尚未发布 Windows GitHub Release。详见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 第 20 版验证包括默认构建测试、独立的空片源配置测试，以及慢站搜索、分片并行探测、持续缓冲和历史记录回归。下方保留历史版本的验证范围。
 
