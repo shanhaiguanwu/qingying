@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -206,8 +207,21 @@ class AppUpdater extends ChangeNotifier {
       final normalizedPath = p.normalize(pending.path);
       if (!p.equals(p.dirname(normalizedPath), expectedDirectory)) return false;
       final file = File(normalizedPath);
-      return await file.exists() && await file.length() == pending.bytes;
+      if (!await file.exists() || await file.length() != pending.bytes) {
+        return false;
+      }
+      return platform != ReleasePlatform.windows ||
+          await _matchesWindowsChecksum(file, pending.sha256);
     } on Exception {
+      return false;
+    }
+  }
+
+  Future<bool> _matchesWindowsChecksum(File file, String? expected) async {
+    try {
+      final digest = await sha256.bind(file.openRead()).first;
+      return digest.toString() == expected;
+    } on FileSystemException {
       return false;
     }
   }
@@ -392,6 +406,8 @@ class AppUpdater extends ChangeNotifier {
 
     try {
       final failures = <String>[];
+      // A mirror may deliver the EXE, but must never choose its trusted hash.
+      String? windowsChecksum;
       for (var i = 0; i < channels.length; i++) {
         final candidate = channels[i];
         if (i > 0) {
@@ -403,20 +419,29 @@ class AppUpdater extends ChangeNotifier {
           _changed();
         }
 
-        // Each channel supplies both its checksum and its installer. A
-        // valid-looking but stale mirror checksum must not veto GitHub's file:
-        // the official fallback re-fetches its own checksum before downloading.
+        // Android still pairs each channel's APK with its own checksum.
         final String checksum;
         try {
-          checksum = await _downloader.checksum(
-            release,
-            candidate,
-            cancelToken: token,
-          );
+          if (platform == ReleasePlatform.windows) {
+            checksum = windowsChecksum ??= await _downloader.checksum(
+              release,
+              UpdateChannel.official,
+              cancelToken: token,
+            );
+          } else {
+            checksum = await _downloader.checksum(
+              release,
+              candidate,
+              cancelToken: token,
+            );
+          }
         } catch (error) {
           if (token.isCancelled) {
             await _finishCancelledDownload();
             return;
+          }
+          if (platform == ReleasePlatform.windows) {
+            throw UpdateException('无法获取 GitHub 官方校验清单：${_errorText(error)}');
           }
           failures.add('${candidate.label}：${_errorText(error)}');
           continue;
@@ -555,6 +580,20 @@ class AppUpdater extends ChangeNotifier {
     _installHint = null;
     _changed();
     try {
+      if (platform == ReleasePlatform.windows &&
+          !await _matchesWindowsChecksum(File(path), _downloadedSha256)) {
+        await _discardPendingUpdate();
+        if (_disposed) return;
+        _downloadedPath = null;
+        _downloadedBytes = 0;
+        _downloadedSha256 = null;
+        _received = _total = 0;
+        _status = AppUpdateStatus.failed;
+        _error = '安装包已更改或无法读取，请重新下载。';
+        _changed();
+        return;
+      }
+      if (_disposed) return;
       final outcome = await _installer(path);
       if (_disposed) return;
       _installHint = switch (outcome) {
@@ -624,6 +663,7 @@ class _PendingUpdate {
     'bytes': bytes,
     'sha256': sha256,
     'platform': release.platform.id,
+    if (release.platform == ReleasePlatform.windows) 'checksumSource': 'github',
     'downloadChannel': {'id': channel.id, 'prefix': channel.prefix},
     'downloadFallback': downloadFallback,
   };
@@ -652,6 +692,11 @@ class _PendingUpdate {
     final title = releaseRaw['title'];
     final notes = releaseRaw['notes'];
     final publishedRaw = releaseRaw['publishedAt'];
+    // Discard Windows records created before official checksums were required.
+    if (platform == ReleasePlatform.windows &&
+        raw['checksumSource'] != 'github') {
+      return null;
+    }
     final savedPlatform = raw['platform'];
     if (tag is! String || title is! String || notes is! String) return null;
     final ReleasePlatform? parsedPlatform;

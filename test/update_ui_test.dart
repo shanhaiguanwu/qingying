@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_state.dart';
@@ -481,11 +483,24 @@ void main() {
 
   testWidgets('Windows 更新对话框说明安装程序流程与未签名风险，不显示 Android 安装文案', (tester) async {
     final installed = <String>[];
+    late final Completer<void> started;
+    final temp = Directory.systemTemp.createTempSync('qingying_ui_');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final file = File('${temp.path}/${testWindowsRelease.assetName}')
+      ..writeAsBytesSync([1, 2, 3]);
     final s = await _createState(
       tester,
+      downloader: FakeUpdateDownloader(
+        onDownload: (_, _, _, _, _) async => DownloadedUpdate(
+          path: file.path,
+          bytes: 3,
+          sha256: sha256.convert([1, 2, 3]).toString(),
+        ),
+      ),
       feed: FakeReleaseFeed(release: testWindowsRelease),
       platform: ReleasePlatform.windows,
       installer: (path) async {
+        started.complete();
         installed.add(path);
         return InstallUpdateOutcome.started;
       },
@@ -509,7 +524,12 @@ void main() {
     expect(find.textContaining('关闭并重新打开应用'), findsOneWidget);
     expect(find.textContaining('SHA-256 校验通过'), findsOneWidget);
 
-    await tester.tap(find.text('运行安装程序'));
+    expect(find.textContaining('直连 GitHub 官方仓库'), findsOneWidget);
+    await tester.runAsync(() async {
+      started = Completer<void>();
+      await tester.tap(find.text('运行安装程序'));
+      await started.future.timeout(const Duration(seconds: 5));
+    });
     await tester.pumpAndSettle();
     expect(installed, [s.updater.downloadedPath]);
     expect(find.textContaining('已启动 Windows 安装程序'), findsOneWidget);

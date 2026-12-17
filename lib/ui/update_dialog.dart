@@ -43,7 +43,7 @@ String updateInstallNote(AppUpdater updater) =>
 String updateIntegrityNote(AppUpdater updater) =>
     updater.platform == ReleasePlatform.windows
     ? '更新会保留现有设置；Windows 安装程序将关闭并重新打开应用以完成更新，请先结束正在进行的播放或操作。'
-          '下载后会核对更新源提供的 SHA-256（仅用于完整性校验），不证明发布者身份；'
+          '即使使用镜像，也需直连 GitHub 官方仓库获取 SHA-256 校验清单。'
           '使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。'
           '本安装包未进行代码签名，请确认来源可信。'
     : '更新会保留现有设置，由系统确认覆盖安装；请勿先卸载。'
@@ -414,9 +414,11 @@ class _UpdateChannelDialogState extends State<_UpdateChannelDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'SHA-256 来自所选更新通道，只用于完整性校验，不能证明发布者身份；'
-                '${widget.updater.platform == ReleasePlatform.windows ? '本 Windows 安装包未进行代码签名。' : '安装前 Android 还会验证应用签名。'}'
-                '使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。',
+                widget.updater.platform == ReleasePlatform.windows
+                    ? '即使使用镜像，也需直连 GitHub 官方仓库获取 SHA-256 校验清单。'
+                          '本 Windows 安装包未进行代码签名。请仅使用可信镜像。'
+                    : 'SHA-256 来自所选更新通道，只用于完整性校验，不能证明发布者身份；'
+                          '安装前 Android 还会验证应用签名。使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

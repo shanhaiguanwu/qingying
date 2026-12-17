@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_updater.dart';
 import 'package:qingying/data/release_update.dart';
@@ -656,7 +657,25 @@ void main() {
     expect(restored.channel.prefix, 'https://mirror.example/gh/');
   });
 
-  test('Windows 更新流程校验 PE 安装包、持久化平台并恢复为 ready', () async {
+  test('Windows 无法取得官方清单时不回退镜像校验', () async {
+    final downloader = FakeUpdateDownloader(
+      onChecksum: (_, _, _) async => throw const UpdateException('offline'),
+    );
+    final updater = create(
+      client: FakeReleaseFeed(release: testWindowsRelease),
+      downloader: downloader,
+      platform: ReleasePlatform.windows,
+    );
+    await updater.setChannel(UpdateChannel.custom('https://mirror.example/'));
+    await updater.check();
+    await updater.download();
+    expect(downloader.checksumChannels, [UpdateChannel.official]);
+    expect(downloader.downloadChannels, isEmpty);
+    expect(updater.status, AppUpdateStatus.failed);
+    expect(updater.error, contains('GitHub 官方校验清单'));
+  });
+
+  test('Windows 从官方获取清单并在恢复和安装前校验文件', () async {
     final temp = await Directory.systemTemp.createTemp('qingying_win_ready_');
     addTearDown(() async {
       if (await temp.exists()) await temp.delete(recursive: true);
@@ -664,8 +683,10 @@ void main() {
     final updates = Directory('${temp.path}/updates');
     await updates.create(recursive: true);
     final installer = File('${updates.path}/${testWindowsRelease.assetName}');
-    await installer.writeAsBytes([0x4D, 0x5A, 1, 2, 3]);
+    const original = [0x4D, 0x5A, 1, 2, 3];
+    await installer.writeAsBytes(original);
     final downloader = FakeUpdateDownloader(
+      onChecksum: (_, _, _) async => sha256.convert(original).toString(),
       onDownload: (release, channel, expected, progress, token) async {
         progress(installer.lengthSync(), installer.lengthSync());
         return DownloadedUpdate(
@@ -690,13 +711,20 @@ void main() {
     final pending = jsonDecode(
       prefs.getString('appUpdatePending')!,
     ) as Map<String, Object?>;
+    expect(downloader.checksumChannels, [UpdateChannel.official]);
+    expect(downloader.downloadChannels, [UpdateChannel.domestic]);
     expect(pending['platform'], 'windows');
     expect(pending['release'], isA<Map>());
 
+    final installed = <String>[];
     final secondFeed = FakeReleaseFeed(release: testWindowsRelease);
     final second = create(
       client: secondFeed,
       downloader: FakeUpdateDownloader(),
+      installer: (path) async {
+        installed.add(path);
+        return InstallUpdateOutcome.started;
+      },
       platform: ReleasePlatform.windows,
       cacheDirectory: () async => temp,
     );
@@ -706,6 +734,32 @@ void main() {
     expect(second.downloadedPath, installer.path);
     await second.checkOnLaunch();
     expect(secondFeed.calls, 0);
+    await second.installUpdate();
+    expect(installed, [installer.path]);
+
+    await installer.writeAsBytes([0x4D, 0x5A, 1, 2, 4]);
+    await second.installUpdate();
+    expect(installed, hasLength(1));
+    expect(second.status, AppUpdateStatus.failed);
+    expect(second.downloadedPath, isNull);
+    expect(prefs.getString('appUpdatePending'), isNull);
+
+    Future<void> expectRejectedRestore() async {
+      await prefs.setString('appUpdatePending', jsonEncode(pending));
+      final restored = create(
+        client: secondFeed,
+        platform: ReleasePlatform.windows,
+        cacheDirectory: () async => temp,
+      );
+      await restored.initialize();
+      expect(restored.status, AppUpdateStatus.idle);
+      expect(prefs.getString('appUpdatePending'), isNull);
+    }
+
+    await expectRejectedRestore();
+    await installer.writeAsBytes(original);
+    pending.remove('checksumSource');
+    await expectRejectedRestore();
   });
 
   test('Windows 与 Android 的待安装记录不跨平台恢复，缺失平台字段的旧记录按标签识别', () async {
