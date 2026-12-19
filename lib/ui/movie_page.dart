@@ -1055,10 +1055,17 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         ),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              shape: const StadiumBorder(),
+              backgroundColor: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: .06),
+            ),
             onPressed: () => Navigator.pop(context),
             child: const Text('取消'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(shape: const StadiumBorder()),
             onPressed: () {
               final start = int.tryParse(intro.text);
               final end = int.tryParse(outro.text);
@@ -1476,28 +1483,28 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                           children: [
                             Expanded(
                               child: _Tool(
-                                icon: Icons.fullscreen,
+                                icon: Icons.fullscreen_rounded,
                                 label: '全屏',
                                 onTap: _full,
                               ),
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.picture_in_picture_alt,
+                                icon: Icons.picture_in_picture_alt_rounded,
                                 label: '小窗',
                                 onTap: _pictureInPicture,
                               ),
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.cast,
+                                icon: Icons.cast_rounded,
                                 label: '投屏',
                                 onTap: _cast,
                               ),
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.download_outlined,
+                                icon: Icons.download_rounded,
                                 label: '缓存',
                                 onTap: _download,
                               ),
@@ -1520,7 +1527,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                         )
                                         .toList(),
                                 child: _Tool(
-                                  icon: Icons.speed,
+                                  icon: Icons.speed_rounded,
                                   label: '$rate×',
                                 ),
                               ),
@@ -1554,6 +1561,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                         ? TextButton(
                                             key: const ValueKey(
                                               'current-source',
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              shape: const StadiumBorder(),
+                                              backgroundColor: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: .06),
                                             ),
                                             onPressed: findingSource || changing
                                                 ? null
@@ -1597,34 +1611,54 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                     onPressed: changing || findingSource
                                         ? null
                                         : _speed,
-                                    icon: const Icon(Icons.speed_outlined),
+                                    icon: const Icon(
+                                      Icons.speed_rounded,
+                                      size: 20,
+                                    ),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: .08),
+                                      shape: const CircleBorder(),
+                                    ),
                                   ),
                                 TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    shape: const StadiumBorder(),
+                                    backgroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: .06),
+                                  ),
                                   onPressed: () =>
                                       setState(() => reversed = !reversed),
-                                  icon: const Icon(Icons.sort, size: 18),
+                                  icon: const Icon(Icons.sort_rounded, size: 18),
                                   label: Text(reversed ? '倒序' : '正序'),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: indices
-                                  .map(
-                                    (i) => ChoiceChip(
-                                      label: Text(
-                                        '${film.lines[eps[i].$1].episodes[eps[i].$2].name}${eps[i].$1 == line ? "" : " · 补"}',
+                            Theme(
+                              data: panelTheme(Theme.of(context)),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: indices
+                                    .map(
+                                      (i) => ChoiceChip(
+                                        label: Text(
+                                          '${film.lines[eps[i].$1].episodes[eps[i].$2].name}${eps[i].$1 == line ? "" : " · 补"}',
+                                        ),
+                                        selected:
+                                            eps[i].$1 == line &&
+                                            eps[i].$2 == episode,
+                                        onSelected: (_) =>
+                                            _open(eps[i].$1, eps[i].$2),
                                       ),
-                                      selected:
-                                          eps[i].$1 == line &&
-                                          eps[i].$2 == episode,
-                                      onSelected: (_) =>
-                                          _open(eps[i].$1, eps[i].$2),
-                                    ),
-                                  )
-                                  .toList(),
+                                    )
+                                    .toList(),
+                              ),
                             ),
                           ],
                         ),
@@ -1677,7 +1711,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                           children: [
                             Expanded(
                               child: _Tool(
-                                icon: Icons.forum_outlined,
+                                icon: Icons.forum_rounded,
                                 label: '影友讨论',
                                 onTap: () => Navigator.push(
                                   context,
@@ -1694,8 +1728,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                             Expanded(
                               child: _Tool(
                                 icon: widget.app.danmakuEnabled
-                                    ? Icons.subtitles
-                                    : Icons.subtitles_off_outlined,
+                                    ? Icons.subtitles_rounded
+                                    : Icons.subtitles_off_rounded,
                                 label: widget.app.danmakuEnabled
                                     ? '关闭弹幕'
                                     : '开启弹幕',
@@ -1704,7 +1738,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.edit_note,
+                                icon: Icons.edit_note_rounded,
                                 label: '发弹幕',
                                 onTap: canPlay ? _sendDanmaku : null,
                               ),
@@ -1768,8 +1802,8 @@ class _Notice extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: .1),
-          borderRadius: BorderRadius.circular(12),
+          color: scheme.primary.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
           text,
@@ -1786,25 +1820,37 @@ class _Tool extends StatelessWidget {
   final VoidCallback? onTap;
   const _Tool({required this.icon, required this.label, this.onTap});
   @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(12),
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: .12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20, color: scheme.primary),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Synopsis extends StatefulWidget {
@@ -1828,6 +1874,12 @@ class _SynopsisState extends State<_Synopsis> {
       ),
       if (widget.text.length > 60)
         TextButton(
+          style: TextButton.styleFrom(
+            shape: const StadiumBorder(),
+            backgroundColor: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: .06),
+          ),
           onPressed: () => setState(() => expanded = !expanded),
           child: Text(expanded ? '收起' : '展开'),
         ),

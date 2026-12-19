@@ -84,13 +84,14 @@ Future<PlaybackSelection?> showPlaybackPicker({
   required bool fullscreen,
   bool chooseSource = false,
 }) {
-  Widget picker(BuildContext context) => Theme(
-    data: _panelTheme(Theme.of(context)),
+  Widget picker(BuildContext context, {bool showTitle = true}) => Theme(
+    data: panelTheme(Theme.of(context)),
     child: PlaybackPicker(
       film: film,
       line: line,
       episode: episode,
       chooseSource: chooseSource,
+      showTitle: showTitle,
       onSelected: (selection) => Navigator.of(context).pop(selection),
     ),
   );
@@ -107,7 +108,7 @@ Future<PlaybackSelection?> showPlaybackPicker({
       ),
     );
   }
-  final panelTheme = buildTheme(Brightness.dark);
+  final darkPanel = buildTheme(Brightness.dark);
   return showGeneralDialog<PlaybackSelection>(
     context: context,
     barrierDismissible: true,
@@ -122,9 +123,9 @@ Future<PlaybackSelection?> showPlaybackPicker({
         width: math.min(360, MediaQuery.sizeOf(context).width),
         height: double.infinity,
         child: Theme(
-          data: panelTheme,
+          data: darkPanel,
           child: Material(
-            color: panelTheme.colorScheme.surface,
+            color: darkPanel.colorScheme.surface,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border(
@@ -133,7 +134,18 @@ Future<PlaybackSelection?> showPlaybackPicker({
                   ),
                 ),
               ),
-              child: SafeArea(child: picker(context)),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    _panelHeader(
+                      context,
+                      title: chooseSource ? '播放源' : '选集',
+                      onClose: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(child: picker(context, showTitle: false)),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -151,7 +163,7 @@ Future<PlaybackSelection?> showPlaybackPicker({
 }
 
 /// 面板里的选项统一用胶囊：未选是半透明底，选中用主色，不显示对勾。
-ThemeData _panelTheme(ThemeData base) {
+ThemeData panelTheme(ThemeData base) {
   final scheme = base.colorScheme;
   return base.copyWith(
     chipTheme: base.chipTheme.copyWith(
@@ -170,10 +182,44 @@ ThemeData _panelTheme(ThemeData base) {
   );
 }
 
+/// 右侧面板的固定标题栏：标题不随列表滚动，右上角可直接关闭。
+Widget _panelHeader(
+  BuildContext context, {
+  required String title,
+  required VoidCallback onClose,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(20, 12, 12, 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(
+          tooltip: '关闭面板',
+          onPressed: onClose,
+          icon: const Icon(Icons.close_rounded, size: 20),
+          style: IconButton.styleFrom(
+            backgroundColor: scheme.onSurface.withValues(alpha: .08),
+            shape: const CircleBorder(),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class PlaybackPicker extends StatefulWidget {
   final Film film;
   final int line, episode;
   final bool chooseSource;
+  final bool showTitle;
   final ValueChanged<PlaybackSelection> onSelected;
 
   const PlaybackPicker({
@@ -183,6 +229,7 @@ class PlaybackPicker extends StatefulWidget {
     required this.episode,
     required this.chooseSource,
     required this.onSelected,
+    this.showTitle = true,
   });
 
   @override
@@ -293,12 +340,13 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  '选集',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
+                child: widget.showTitle
+                    ? Text(
+                        '选集',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      )
+                    : const SizedBox.shrink(),
               ),
               if (active > 0)
                 _panelIcon(
