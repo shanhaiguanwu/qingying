@@ -124,6 +124,8 @@ class Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     // 列表里的缩略图只保留底色或封面，不叠标题、备注和评分。
     final small = width != null && width! < 80;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: AspectRatio(
@@ -132,23 +134,40 @@ class Poster extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(gradient: brandGradient),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: posterTones(film.title, theme.brightness),
+                ),
+              ),
               child: small
                   ? const SizedBox.shrink()
                   : Center(
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Text(
-                          film.title,
-                          textAlign: TextAlign.center,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.3,
-                          ),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.movie_outlined,
+                              size: 26,
+                              color: muted.withValues(alpha: .5),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              film.title,
+                              textAlign: TextAlign.center,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: muted.withValues(alpha: .9),
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -169,34 +188,35 @@ class Poster extends StatelessWidget {
                 errorBuilder: (_, error, stack) => const SizedBox.shrink(),
               ),
             if (!small) ...[
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(10, 28, 10, 10),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: .7),
-                      ],
-                    ),
-                  ),
-                  child: Text(
-                    film.remarks.isEmpty ? film.genre : film.remarks,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
+              if (film.remarks.isNotEmpty || film.genre.isNotEmpty)
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .55),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        film.remarks.isEmpty ? film.genre : film.remarks,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
               if (film.score.isNotEmpty && film.score != '0.0')
                 Positioned(
                   right: 8,
