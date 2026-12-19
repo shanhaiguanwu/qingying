@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../domain/models.dart';
+import '../data/watch_frames.dart';
 import 'theme.dart';
 
 void message(BuildContext context, String text) {
@@ -326,6 +329,120 @@ class _SkeletonTileState extends State<SkeletonTile>
           const SizedBox(height: 8),
           block(64, 11, 6),
         ],
+      ),
+    );
+  }
+}
+
+/// 继续观看的横向封面：优先显示退出播放时留下的最后一帧，其次是海报，
+/// 都没有时用片名色调的中性占位。进度条贴在封面底部。
+class WatchThumb extends StatefulWidget {
+  final Film film;
+  final String source;
+  final double progress;
+  const WatchThumb(
+    this.film, {
+    super.key,
+    required this.source,
+    this.progress = 0,
+  });
+
+  @override
+  State<WatchThumb> createState() => _WatchThumbState();
+}
+
+class _WatchThumbState extends State<WatchThumb> {
+  File? _frame;
+  DateTime? _stamp;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(WatchThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.film.id != widget.film.id ||
+        oldWidget.source != widget.source) {
+      _frame = null;
+      _stamp = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final file = await WatchFrames.file(widget.source, widget.film.id);
+    DateTime? stamp;
+    if (file != null) {
+      try {
+        stamp = file.lastModifiedSync();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _frame = file;
+      _stamp = stamp;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final frame = _frame;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: posterTones(widget.film.title, theme.brightness),
+                ),
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.movie_outlined,
+                  size: 24,
+                  color: muted.withValues(alpha: .5),
+                ),
+              ),
+            ),
+            if (frame != null)
+              Image.file(
+                frame,
+                // 文件名固定，内容会随每次退出播放更新，用修改时间换缓存。
+                key: ValueKey('${frame.path}:${_stamp?.millisecondsSinceEpoch}'),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              )
+            else if (widget.film.poster.startsWith('http'))
+              Image.network(
+                widget.film.poster,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: LinearProgressIndicator(
+                value: widget.progress,
+                minHeight: 3,
+                backgroundColor: Colors.black.withValues(alpha: .35),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -15,6 +15,7 @@ import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
 import '../data/hls_ads.dart';
 import '../data/source_recovery.dart';
+import '../data/watch_frames.dart';
 import 'comments_page.dart';
 import 'account_page.dart';
 import 'danmaku_overlay.dart';
@@ -547,6 +548,17 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  /// 退出播放页时留一张最后一帧，继续观看卡片用它当封面。
+  /// 播放器要等抓帧返回才释放，所以只能在 dispose 里发起，不能同步关闭。
+  Future<void> _captureLastFrame() async {
+    if (openedUrl == null || error != null || playError != null) return;
+    try {
+      final bytes = await player.screenshot(format: 'image/jpeg');
+      if (bytes == null || bytes.length < 1024) return;
+      await WatchFrames.save(widget.app.sourceId, film.id, bytes);
+    } catch (_) {}
+  }
+
   Future<void> _open(
     int l,
     int e, {
@@ -773,7 +785,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     for (final s in subscriptions) {
       s.cancel();
     }
-    player.dispose();
+    unawaited(_captureLastFrame().whenComplete(player.dispose));
     unawaited(_playlistServer?.close());
     health.dispose();
     presentation.dispose();

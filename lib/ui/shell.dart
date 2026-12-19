@@ -11,6 +11,7 @@ import '../data/direct_catalog.dart';
 import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
 import '../data/release_update.dart';
+import '../data/watch_frames.dart';
 import '../data/original_catalog.dart';
 import '../platform/native_bridge.dart';
 import 'movie_page.dart';
@@ -674,11 +675,10 @@ class _BrowsePageState extends State<BrowsePage>
           .toList();
       if (list.isEmpty) return const SizedBox.shrink();
       final scaler = MediaQuery.textScalerOf(context);
-      // 手机上把卡片收窄，一屏能看到三部；平板和桌面保持原来的尺寸。
+      // 手机上卡片收窄一些；平板和桌面保持更大的尺寸。
       final compact = MediaQuery.sizeOf(context).width < 600;
-      final cardWidth = compact ? 96.0 : 128.0;
+      final cardWidth = compact ? 160.0 : 208.0;
       final gap = compact ? 6.0 : 8.0;
-      final bar = compact ? 3.0 : 4.0;
       final titleSize = compact ? 13.0 : 14.0;
       final metaSize = compact ? 11.0 : 12.0;
       final captionHeight = (scaler.scale(titleSize) + scaler.scale(metaSize)) * 1.55;
@@ -693,10 +693,9 @@ class _BrowsePageState extends State<BrowsePage>
             ),
           ),
           SizedBox(
-            // 封面按 2:3 撑高，其余是间距、进度条和两行文字。
-            height: cardWidth * 1.5 +
-                gap * 2 +
-                bar +
+            // 封面按 16:9 撑高，进度条在封面底部，下面是间距和两行文字。
+            height: cardWidth * 9 / 16 +
+                gap +
                 captionHeight.floor().clamp(36, double.infinity).toDouble(),
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -705,9 +704,9 @@ class _BrowsePageState extends State<BrowsePage>
               separatorBuilder: (_, _) => SizedBox(width: compact ? 12 : 14),
               itemBuilder: (context, i) => _ContinueCard(
                 entry: list[i],
+                source: widget.app.sourceId,
                 width: cardWidth,
                 gap: gap,
-                barHeight: bar,
                 titleSize: titleSize,
                 metaSize: metaSize,
                 onTap: () => openFilm(
@@ -741,13 +740,14 @@ class _BrowsePageState extends State<BrowsePage>
 
 class _ContinueCard extends StatelessWidget {
   final WatchEntry entry;
-  final double width, gap, barHeight, titleSize, metaSize;
+  final String source;
+  final double width, gap, titleSize, metaSize;
   final VoidCallback onTap;
   const _ContinueCard({
     required this.entry,
+    required this.source,
     required this.width,
     required this.gap,
-    required this.barHeight,
     required this.titleSize,
     required this.metaSize,
     required this.onTap,
@@ -771,18 +771,12 @@ class _ContinueCard extends StatelessWidget {
     return SizedBox(
       width: width,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Poster(film, width: width),
-            SizedBox(height: gap),
-            LinearProgressIndicator(
-              value: progress,
-              minHeight: barHeight,
-              borderRadius: BorderRadius.circular(2),
-            ),
+            WatchThumb(film, source: source, progress: progress),
             SizedBox(height: gap),
             Text(
               film.title,
@@ -796,8 +790,7 @@ class _ContinueCard extends StatelessWidget {
             Text(
               [
                 if (episode.isNotEmpty) episode,
-                // 紧凑卡片放不下“看到”前缀，只留时间。
-                '${width < 110 ? '' : '看到 '}${clock(Duration(milliseconds: entry.positionMs))}',
+                '看到 ${clock(Duration(milliseconds: entry.positionMs))}',
               ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1121,10 +1114,13 @@ class _LibraryPageState extends State<LibraryPage> {
                         ),
                         IconButton(
                           tooltip: '移除记录',
-                          onPressed: () => widget.app.library.deleteHistory(
-                            widget.app.sourceId,
-                            w.film,
-                          ),
+                          onPressed: () {
+                            widget.app.library.deleteHistory(
+                              widget.app.sourceId,
+                              w.film,
+                            );
+                            WatchFrames.remove(widget.app.sourceId, w.film.id);
+                          },
                           icon: const Icon(Icons.close, size: 18),
                         ),
                       ],
@@ -1609,6 +1605,7 @@ class SettingsPage extends StatelessWidget {
               );
               if (yes == true) {
                 await app.library.clearHistory();
+                await WatchFrames.clear();
                 if (context.mounted) message(context, '观看历史已清空');
               }
             },
