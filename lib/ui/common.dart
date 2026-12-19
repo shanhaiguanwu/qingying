@@ -124,6 +124,8 @@ class Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     // 列表里的缩略图只保留底色或封面，不叠标题、备注和评分。
     final small = width != null && width! < 80;
+    // 窄卡片放不下更新标签，留着只会截断成半句。
+    final narrow = width != null && width! < 110;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return ClipRRect(
@@ -188,7 +190,7 @@ class Poster extends StatelessWidget {
                 errorBuilder: (_, error, stack) => const SizedBox.shrink(),
               ),
             if (!small) ...[
-              if (film.remarks.isNotEmpty || film.genre.isNotEmpty)
+              if (!narrow && (film.remarks.isNotEmpty || film.genre.isNotEmpty))
                 Positioned(
                   left: 8,
                   right: 8,

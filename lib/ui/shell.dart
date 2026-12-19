@@ -674,29 +674,42 @@ class _BrowsePageState extends State<BrowsePage>
           .toList();
       if (list.isEmpty) return const SizedBox.shrink();
       final scaler = MediaQuery.textScalerOf(context);
-      final captionHeight = (scaler.scale(14) + scaler.scale(12)) * 1.55;
+      // 手机上把卡片收窄，一屏能看到三部；平板和桌面保持原来的尺寸。
+      final compact = MediaQuery.sizeOf(context).width < 600;
+      final cardWidth = compact ? 96.0 : 128.0;
+      final gap = compact ? 6.0 : 8.0;
+      final bar = compact ? 3.0 : 4.0;
+      final titleSize = compact ? 13.0 : 14.0;
+      final metaSize = compact ? 11.0 : 12.0;
+      final captionHeight = (scaler.scale(titleSize) + scaler.scale(metaSize)) * 1.55;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 22, 20, 12),
-            child: Text(
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, compact ? 18 : 22, 20, compact ? 10 : 12),
+            child: const Text(
               '继续观看',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ),
           SizedBox(
-            // 192 dp for the poster, 20 for spacing and the progress bar.
-            height:
-                212 +
-                captionHeight.floor().clamp(40, double.infinity).toDouble(),
+            // 封面按 2:3 撑高，其余是间距、进度条和两行文字。
+            height: cardWidth * 1.5 +
+                gap * 2 +
+                bar +
+                captionHeight.floor().clamp(36, double.infinity).toDouble(),
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               scrollDirection: Axis.horizontal,
               itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              separatorBuilder: (_, _) => SizedBox(width: compact ? 12 : 14),
               itemBuilder: (context, i) => _ContinueCard(
                 entry: list[i],
+                width: cardWidth,
+                gap: gap,
+                barHeight: bar,
+                titleSize: titleSize,
+                metaSize: metaSize,
                 onTap: () => openFilm(
                   context,
                   widget.app,
@@ -728,8 +741,17 @@ class _BrowsePageState extends State<BrowsePage>
 
 class _ContinueCard extends StatelessWidget {
   final WatchEntry entry;
+  final double width, gap, barHeight, titleSize, metaSize;
   final VoidCallback onTap;
-  const _ContinueCard({required this.entry, required this.onTap});
+  const _ContinueCard({
+    required this.entry,
+    required this.width,
+    required this.gap,
+    required this.barHeight,
+    required this.titleSize,
+    required this.metaSize,
+    required this.onTap,
+  });
   @override
   Widget build(BuildContext context) {
     final film = entry.film;
@@ -747,36 +769,40 @@ class _ContinueCard extends StatelessWidget {
         ? line.episodes[entry.episode].name
         : '';
     return SizedBox(
-      width: 128,
+      width: width,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Poster(film, width: 128),
-            const SizedBox(height: 8),
+            Poster(film, width: width),
+            SizedBox(height: gap),
             LinearProgressIndicator(
               value: progress,
-              minHeight: 4,
+              minHeight: barHeight,
               borderRadius: BorderRadius.circular(2),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: gap),
             Text(
               film.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: titleSize,
+              ),
             ),
             Text(
               [
                 if (episode.isNotEmpty) episode,
-                '看到 ${clock(Duration(milliseconds: entry.positionMs))}',
+                // 紧凑卡片放不下“看到”前缀，只留时间。
+                '${width < 110 ? '' : '看到 '}${clock(Duration(milliseconds: entry.positionMs))}',
               ].join(' · '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: metaSize,
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
