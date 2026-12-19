@@ -377,17 +377,18 @@ class _PlayerControlsState extends State<PlayerControls> {
                 fit: StackFit.expand,
                 children: [
                   if (shown && !locked)
-                    const DecoratedBox(
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Colors.black54,
+                            Colors.black.withValues(alpha: .62),
                             Colors.transparent,
-                            Colors.black87,
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: .8),
                           ],
-                          stops: [0, .45, 1],
+                          stops: const [0, .3, .6, 1],
                         ),
                       ),
                     ),
@@ -411,7 +412,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                       child: Center(
                         child: _icon(
                           locked ? '解锁触控' : '锁定触控',
-                          locked ? Icons.lock : Icons.lock_open,
+                          locked ? Icons.lock_rounded : Icons.lock_open_rounded,
                           () {
                             widget.presentation.lock(!locked);
                             _show();
@@ -461,8 +462,10 @@ class _PlayerControlsState extends State<PlayerControls> {
     child: DecoratedBox(
       key: temporarySpeed ? const ValueKey('player-hold-hint') : null,
       decoration: BoxDecoration(
-        color: temporarySpeed ? Colors.black26 : Colors.black87,
-        borderRadius: BorderRadius.circular(8),
+        color: temporarySpeed
+            ? Colors.black.withValues(alpha: .22)
+            : Colors.black.withValues(alpha: .72),
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Padding(
         padding: temporarySpeed
@@ -485,13 +488,29 @@ class _PlayerControlsState extends State<PlayerControls> {
         icon: Icon(icon),
         iconSize: 22,
         visualDensity: VisualDensity.compact,
+        style: IconButton.styleFrom(
+          backgroundColor: _glass,
+          shape: const CircleBorder(),
+        ),
       );
+
+  /// 按钮和标签共用的半透明底，模拟毛玻璃而不做真实模糊。
+  Color get _glass => Colors.white.withValues(alpha: .14);
+
+  /// 弹出菜单按钮没有 style，只能自己包一层同样大小的圆底。
+  Widget _capsuleIcon(IconData icon) => Container(
+    width: 40,
+    height: 40,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: _glass, shape: BoxShape.circle),
+    child: Icon(icon, size: 22, color: Colors.white),
+  );
 
   Widget _playButton() => _icon(
     widget.player.state.playing ? '暂停播放' : '继续播放',
     widget.player.state.playing
-        ? Icons.pause_circle_outline
-        : Icons.play_circle_outline,
+        ? Icons.pause_rounded
+        : Icons.play_arrow_rounded,
     _togglePlaying,
   );
 
@@ -507,8 +526,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     itemBuilder: (_) => VideoFitMode.values
         .map((mode) => PopupMenuItem(value: mode, child: Text(mode.label)))
         .toList(),
-    icon: const Icon(Icons.aspect_ratio, size: 22),
-    padding: const EdgeInsets.all(8),
+    icon: _capsuleIcon(Icons.aspect_ratio_rounded),
+    padding: EdgeInsets.zero,
   );
 
   Widget _speedButton() => PopupMenuButton<double>(
@@ -530,11 +549,19 @@ class _PlayerControlsState extends State<PlayerControls> {
       2.0,
       3.0,
     ].map((rate) => PopupMenuItem(value: rate, child: Text('$rate×'))).toList(),
-    child: Padding(
+    child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: _glass,
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: const Text(
         '倍速',
-        style: TextStyle(color: Colors.white, fontSize: 12),
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
   );
@@ -547,44 +574,119 @@ class _PlayerControlsState extends State<PlayerControls> {
           disabledForegroundColor: Colors.white38,
           minimumSize: const Size(48, 38),
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          textStyle: const TextStyle(fontSize: 12),
+          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          backgroundColor: _glass,
+          shape: const StadiumBorder(),
         ),
         child: Tooltip(message: tooltip, child: Text(label)),
       );
 
   Widget _topBar() => Row(
     children: [
-      _icon('退出全屏播放', Icons.arrow_back, widget.onFullscreen),
+      _icon('退出全屏播放', Icons.arrow_back_rounded, widget.onFullscreen),
       Expanded(
         child: Text(
           widget.title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 12),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
-      _icon('小窗播放', Icons.picture_in_picture_alt, widget.onPictureInPicture),
-      _icon('定时停止', Icons.bedtime_outlined, widget.onSleep),
+      _icon(
+        '小窗播放',
+        Icons.picture_in_picture_alt_rounded,
+        widget.onPictureInPicture,
+      ),
+      _icon('定时停止', Icons.bedtime_rounded, widget.onSleep),
       _fitButton(),
-      _icon('投屏', Icons.cast, widget.onCast),
+      _icon('投屏', Icons.cast_rounded, widget.onCast),
     ],
   );
 
-  Widget _progress({bool full = false}) => Row(
-    key: full ? const ValueKey('player-full-progress-row') : null,
-    children: [
-      if (full) const SizedBox(width: 16),
-      Text(
-        _time(preview ?? position),
-        style: const TextStyle(color: Colors.white, fontSize: 11),
-      ),
-      if (full) const SizedBox(width: 16),
-      Expanded(
-        child: SizedBox(
-          height: 26,
-          child: Slider(
+  Widget _progress({bool full = false}) {
+    const trackHeight = 5.0;
+    const thumbRadius = 7.0;
+    final total = duration.inMilliseconds > 0
+        ? duration.inMilliseconds
+        : 1;
+    // 播放器自己知道缓冲到哪，垫在进度条下面当第二层轨道。
+    final buffered = (widget.player.state.buffer.inMilliseconds / total)
+        .clamp(0.0, 1.0);
+    return Row(
+      key: full ? const ValueKey('player-full-progress-row') : null,
+      children: [
+        if (full) const SizedBox(width: 16),
+        Text(_time(preview ?? position), style: _timeStyle),
+        if (full) const SizedBox(width: 16),
+        Expanded(
+          child: SizedBox(
+            height: 26,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // 轨道两端与滑块对齐，避免缓冲段比进度条长出一截。
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: thumbRadius,
+                  ),
+                  child: Center(
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: trackHeight,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: .26),
+                                borderRadius: BorderRadius.circular(
+                                  trackHeight / 2,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (buffered > 0)
+                            Positioned.fill(
+                              child: FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: buffered,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: .48),
+                                    borderRadius: BorderRadius.circular(
+                                      trackHeight / 2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                SliderTheme(
+                  data: SliderThemeData(
+                    trackHeight: trackHeight,
+                    activeTrackColor: Colors.white,
+                    inactiveTrackColor: Colors.transparent,
+                    thumbColor: Colors.white,
+                    overlayColor: Colors.white.withValues(alpha: .16),
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 14,
+                    ),
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: thumbRadius,
+                      elevation: 2,
+                    ),
+                  ),
+                  child: Slider(
             key: const ValueKey('player-progress'),
-            padding: full ? EdgeInsets.zero : null,
+            padding: EdgeInsets.zero,
             min: 0,
             max: duration.inMilliseconds > 0
                 ? duration.inMilliseconds.toDouble()
@@ -614,16 +716,23 @@ class _PlayerControlsState extends State<PlayerControls> {
                     setState(() => preview = null);
                     _hideLater();
                   },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-      if (full) const SizedBox(width: 16),
-      Text(
-        _time(duration),
-        style: const TextStyle(color: Colors.white, fontSize: 11),
-      ),
-      if (full) const SizedBox(width: 12),
-    ],
+        if (full) const SizedBox(width: 16),
+        Text(_time(duration), style: _timeStyle),
+        if (full) const SizedBox(width: 12),
+      ],
+    );
+  }
+
+  TextStyle get _timeStyle => const TextStyle(
+    color: Colors.white,
+    fontSize: 11,
+    fontFeatures: [FontFeature.tabularFigures()],
   );
 
   Widget _compactBottomBar() => SizedBox(
@@ -633,7 +742,7 @@ class _PlayerControlsState extends State<PlayerControls> {
       children: [
         _playButton(),
         Expanded(child: _progress()),
-        _icon('全屏播放', Icons.fullscreen, widget.onFullscreen),
+        _icon('全屏播放', Icons.fullscreen_rounded, widget.onFullscreen),
       ],
     ),
   );
@@ -643,11 +752,13 @@ class _PlayerControlsState extends State<PlayerControls> {
     children: [
       _icon(
         widget.danmakuEnabled ? '关闭弹幕' : '开启弹幕',
-        widget.danmakuEnabled ? Icons.subtitles : Icons.subtitles_off_outlined,
+        widget.danmakuEnabled
+            ? Icons.subtitles_rounded
+            : Icons.subtitles_off_rounded,
         widget.onToggleDanmaku,
       ),
       if (widget.danmakuEnabled) ...[
-        _icon('弹幕设置', Icons.tune, widget.onDanmakuSettings),
+        _icon('弹幕设置', Icons.tune_rounded, widget.onDanmakuSettings),
         Expanded(
           child: TextButton(
             key: const ValueKey('player-danmaku-entry'),
@@ -658,6 +769,8 @@ class _PlayerControlsState extends State<PlayerControls> {
               alignment: Alignment.centerLeft,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               textStyle: const TextStyle(fontSize: 12),
+              backgroundColor: _glass,
+              shape: const StadiumBorder(),
             ),
             child: const Tooltip(
               message: '发弹幕',
@@ -694,7 +807,7 @@ class _PlayerControlsState extends State<PlayerControls> {
               key: const ValueKey('player-full-actions'),
               children: [
                 _playButton(),
-                _icon('下一集', Icons.skip_next, widget.onNext),
+                _icon('下一集', Icons.skip_next_rounded, widget.onNext),
                 if (widget.onToggleDanmaku != null)
                   Expanded(child: _danmakuBar())
                 else
