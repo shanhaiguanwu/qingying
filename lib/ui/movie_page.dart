@@ -552,9 +552,16 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   /// 播放器要等抓帧返回才释放，所以只能在 dispose 里发起，不能同步关闭。
   Future<void> _captureLastFrame() async {
     if (openedUrl == null || error != null || playError != null) return;
+    // 还没开始播放时屏幕上没有画面，截到的是黑屏。
+    if (player.state.position <= Duration.zero) return;
     try {
-      final bytes = await player.screenshot(format: 'image/jpeg');
+      // 没有画面时截图可能一直不返回，超时后照常释放播放器。
+      final bytes = await player
+          .screenshot(format: 'image/jpeg')
+          .timeout(const Duration(seconds: 2));
       if (bytes == null || bytes.length < 1024) return;
+      // 黑帧不覆盖已有的好封面。
+      if (await WatchFrames.isMostlyBlack(bytes)) return;
       await WatchFrames.save(widget.app.sourceId, film.id, bytes);
     } catch (_) {}
   }

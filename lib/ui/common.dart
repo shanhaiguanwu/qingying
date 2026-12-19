@@ -422,14 +422,11 @@ class _WatchThumbState extends State<WatchThumb> {
                 key: ValueKey('${frame.path}:${_stamp?.millisecondsSinceEpoch}'),
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                // 帧文件损坏时退回海报，而不是只剩底色。
+                errorBuilder: (_, _, _) => _poster(),
               )
-            else if (widget.film.poster.startsWith('http'))
-              Image.network(
-                widget.film.poster,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+            else
+              _poster(),
             Positioned(
               left: 0,
               right: 0,
@@ -446,4 +443,12 @@ class _WatchThumbState extends State<WatchThumb> {
       ),
     );
   }
+
+  Widget _poster() => widget.film.poster.startsWith('http')
+      ? Image.network(
+          widget.film.poster,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        )
+      : const SizedBox.shrink();
 }

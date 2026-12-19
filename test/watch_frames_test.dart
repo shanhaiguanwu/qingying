@@ -1,10 +1,25 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/data/watch_frames.dart';
 
+Future<Uint8List> solid(Color color) async {
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawRect(
+    const Rect.fromLTWH(0, 0, 320, 180),
+    Paint()..color = color,
+  );
+  final image = await recorder.endRecording().toImage(320, 180);
+  final data = await image.toByteData(format: ui.ImageByteFormat.png);
+  return data!.buffer.asUint8List();
+}
+
 void main() {
+  // 黑帧判定要真的解码图片，需要测试 binding。
+  TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
 
   setUp(() async {
@@ -61,5 +76,16 @@ void main() {
       await WatchFrames.file('s', 'film-${WatchFrames.keep + 4}'),
       isNotNull,
     );
+  });
+
+  test('黑帧判定：纯黑算黑帧，正常画面和无法解码的字节不算', () async {
+    expect(await WatchFrames.isMostlyBlack(await solid(const Color(0xFF000000))), isTrue);
+    // 阈值是平均亮度 8/255：更暗的算黑帧；夜景这类偏暗但有内容的画面要保留。
+    expect(await WatchFrames.isMostlyBlack(await solid(const Color(0xFF050505))), isTrue);
+    expect(await WatchFrames.isMostlyBlack(await solid(const Color(0xFF101010))), isFalse);
+    expect(await WatchFrames.isMostlyBlack(await solid(const Color(0xFF3D5AFE))), isFalse);
+    expect(await WatchFrames.isMostlyBlack(await solid(const Color(0xFFFFFFFF))), isFalse);
+    // 解码不了就不拦，交给显示层回退。
+    expect(await WatchFrames.isMostlyBlack(Uint8List.fromList([1, 2, 3])), isFalse);
   });
 }

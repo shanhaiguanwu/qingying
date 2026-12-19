@@ -70,4 +70,45 @@ void main() {
     expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('帧文件损坏时退回海报', (tester) async {
+    await tester.runAsync(() async {
+      // 写一个解不开的假帧，文件名和真实帧一样。
+      await WatchFrames.save(
+        'src',
+        'film-1',
+        Uint8List.fromList(List.filled(2048, 7)),
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 200,
+            child: WatchThumb(
+              const Film(
+                id: 'film-1',
+                title: '测试',
+                poster: 'https://example.test/poster.jpg',
+              ),
+              source: 'src',
+              progress: .4,
+            ),
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+    }
+    expect(
+      find.byWidgetPredicate((w) => w is Image && w.image is NetworkImage),
+      findsOneWidget,
+      reason: '帧解码失败后应显示海报',
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

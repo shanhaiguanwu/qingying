@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
@@ -25,6 +26,33 @@ class WatchFrames {
 
   static String _name(String source, String filmId) =>
       '${sha1.convert(utf8.encode('$source::$filmId'))}.jpg';
+
+  /// 黑帧检测：缩到很小再抽样，平均亮度低于阈值就判为黑帧。
+  /// 解码失败时返回 false，交给显示层回退，不在这里拦下正常的帧。
+  static Future<bool> isMostlyBlack(Uint8List bytes, {double threshold = 8}) async {
+    try {
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: 32,
+        targetHeight: 18,
+      );
+      final frame = await codec.getNextFrame();
+      final data = await frame.image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      frame.image.dispose();
+      if (data == null) return false;
+      final pixels = data.buffer.asUint8List();
+      var sum = 0, count = 0;
+      for (var i = 0; i + 2 < pixels.length; i += 4) {
+        sum += pixels[i] + pixels[i + 1] + pixels[i + 2];
+        count += 3;
+      }
+      return count > 0 && sum / count < threshold;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Future<File?> file(String source, String filmId) async {
     try {

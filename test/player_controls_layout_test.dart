@@ -8,15 +8,20 @@ import 'package:qingying/ui/player_controls.dart';
 class _LayoutPlayer implements Player {
   final rates = <double>[];
 
+  _LayoutPlayer({PlayerState? state})
+    : state =
+          state ??
+          PlayerState(
+            playing: true,
+            position: const Duration(minutes: 5),
+            duration: const Duration(minutes: 42),
+          );
+
   @override
   Future<void> setRate(double value) async => rates.add(value);
 
   @override
-  final state = PlayerState(
-    playing: true,
-    position: const Duration(minutes: 5),
-    duration: const Duration(minutes: 42),
-  );
+  final PlayerState state;
   @override
   final stream = _LayoutStreams();
   @override
@@ -312,6 +317,27 @@ void main() {
     await tester.drag(scroll, const Offset(-650, 0));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byTooltip('选集').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
+
+  testWidgets('时长未知时不画缓冲段', (tester) async {
+    final presentation = PlaybackPresentation();
+    await show(
+      tester,
+      presentation,
+      fullscreen: true,
+      player: _LayoutPlayer(
+        state: PlayerState(
+          playing: true,
+          position: Duration.zero,
+          duration: Duration.zero,
+          buffer: const Duration(minutes: 3),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('player-buffer')), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     presentation.dispose();

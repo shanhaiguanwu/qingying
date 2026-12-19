@@ -610,12 +610,13 @@ class _PlayerControlsState extends State<PlayerControls> {
   Widget _progress({bool full = false}) {
     // 没有圆形滑块，拖动时把轨道加粗当作反馈。
     final trackHeight = sliderActive ? 7.0 : 5.0;
-    final total = duration.inMilliseconds > 0
-        ? duration.inMilliseconds
-        : 1;
+    // 时长未知时没有比例可算，缓冲段一律不画，否则会显示成整条。
+    final known = duration.inMilliseconds > 0;
+    final total = known ? duration.inMilliseconds : 1;
     // 播放器自己知道缓冲到哪，垫在进度条下面当第二层轨道。
-    final buffered = (widget.player.state.buffer.inMilliseconds / total)
-        .clamp(0.0, 1.0);
+    final buffered = known
+        ? (widget.player.state.buffer.inMilliseconds / total).clamp(0.0, 1.0)
+        : 0.0;
     return Row(
       key: full ? const ValueKey('player-full-progress-row') : null,
       children: [
@@ -650,6 +651,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                           if (buffered > 0)
                             Positioned.fill(
                               child: FractionallySizedBox(
+                                key: const ValueKey('player-buffer'),
                                 alignment: Alignment.centerLeft,
                                 widthFactor: buffered,
                                 child: DecoratedBox(
