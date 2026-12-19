@@ -608,8 +608,8 @@ class _PlayerControlsState extends State<PlayerControls> {
   );
 
   Widget _progress({bool full = false}) {
-    const trackHeight = 5.0;
-    const thumbRadius = 7.0;
+    // 没有圆形滑块，拖动时把轨道加粗当作反馈。
+    final trackHeight = sliderActive ? 7.0 : 5.0;
     final total = duration.inMilliseconds > 0
         ? duration.inMilliseconds
         : 1;
@@ -628,11 +628,9 @@ class _PlayerControlsState extends State<PlayerControls> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // 轨道两端与滑块对齐，避免缓冲段比进度条长出一截。
+                // 底轨和缓冲段自己画，滑块只负责已播放的部分和手势。
                 Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: thumbRadius,
-                  ),
+                  padding: EdgeInsets.zero,
                   child: Center(
                     child: SizedBox(
                       width: double.infinity,
@@ -674,15 +672,10 @@ class _PlayerControlsState extends State<PlayerControls> {
                     trackHeight: trackHeight,
                     activeTrackColor: Colors.white,
                     inactiveTrackColor: Colors.transparent,
-                    thumbColor: Colors.white,
-                    overlayColor: Colors.white.withValues(alpha: .16),
-                    overlayShape: const RoundSliderOverlayShape(
-                      overlayRadius: 14,
-                    ),
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: thumbRadius,
-                      elevation: 2,
-                    ),
+                    thumbColor: Colors.transparent,
+                    overlayColor: Colors.transparent,
+                    overlayShape: SliderComponentShape.noOverlay,
+                    thumbShape: SliderComponentShape.noThumb,
                   ),
                   child: Slider(
             key: const ValueKey('player-progress'),
@@ -700,7 +693,7 @@ class _PlayerControlsState extends State<PlayerControls> {
             onChangeStart: !widget.allowSeeking || duration == Duration.zero
                 ? null
                 : (_) {
-                    sliderActive = true;
+                    setState(() => sliderActive = true);
                     hideTimer?.cancel();
                   },
             onChanged: !widget.allowSeeking || duration == Duration.zero
