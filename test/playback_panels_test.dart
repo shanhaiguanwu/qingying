@@ -213,6 +213,20 @@ void main() {
     expect(find.byKey(const ValueKey('player-right-panel')), findsNothing);
   });
 
+  testWidgets('选集面板可切到播放源并切回', (tester) async {
+    await open(tester);
+    expect(find.byKey(const ValueKey('player-source-list')), findsNothing);
+    await tester.tap(find.byTooltip('切换播放源'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-source-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-episode-list')), findsNothing);
+    await tester.tap(find.byTooltip('切换选集'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('player-episode-list')), findsOneWidget);
+    expect(selection, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('竖屏保留底部展开，窄屏大字的右侧面板不会溢出', (tester) async {
     await open(
       tester,
