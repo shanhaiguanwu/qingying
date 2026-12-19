@@ -84,12 +84,15 @@ Future<PlaybackSelection?> showPlaybackPicker({
   required bool fullscreen,
   bool chooseSource = false,
 }) {
-  Widget picker(BuildContext context) => PlaybackPicker(
-    film: film,
-    line: line,
-    episode: episode,
-    chooseSource: chooseSource,
-    onSelected: (selection) => Navigator.of(context).pop(selection),
+  Widget picker(BuildContext context) => Theme(
+    data: _panelTheme(Theme.of(context)),
+    child: PlaybackPicker(
+      film: film,
+      line: line,
+      episode: episode,
+      chooseSource: chooseSource,
+      onSelected: (selection) => Navigator.of(context).pop(selection),
+    ),
   );
 
   if (!fullscreen) {
@@ -122,7 +125,16 @@ Future<PlaybackSelection?> showPlaybackPicker({
           data: panelTheme,
           child: Material(
             color: panelTheme.colorScheme.surface,
-            child: SafeArea(child: picker(context)),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: Colors.white.withValues(alpha: .12),
+                  ),
+                ),
+              ),
+              child: SafeArea(child: picker(context)),
+            ),
           ),
         ),
       ),
@@ -135,6 +147,26 @@ Future<PlaybackSelection?> showPlaybackPicker({
           ).animate(animation),
           child: child,
         ),
+  );
+}
+
+/// 面板里的选项统一用胶囊：未选是半透明底，选中用主色，不显示对勾。
+ThemeData _panelTheme(ThemeData base) {
+  final scheme = base.colorScheme;
+  return base.copyWith(
+    chipTheme: base.chipTheme.copyWith(
+      shape: const StadiumBorder(),
+      side: BorderSide(color: scheme.onSurface.withValues(alpha: .16)),
+      backgroundColor: scheme.onSurface.withValues(alpha: .06),
+      selectedColor: scheme.primary,
+      labelStyle: TextStyle(color: scheme.onSurface),
+      secondaryLabelStyle: TextStyle(
+        color: scheme.onPrimary,
+        fontWeight: FontWeight.w600,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      showCheckmark: false,
+    ),
   );
 }
 
@@ -164,6 +196,23 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
   Widget build(BuildContext context) =>
       widget.chooseSource ? _sources(context) : _episodes(context);
 
+  Widget _panelIcon({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onPressed,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.onSurface.withValues(alpha: .08),
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+
   Widget _sources(BuildContext context) {
     final sources = playbackSources(widget.film, widget.line, widget.episode);
     return ConstrainedBox(
@@ -184,7 +233,9 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                 padding: const EdgeInsets.only(top: 18, bottom: 8),
                 child: Text(
                   '备用线路',
-                  style: Theme.of(context).textTheme.titleSmall,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
               )
             : const SizedBox(height: 8),
@@ -194,7 +245,9 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 '当前线路',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             );
           }
@@ -242,21 +295,23 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               Expanded(
                 child: Text(
                   '选集',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               if (active > 0)
-                IconButton(
+                _panelIcon(
                   tooltip: '上一集',
+                  icon: Icons.skip_previous_rounded,
                   onPressed: () => widget.onSelected(episodes[active - 1]),
-                  icon: const Icon(Icons.skip_previous),
                 ),
-              IconButton(
+              _panelIcon(
                 tooltip: reversed ? '倒序' : '正序',
+                icon: reversed
+                    ? Icons.arrow_upward_rounded
+                    : Icons.arrow_downward_rounded,
                 onPressed: () => setState(() => reversed = !reversed),
-                icon: Icon(
-                  reversed ? Icons.arrow_upward : Icons.arrow_downward,
-                ),
               ),
             ],
           ),

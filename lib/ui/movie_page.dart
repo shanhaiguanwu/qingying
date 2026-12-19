@@ -1009,11 +1009,18 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         builder: (context, _) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('弹幕设置')),
-            SwitchListTile(
-              title: const Text('显示弹幕'),
-              value: widget.app.danmakuEnabled,
-              onChanged: (_) => _toggleDanmaku(),
+            _sheetHeader(context, '弹幕设置'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: SwitchListTile(
+                shape: const StadiumBorder(),
+                tileColor: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: .06),
+                title: const Text('显示弹幕'),
+                value: widget.app.danmakuEnabled,
+                onChanged: (_) => _toggleDanmaku(),
+              ),
             ),
           ],
         ),
@@ -1202,9 +1209,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('定时停止播放')),
+            _sheetHeader(context, '定时停止播放'),
             ...[0, 15, 30, 45, 60, 90].map(
-              (n) => ListTile(
+              (n) => _sheetOption(
+                context,
                 title: Text(n == 0 ? '关闭定时' : '$n 分钟后停止'),
                 onTap: () => Navigator.pop(context, n),
               ),
@@ -1239,19 +1247,25 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.only(bottom: 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('屏幕亮度'),
-                Slider(
-                  value: brightness,
-                  min: 0.05,
-                  max: 1,
-                  onChanged: (v) {
-                    setLocal(() => brightness = v);
-                    NativeBridge.invoke<void>('brightness', {'value': v});
-                  },
+                _sheetHeader(context, '屏幕亮度'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: _sheetSliderTheme(
+                    context,
+                    child: Slider(
+                      value: brightness,
+                      min: 0.05,
+                      max: 1,
+                      onChanged: (v) {
+                        setLocal(() => brightness = v);
+                        NativeBridge.invoke<void>('brightness', {'value': v});
+                      },
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1927,15 +1941,17 @@ class _CastSheetState extends State<_CastSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('投屏到电视', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text('手机与电视需要连接同一 Wi-Fi，电视端开启 DLNA。'),
-          const SizedBox(height: 20),
+          _sheetHeader(context, '投屏到电视'),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text('手机与电视需要连接同一 Wi-Fi，电视端开启 DLNA。'),
+          ),
+          const SizedBox(height: 16),
           FutureBuilder<List<CastDevice>>(
             future: future,
             builder: (context, s) {
@@ -1945,17 +1961,28 @@ class _CastSheetState extends State<_CastSheet> {
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-              if (s.hasError) return Text(readableError(s.error!));
+              if (s.hasError) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(readableError(s.error!)),
+                );
+              }
               final devices = s.data ?? [];
-              if (devices.isEmpty) return const Text('未发现设备。请确认网络和电视设置后重试。');
+              if (devices.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Text('未发现设备。请确认网络和电视设置后重试。'),
+                );
+              }
               return ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 260),
                 child: ListView(
                   shrinkWrap: true,
                   children: devices
                       .map(
-                        (d) => ListTile(
-                          leading: const Icon(Icons.tv),
+                        (d) => _sheetOption(
+                          context,
+                          leading: const Icon(Icons.tv_rounded),
                           title: Text(d.name),
                           selected: selected == d,
                           onTap: busy
@@ -1986,76 +2013,168 @@ class _CastSheetState extends State<_CastSheet> {
           ),
           if (selected != null)
             if (duration > Duration.zero) ...[
-              Text('${clock(position)} / ${clock(duration)}'),
-              Slider(
-                key: const ValueKey('cast-progress'),
-                value: position.inMilliseconds
-                    .clamp(0, duration.inMilliseconds)
-                    .toDouble(),
-                max: duration.inMilliseconds.toDouble(),
-                onChanged: busy
-                    ? null
-                    : (v) => setState(
-                        () => position = Duration(milliseconds: v.round()),
-                      ),
-                onChangeEnd: busy
-                    ? null
-                    : (v) => run(
-                        () => widget.client.seek(
-                          selected!,
-                          Duration(milliseconds: v.round()),
-                        ),
-                      ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text('${clock(position)} / ${clock(duration)}'),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: _sheetSliderTheme(
+                  context,
+                  child: Slider(
+                    key: const ValueKey('cast-progress'),
+                    value: position.inMilliseconds
+                        .clamp(0, duration.inMilliseconds)
+                        .toDouble(),
+                    max: duration.inMilliseconds.toDouble(),
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(
+                            () => position = Duration(milliseconds: v.round()),
+                          ),
+                    onChangeEnd: busy
+                        ? null
+                        : (v) => run(
+                            () => widget.client.seek(
+                              selected!,
+                              Duration(milliseconds: v.round()),
+                            ),
+                          ),
+                  ),
+                ),
               ),
             ],
           if (selected != null)
-            Wrap(
-              children: [
-                IconButton(
-                  tooltip: '电视播放',
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => widget.client.action(selected!, 'Play', {
-                            'Speed': '1',
-                          }),
-                        ),
-                  icon: const Icon(Icons.play_arrow),
-                ),
-                IconButton(
-                  tooltip: '电视暂停',
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => widget.client.action(selected!, 'Pause', {}),
-                        ),
-                  icon: const Icon(Icons.pause),
-                ),
-                IconButton(
-                  tooltip: '电视停止',
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => widget.client.action(selected!, 'Stop', {}),
-                        ),
-                  icon: const Icon(Icons.stop),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  _castAction(
+                    tooltip: '电视播放',
+                    icon: Icons.play_arrow_rounded,
+                    onPressed: busy
+                        ? null
+                        : () => run(
+                            () => widget.client.action(selected!, 'Play', {
+                              'Speed': '1',
+                            }),
+                          ),
+                  ),
+                  _castAction(
+                    tooltip: '电视暂停',
+                    icon: Icons.pause_rounded,
+                    onPressed: busy
+                        ? null
+                        : () => run(
+                            () => widget.client.action(selected!, 'Pause', {}),
+                          ),
+                  ),
+                  _castAction(
+                    tooltip: '电视停止',
+                    icon: Icons.stop_rounded,
+                    onPressed: busy
+                        ? null
+                        : () => run(
+                            () => widget.client.action(selected!, 'Stop', {}),
+                          ),
+                  ),
+                ],
+              ),
             ),
           if (status.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
               child: Text(status),
             ),
-          TextButton.icon(
-            onPressed: busy
-                ? null
-                : () => setState(() => future = widget.client.discover()),
-            icon: const Icon(Icons.refresh),
-            label: const Text('重新搜索'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                shape: const StadiumBorder(),
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: .06),
+              ),
+              onPressed: busy
+                  ? null
+                  : () => setState(() => future = widget.client.discover()),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('重新搜索'),
+            ),
           ),
         ],
       ),
     ),
+  );
+
+  Widget _castAction({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon),
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.onSurface.withValues(alpha: .08),
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+}
+
+/// 播放页弹出面板的统一外观：标题加粗，选项用胶囊底。
+Widget _sheetHeader(BuildContext context, String title) => Padding(
+  padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+  child: Text(
+    title,
+    style: Theme.of(
+      context,
+    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+  ),
+);
+
+Widget _sheetOption(
+  BuildContext context, {
+  required Widget title,
+  VoidCallback? onTap,
+  bool selected = false,
+  Widget? leading,
+  Widget? trailing,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: ListTile(
+      shape: const StadiumBorder(),
+      tileColor: selected
+          ? scheme.primary.withValues(alpha: .16)
+          : scheme.onSurface.withValues(alpha: .06),
+      leading: leading,
+      title: title,
+      trailing: trailing,
+      selected: selected,
+      onTap: onTap,
+    ),
+  );
+}
+
+/// 面板里的滑块与播放进度条同一套观感：加粗的圆角轨道。
+Widget _sheetSliderTheme(BuildContext context, {required Widget child}) {
+  final scheme = Theme.of(context).colorScheme;
+  return SliderTheme(
+    data: SliderThemeData(
+      trackHeight: 6,
+      activeTrackColor: scheme.primary,
+      inactiveTrackColor: scheme.onSurface.withValues(alpha: .18),
+      thumbColor: scheme.primary,
+      overlayColor: scheme.primary.withValues(alpha: .16),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+    ),
+    child: child,
   );
 }
