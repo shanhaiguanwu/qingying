@@ -11,6 +11,8 @@ import '../domain/models.dart';
 import '../domain/social.dart';
 import '../data/social_api.dart';
 import '../data/media_probe.dart';
+import '../data/hybrid_catalog.dart';
+import 'speed_test.dart';
 import '../data/hls_ads.dart';
 import '../data/source_recovery.dart';
 import 'comments_page.dart';
@@ -65,6 +67,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   int line = 0, episode = 0;
   String? openedUrl;
   bool findingSource = false;
+  Future<Film?>? pendingSupplement;
   String? recoveryStatus;
   final recoveryAttempts = <String>{};
   Duration lastPlaybackPosition = Duration.zero;
@@ -134,7 +137,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     health.observe(
       position,
       suspended: suspended,
-      buffering: !widget.local &&
+      buffering:
+          !widget.local &&
           !changing &&
           !findingSource &&
           openedUrl != null &&
@@ -190,7 +194,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     if (!manual && !recoveryAttempts.add(key)) return;
     recoveryAttempts.add(key);
     recoveryNoticeTimer?.cancel();
-    final base = film;
+    var base = film;
     final originalLine = line, originalEpisode = episode;
     final resume =
         resumeFrom ??
@@ -206,7 +210,40 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       recoveryStatus = '正在检查其他线路…';
     });
     RecoveryMedia? recovered;
+    PlayLine? preferred;
     try {
+      if (provider is HybridCatalog && base.playable) {
+        final old = base.lines[line];
+        provider.invalidate(
+          recoveryFilmForLine(base, old),
+          old,
+          old.episodes[episode],
+        );
+      }
+      if (pendingSupplement != null) {
+        base = supplement(base, await pendingSupplement);
+        if (!active()) return;
+      }
+      if (provider is HybridCatalog && base.playable) {
+        final alternatives = playbackSources(
+          base,
+          originalLine,
+          originalEpisode,
+        ).skip(1).toList();
+        final direct = alternatives.where(
+          (v) => base.lines[v.$1].metadata['siteId'] != null,
+        );
+        final other = alternatives.where(
+          (v) => base.lines[v.$1].metadata['siteId'] == null,
+        );
+        final best = await provider.fastest(base, [
+          ...direct.take(1),
+          ...other,
+          ...direct.skip(1),
+        ]);
+        if (!active()) return;
+        if (best != null) preferred = base.lines[best.$1];
+      }
       recovered =
           await SourceRecovery(
             provider,
@@ -218,6 +255,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           ).run(
             film: base,
             line: originalLine,
+            preferred: preferred,
             episode: originalEpisode,
             active: active,
             progress: (status) {
@@ -355,9 +393,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (!widget.app.allowsFilm(film)) {
         throw const FormatException('直播已移除，请选择点播影片');
       }
-      final detailed = widget.local
+      final provider = widget.app.provider;
+      final combined = !widget.local && provider is HybridCatalog
+          ? await provider.open(film)
+          : null;
+      var detailed = widget.local
           ? film
-          : await widget.app.provider.detail(film);
+          : combined?.$1 ?? await provider.detail(film);
       var watch = await widget.app.library.lastWatch(
         widget.app.sourceId,
         detailed,
@@ -373,6 +415,21 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           watch = remote;
         }
       }
+      final extra = combined?.$2;
+      pendingSupplement = extra;
+      if (extra != null &&
+          watch != null &&
+          watch.line >= 0 &&
+          watch.line < watch.film.lines.length) {
+        final old = watch.film.lines[watch.line];
+        if (!detailed.lines.any(
+          (l) =>
+              l.metadata['code'] == old.metadata['code'] &&
+              recoveryEpisode(old, watch!.episode, l) >= 0,
+        )) {
+          detailed = supplement(detailed, await extra);
+        }
+      }
       final fav = await widget.app.library.isFavorite(
         widget.app.sourceId,
         detailed,
@@ -384,6 +441,25 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         loading = false;
       });
       if (film.playable) {
+        if (extra != null) {
+          final initial = film;
+          unawaited(
+            extra.then((value) {
+              if (identical(pendingSupplement, extra)) pendingSupplement = null;
+              if (!mounted ||
+                  !identical(film, initial) ||
+                  findingSource ||
+                  value == null) {
+                return;
+              }
+              final merged = supplement(initial, value);
+              if (!identical(merged, initial)) {
+                setState(() => film = merged);
+                presentation.refresh();
+              }
+            }),
+          );
+        }
         var l = resumeLineIndex(film, watch);
         var e = watch?.episode ?? 0;
         if (l < 0 || l >= film.lines.length || film.lines[l].episodes.isEmpty) {
@@ -409,6 +485,31 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           }
         }
         if (e < 0 || e >= film.lines[l].episodes.length) e = 0;
+        if (provider is HybridCatalog &&
+            !widget.local &&
+            watch == null &&
+            film.lines.length > 1) {
+          setState(() => changing = true);
+          try {
+            final best = await provider.fastest(
+              film,
+              playbackSources(film, l, e),
+            );
+            if (!mounted) return;
+            if (best != null) {
+              l = best.$1;
+              e = best.$2;
+            } else {
+              changing = false;
+              line = l;
+              episode = e;
+              await _recoverPlayback(resumeFrom: 0);
+              return;
+            }
+          } finally {
+            changing = false;
+          }
+        }
         await _open(
           l,
           e,
@@ -585,11 +686,79 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _next() async {
-    if (!film.playable || findingSource) return;
-    if (episode + 1 < film.lines[line].episodes.length) {
-      await _open(line, episode + 1);
+  (Film, int)? _choiceKey;
+  List<PlaybackSelection> _choices = [];
+  List<PlaybackSelection> get choices {
+    if (_choiceKey != (film, line)) {
+      _choiceKey = (film, line);
+      _choices = episodeChoices(film, line);
     }
+    return _choices;
+  }
+
+  PlaybackSelection? get nextChoice {
+    if (!film.playable) return null;
+    final current = choices.indexWhere((v) => v.$1 == line && v.$2 == episode);
+    return current >= 0 && current + 1 < choices.length
+        ? choices[current + 1]
+        : null;
+  }
+
+  Future<void> _next() async {
+    if (findingSource) return;
+    final next = nextChoice;
+    if (next != null) await _open(next.$1, next.$2);
+  }
+
+  Future<void> _speed() async {
+    if (changing || findingSource || widget.local || !film.playable) return;
+    final before = film;
+    final selected = (line, episode);
+    final provider = widget.app.provider;
+    final routes = <String, PlaybackSelection>{};
+    for (final item in playbackSources(before, line, episode)) {
+      final name = before.lines[item.$1].name;
+      routes['${item.$1 + 1} · $name'] = item;
+    }
+    final name = await showSpeedTest(
+      context,
+      title: '线路测速',
+      media: true,
+      tasks: {
+        for (final entry in routes.entries)
+          entry.key: () async {
+            final item = entry.value;
+            final source = before.lines[item.$1];
+            final media = await provider.resolveEpisode(
+              recoveryFilmForLine(before, source),
+              source,
+              source.episodes[item.$2],
+            );
+            return MediaProbe.megabits(media, filterAds: widget.app.filterAds);
+          },
+      },
+    );
+    final item = routes[name];
+    if (!mounted ||
+        item == null ||
+        item.$1 == line ||
+        selected != (line, episode) ||
+        findingSource ||
+        changing ||
+        !identical(provider, widget.app.provider) ||
+        item.$1 >= film.lines.length ||
+        item.$2 >= film.lines[item.$1].episodes.length ||
+        film.lines[item.$1].episodes[item.$2].url !=
+            before.lines[item.$1].episodes[item.$2].url) {
+      return;
+    }
+    await _open(
+      item.$1,
+      item.$2,
+      resume: player.state.position > Duration.zero
+          ? player.state.position.inMilliseconds
+          : lastPlaybackPosition.inMilliseconds,
+    );
   }
 
   @override
@@ -741,10 +910,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             onToggleDanmaku: supportsSocial ? _toggleDanmaku : null,
             onDanmakuSettings: supportsSocial ? _danmakuSettings : null,
             onSendDanmaku: supportsSocial ? _sendDanmaku : null,
-            onNext:
-                film.playable && episode + 1 < film.lines[line].episodes.length
-                ? _next
-                : null,
+            onNext: nextChoice != null ? _next : null,
             onSeek: _seek,
             onPlaying: (value) => health.pause(!value),
           ),
@@ -1116,7 +1282,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       );
     }
     final canPlay = film.playable;
-    final eps = canPlay ? film.lines[line].episodes : <Episode>[];
+    final lineName = canPlay
+        ? film.lines[line].name.replaceFirst(RegExp(r'^大师兄 · '), '')
+        : '';
+    final eps = canPlay ? choices : <PlaybackSelection>[];
     final indices = List.generate(eps.length, (i) => i);
     if (reversed) indices.setAll(0, indices.reversed.toList());
     return Scaffold(
@@ -1370,7 +1539,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                               children: [
                                                 Flexible(
                                                   child: Text(
-                                                    film.lines[line].name,
+                                                    lineName,
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
@@ -1384,7 +1553,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                             ),
                                           )
                                         : Text(
-                                            film.lines[line].name,
+                                            lineName,
                                             key: const ValueKey(
                                               'current-source',
                                             ),
@@ -1396,6 +1565,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                           ),
                                   ),
                                 ),
+                                if (!widget.local)
+                                  IconButton(
+                                    tooltip: '线路测速',
+                                    onPressed: changing || findingSource
+                                        ? null
+                                        : _speed,
+                                    icon: const Icon(Icons.speed_outlined),
+                                  ),
                                 TextButton.icon(
                                   onPressed: () =>
                                       setState(() => reversed = !reversed),
@@ -1411,9 +1588,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                               children: indices
                                   .map(
                                     (i) => ChoiceChip(
-                                      label: Text(eps[i].name),
-                                      selected: i == episode,
-                                      onSelected: (_) => _open(line, i),
+                                      label: Text(
+                                        '${film.lines[eps[i].$1].episodes[eps[i].$2].name}${eps[i].$1 == line ? "" : " · 补"}',
+                                      ),
+                                      selected:
+                                          eps[i].$1 == line &&
+                                          eps[i].$2 == episode,
+                                      onSelected: (_) =>
+                                          _open(eps[i].$1, eps[i].$2),
                                     ),
                                   )
                                   .toList(),

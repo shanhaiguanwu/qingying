@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:qingying/app_state.dart';
 import 'package:qingying/data/direct_catalog.dart';
+import 'package:qingying/data/hybrid_catalog.dart';
 import 'package:qingying/data/library_store.dart';
 import 'package:qingying/data/original_catalog.dart';
 import 'package:qingying/domain/models.dart';
@@ -23,6 +24,27 @@ class UnusedDatabase implements Database {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('混合片源升级继承直连身份和禁用项，关闭后重启继续保留', () async {
+    SharedPreferences.setMockInitialValues({
+      'source': jsonEncode(directSource.toJson()),
+      'disabledSites': ['xiguam3u8'],
+    });
+    final prefs = await SharedPreferences.getInstance();
+    AppState create() => AppState(prefs, LibraryStore(UnusedDatabase()));
+    final app = create();
+    expect(app.provider, isA<HybridCatalog>());
+    expect(app.original!.tokenLookup, isNull);
+    expect(app.sourceId, directSource.identity);
+    expect(
+      (app.provider as HybridCatalog).enabledSites,
+      isNot(contains('xiguam3u8')),
+    );
+    await app.setPrimary(false);
+    expect(create().provider, isNot(isA<HybridCatalog>()));
+    expect(create().sourceId, app.sourceId);
+    await app.setPrimary(true);
+    expect(create().provider, isA<HybridCatalog>());
+  }, skip: !hasPrimaryConfig);
   testWidgets('默认和升级都启用直连，管理页至少留一个站，重启沿用选择', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();

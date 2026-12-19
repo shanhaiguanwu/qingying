@@ -17,6 +17,40 @@ const insert =
 final base = Uri.parse('https://cdn.test/show/index.m3u8');
 
 void main() {
+  test('单次跨目录插播允许 NONE 重置，保留真实加密和相似转场', () {
+    final body = List.generate(100, (i) => '#EXTINF:3,\nmain$i.ts\n').join();
+    final spot = List.generate(
+      7,
+      (i) => '#EXTINF:${i == 6 ? 1.76 : 4},\n../other/s000$i.ts\n',
+    ).join();
+    const reset = '#EXT-X-KEY:METHOD=NONE\n';
+    final raw = '$start$body$cut$reset$spot$cut$reset$body$end';
+    expect(CleanPlaylist.filter(base, raw)!.removedMs, 25760);
+    expect(
+      CleanPlaylist.filter(
+        base,
+        raw.replaceAll('METHOD=NONE', 'METHOD=AES-128,URI="key"'),
+      ),
+      isNull,
+    );
+    expect(CleanPlaylist.filter(base, raw.replaceAll('1.76', '2.76')), isNull);
+    expect(
+      CleanPlaylist.filter(base, raw.replaceAll('s0002', 's0042')),
+      isNull,
+    );
+  });
+  test('同目录独立插播核对前后分片节奏，不删除正常换场', () {
+    final body = List.generate(149, (i) => '#EXTINF:4,\nmain$i.ts\n').join();
+    const spot =
+        '#EXTINF:15.141,\nx.ts\n#EXTINF:4.56,\ny.ts\n#EXTINF:8.085,\nz.ts\n';
+    final raw = '$start$body$cut$spot$cut$body$end';
+    expect(CleanPlaylist.filter(base, raw)!.removedMs, 27786);
+    expect(
+      CleanPlaylist.filter(base, raw.replaceAll('15.141', '15.16')),
+      isNull,
+    );
+    expect(CleanPlaylist.filter(base, raw.replaceAll(cut, '')), isNull);
+  });
   test('独立目录的重复插播切除两次，正片时序、签名参数和旧进度正确', () {
     final main = List.generate(
       14,

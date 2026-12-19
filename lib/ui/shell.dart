@@ -8,6 +8,8 @@ import '../app_state.dart';
 import '../domain/models.dart';
 import '../data/catalog.dart';
 import '../data/direct_catalog.dart';
+import '../data/hybrid_catalog.dart';
+import 'speed_test.dart';
 import '../data/release_update.dart';
 import '../data/original_catalog.dart';
 import '../platform/native_bridge.dart';
@@ -99,6 +101,7 @@ class _HomeShellState extends State<HomeShell> {
             app.provider,
             switch (app.provider) {
               OriginalProvider p => p.manualRevision,
+              HybridCatalog p => p.primary.manualRevision,
               _ => 0,
             },
           )),
@@ -180,15 +183,139 @@ class BrowsePage extends StatefulWidget {
   State<BrowsePage> createState() => _BrowsePageState();
 }
 
-class _BrowsePageState extends State<BrowsePage> with RouteAware {
-  List<Category> categories = [];
+mixin _FilmPages<T extends StatefulWidget> on State<T> {
+  final scroll = ScrollController(keepScrollOffset: false);
   List<Film> films = [];
+  int _request = 0, _page = 0, _withoutNew = 0;
+  bool hasMore = false, loading = false, more = false;
+  String? error;
+  bool get paused => _withoutNew >= 2;
+
+  Future<CatalogPage> fetchPage(int page, void Function(CatalogPage) preview);
+  String? get cacheKey => null;
+  final _cache = <String, (Stopwatch, CatalogPage)>{};
+
+  @override
+  void initState() {
+    super.initState();
+    scroll.addListener(_nearEnd);
+  }
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _nearEnd() {
+    if (!mounted ||
+        !scroll.hasClients ||
+        !hasMore ||
+        loading ||
+        more ||
+        error != null ||
+        paused) {
+      return;
+    }
+    final position = scroll.position;
+    if (position.hasContentDimensions &&
+        position.extentAfter <= position.viewportDimension * .8) {
+      unawaited(_load(append: true));
+    }
+  }
+
+  Future<void> _load({bool append = false, bool reset = false}) async {
+    if (append && (loading || more || !hasMore)) return;
+    final request = ++_request;
+    final target = append ? _page + 1 : 1;
+    final key = cacheKey;
+    final cached = reset && key != null ? _cache[key] : null;
+    final previous = append ? films : const <Film>[];
+    List<Film> merge(CatalogPage page) {
+      final seen = <String>{};
+      return [...previous, ...page.items].where((f) => seen.add(f.id)).toList();
+    }
+
+    setState(() {
+      if (!append) {
+        _withoutNew = 0;
+        hasMore = false;
+        if (reset) {
+          films =
+              cached != null && cached.$1.elapsed < const Duration(minutes: 2)
+              ? cached.$2.items
+              : [];
+        }
+      }
+      loading = !append;
+      more = append;
+      error = null;
+    });
+    if (reset && scroll.hasClients) scroll.jumpTo(0);
+    try {
+      final data = await fetchPage(target, (partial) {
+        if (!mounted || request != _request || (!append && films.isNotEmpty)) {
+          return;
+        }
+        setState(() => films = merge(partial));
+      });
+      if (!mounted || request != _request) return;
+      setState(() {
+        films = merge(data);
+        if (!append && key != null && films.isNotEmpty) {
+          _cache.remove(key);
+          if (_cache.length >= 8) _cache.remove(_cache.keys.first);
+          _cache[key] = (
+            Stopwatch()..start(),
+            CatalogPage(films, 1, data.pages),
+          );
+        }
+        _withoutNew = films.length == previous.length ? _withoutNew + 1 : 0;
+        _page = target;
+        hasMore = target < data.pages;
+        loading = more = false;
+      });
+      // Short pages and filtered duplicates may not generate a scroll event.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && request == _request) _nearEnd();
+      });
+    } catch (e) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        error = readableError(e);
+        loading = more = false;
+      });
+    }
+  }
+
+  Widget get _footer => SliverToBoxAdapter(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Center(
+        child: more || loading
+            ? const SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : error != null || (hasMore && paused)
+            ? TextButton(
+                onPressed: () => _load(append: hasMore),
+                child: Text(error != null ? '重试' : '继续查找'),
+              )
+            : Text(
+                hasMore ? '上滑加载更多' : '已经到底了',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+      ),
+    ),
+  );
+}
+
+class _BrowsePageState extends State<BrowsePage>
+    with RouteAware, _FilmPages<BrowsePage> {
+  List<Category> categories = [];
   String category = '';
   Map<String, String> filters = {};
-  int requestId = 0;
-  String? error;
-  bool loading = true, more = false;
-  int page = 1, pages = 1;
   Future<List<WatchEntry>>? recent;
 
   @override
@@ -228,54 +355,48 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
     });
   }
 
-  Future<void> _load({bool append = false}) async {
-    if (append && (more || loading)) return;
-    final current = ++requestId;
-    if (append) {
-      setState(() => more = true);
-    } else {
-      setState(() {
-        loading = true;
-        error = null;
-      });
+  @override
+  String get cacheKey => jsonEncode([category, filters]);
+
+  @override
+  Future<CatalogPage> fetchPage(
+    int page,
+    void Function(CatalogPage) preview,
+  ) async {
+    final provider = widget.app.provider;
+    if (provider is HybridCatalog) {
+      if (categories.isEmpty && page == 1) {
+        unawaited(
+          provider.categories().then((groups) {
+            if (mounted) setState(() => categories = groups);
+          }),
+        );
+      }
+      return provider.browse(
+        category: category,
+        page: page,
+        filters: filters,
+        onPreview: preview,
+      );
+    }
+    if (page == 1 && categories.isEmpty) {
+      try {
+        categories = await provider.categories();
+      } catch (_) {}
     }
     try {
-      final provider = widget.app.provider;
-      if (categories.isEmpty) {
-        try {
-          categories = await provider.categories();
-        } catch (_) {}
-      }
-      final data = await provider.browse(
+      return await provider.browse(
         category: category,
-        page: append ? page + 1 : 1,
+        page: page,
         filters: filters,
       );
-      if (!mounted || current != requestId) return;
-      setState(() {
-        final seen = <String>{};
-        films = (append ? [...films, ...data.items] : data.items)
-            .where((f) => seen.add(f.id))
-            .toList();
-        page = data.page;
-        pages = data.pages;
-        loading = false;
-        more = false;
-      });
-    } catch (e) {
-      if (mounted && current == requestId) {
-        setState(() {
-          final currentSource = widget.app.provider;
-          final status = currentSource is OriginalProvider
-              ? currentSource.lastRecoveryError
-              : null;
-          error = status == null
-              ? readableError(e)
-              : '片源暂时不可用。$status。\n可前往“我的”检查或导入片源更新。';
-          loading = false;
-          more = false;
-        });
+    } catch (_) {
+      if (provider is OriginalProvider && provider.lastRecoveryError != null) {
+        throw FormatException(
+          '片源暂时不可用。${provider.lastRecoveryError}。\n可前往“我的”检查或导入片源更新。',
+        );
       }
+      rethrow;
     }
   }
 
@@ -305,7 +426,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
     );
     if (value == null || !mounted) return;
     setState(() => filters = {...filters, key: value});
-    await _load();
+    await _load(reset: true);
   }
 
   void _openSearch() => Navigator.push(
@@ -320,6 +441,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
     return RefreshIndicator(
       onRefresh: () => _load(),
       child: CustomScrollView(
+        controller: scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverToBoxAdapter(
@@ -441,7 +563,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
                         label: const Text('重置'),
                         onPressed: () {
                           setState(() => filters = {});
-                          _load();
+                          _load(reset: true);
                         },
                       ),
                   ],
@@ -490,7 +612,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
                 ),
               ),
             )
-          else if (error != null && films.isEmpty)
+          else if (error != null && films.isEmpty && !hasMore)
             SliverFillRemaining(
               hasScrollBody: false,
               child: EmptyView(
@@ -503,7 +625,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
                 ),
               ),
             )
-          else if (films.isEmpty && page >= pages)
+          else if (films.isEmpty && !hasMore)
             SliverFillRemaining(
               hasScrollBody: false,
               child: EmptyView(
@@ -536,25 +658,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: page < pages
-                      ? OutlinedButton(
-                          onPressed: more ? null : () => _load(append: true),
-                          child: Text(more ? '正在加载…' : '加载更多'),
-                        )
-                      : Text(
-                          '已经到底了',
-                          style: TextStyle(
-                            color: scheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                ),
-              ),
-            ),
+            _footer,
           ],
         ],
       ),
@@ -616,8 +720,7 @@ class _BrowsePageState extends State<BrowsePage> with RouteAware {
       onSelected: (_) {
         category = c.id;
         filters = {};
-        films = [];
-        _load();
+        _load(reset: true);
       },
     ),
   );
@@ -691,14 +794,11 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage> with _FilmPages<SearchPage> {
   final input = TextEditingController();
-  Future<CatalogPage>? future;
   String query = '';
-  int page = 1;
-  List<Film> films = [];
   List<String> history = [];
-  int searchRequest = 0;
+
   @override
   void initState() {
     super.initState();
@@ -711,36 +811,22 @@ class _SearchPageState extends State<SearchPage> {
     super.dispose();
   }
 
-  void search(String text, {bool append = false}) {
+  @override
+  Future<CatalogPage> fetchPage(int page, void Function(CatalogPage) preview) {
+    final provider = widget.app.provider;
+    if (provider is HybridCatalog) {
+      return provider.browse(query: query, page: page, onPreview: preview);
+    }
+    return provider.browse(query: query, page: page);
+  }
+
+  void search(String text) {
     final q = text.trim();
     if (q.isEmpty) return;
-    final current = ++searchRequest;
-    final targetPage = append ? page + 1 : 1;
-    final previous = append ? List<Film>.from(films) : <Film>[];
-    if (!append) {
-      query = q;
-      history = [q, ...history.where((e) => e != q)].take(15).toList();
-      widget.app.prefs.setStringList('searchHistory', history);
-    }
-    setState(() {
-      future = widget.app.provider.browse(query: q, page: targetPage).then((
-        result,
-      ) {
-        if (mounted && current == searchRequest) {
-          final seen = <String>{};
-          films = [
-            ...previous,
-            ...result.items,
-          ].where((f) => seen.add(f.id)).toList();
-          page = result.page;
-        }
-        return CatalogPage(
-          current == searchRequest ? films : result.items,
-          result.page,
-          result.pages,
-        );
-      });
-    });
+    query = q;
+    history = [q, ...history.where((e) => e != q)].take(15).toList();
+    widget.app.prefs.setStringList('searchHistory', history);
+    _load(reset: true);
   }
 
   @override
@@ -764,7 +850,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ],
     ),
-    body: future == null
+    body: query.isEmpty
         ? Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -804,51 +890,48 @@ class _SearchPageState extends State<SearchPage> {
               ],
             ),
           )
-        : FutureBuilder<CatalogPage>(
-            future: future,
-            builder: (context, s) {
-              if (s.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (s.hasError) {
-                return EmptyView(
-                  title: '搜索失败',
-                  description: readableError(s.error!),
-                  action: FilledButton(
-                    onPressed: () => search(query),
-                    child: const Text('重试'),
-                  ),
-                );
-              }
-              final data = s.data!;
-              if (data.items.isEmpty && !data.hasMore) {
-                return const EmptyView(
-                  title: '没有找到相关影片',
-                  description: '换个关键词试试',
-                );
-              }
-              return LayoutBuilder(
-                builder: (context, constraints) => GridView.builder(
-                  padding: const EdgeInsets.all(20),
-                  gridDelegate: filmGrid(constraints.maxWidth - 40),
-                  itemCount: data.items.length + (data.hasMore ? 1 : 0),
-                  itemBuilder: (context, i) => i == data.items.length
-                      ? Center(
-                          child: OutlinedButton(
-                            onPressed: () => search(query, append: true),
-                            child: const Text('下一页'),
-                          ),
-                        )
-                      : FilmTile(
-                          data.items[i],
-                          onTap: () =>
-                              openFilm(context, widget.app, data.items[i]),
-                        ),
-                ),
-              );
-            },
-          ),
+        : _results(),
   );
+
+  Widget _results() {
+    if (loading && films.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (error != null && films.isEmpty && !hasMore) {
+      return EmptyView(
+        title: '搜索失败',
+        description: error!,
+        action: FilledButton(
+          onPressed: () => search(query),
+          child: const Text('重试'),
+        ),
+      );
+    }
+    if (films.isEmpty && !hasMore) {
+      return const EmptyView(title: '没有找到相关影片', description: '换个关键词试试');
+    }
+    return CustomScrollView(
+      controller: scroll,
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+          sliver: SliverLayoutBuilder(
+            builder: (context, constraints) => SliverGrid(
+              gridDelegate: filmGrid(constraints.crossAxisExtent),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => FilmTile(
+                  films[i],
+                  onTap: () => openFilm(context, widget.app, films[i]),
+                ),
+                childCount: films.length,
+              ),
+            ),
+          ),
+        ),
+        _footer,
+      ],
+    );
+  }
 }
 
 class LibraryPage extends StatefulWidget {
@@ -1337,7 +1420,39 @@ class SettingsPage extends StatelessWidget {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => editSource(context, app),
             ),
-          if (app.provider case OriginalProvider original
+          if (app.provider case DirectCatalog direct) ...[
+            if (hasPrimaryConfig)
+              SwitchListTile(
+                title: const Text('大师兄优先'),
+                subtitle: const Text('自动从直连站补片、补集。片名和搜索词会发给已启用的片源。'),
+                value: app.usePrimary,
+                onChanged: app.setPrimary,
+              ),
+            ListTile(
+              leading: const Icon(Icons.speed),
+              title: const Text('片源测速'),
+              subtitle: const Text('比较目录响应时间，播放页可测视频速度'),
+              onTap: () => showSpeedTest(
+                context,
+                title: '片源测速',
+                tasks: {
+                  if (direct is HybridCatalog)
+                    '大师兄': () => catalogLatency(() async {
+                      final page = await direct.primary.browse();
+                      if (page.items.isEmpty) {
+                        throw const FormatException('目录为空');
+                      }
+                    }),
+                  for (final site in resourceSites)
+                    if (direct.enabledSites.contains(site.code))
+                      site.name: () =>
+                          catalogLatency(() => direct.probeSite(site)),
+                },
+                media: false,
+              ),
+            ),
+          ],
+          if (app.original case OriginalProvider original
               when original.config.identity == originalSource.identity) ...[
             SwitchListTile(
               title: const Text('片源失效时自动更新'),
@@ -1665,7 +1780,7 @@ Future<void> _updateOriginal(
             onPressed: busy
                 ? null
                 : () async {
-                    if (!identical(provider, app.provider)) return;
+                    if (!identical(provider, app.original)) return;
                     final input = controller.text.trim();
                     refresh(() {
                       busy = true;
@@ -1675,7 +1790,7 @@ Future<void> _updateOriginal(
                       json: input.isEmpty ? null : input,
                     );
                     if (!dialog.mounted) return;
-                    if (ok && identical(provider, app.provider)) {
+                    if (ok && identical(provider, app.original)) {
                       Navigator.pop(dialog, true);
                       return;
                     }
@@ -1809,7 +1924,7 @@ class _SourceDialogState extends State<_SourceDialog> {
                       if (context.mounted) Navigator.pop(context);
                     },
               icon: const Icon(Icons.restore),
-              label: const Text('使用多源直连'),
+              label: Text(widget.app.usePrimary ? '大师兄 + 多源直连' : '使用多源直连'),
             ),
             const SizedBox(height: 12),
           ],

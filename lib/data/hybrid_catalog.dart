@@ -1,0 +1,370 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../domain/models.dart';
+import 'direct_catalog.dart';
+import 'original_catalog.dart';
+import 'source_recovery.dart';
+
+/// Share the direct catalogue's library keys, but route opaque IDs only to
+/// the provider that supplied them. No account/session is used for discovery.
+class HybridCatalog extends DirectCatalog {
+  final OriginalProvider primary;
+  final _categories = <String, String>{};
+  bool usingBackup = false;
+  // When the recommendation page wins the race, direct page 1 belongs to
+  // the next screen. Keep its in-flight request and offset later page numbers.
+  Future<CatalogPage?>? _deferredHome;
+  int _homeRevision = 0;
+  bool _homeOffset = false;
+
+  HybridCatalog(
+    this.primary, {
+    required super.filterAds,
+    super.disabled,
+    super.client,
+  });
+
+  @override
+  SourceConfig get config => SourceConfig(
+    name: usingBackup ? '直连补充' : '大师兄 · 多源补充',
+    kind: directSource.kind,
+    endpoint: directSource.endpoint,
+  );
+
+  static Future<T?> _optional<T>(Future<T> request, int seconds) async {
+    try {
+      return await request.timeout(Duration(seconds: seconds));
+    } on Exception {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<Category>> categories() async {
+    final groups = await _optional(primary.categories(), 3) ?? [];
+    final result = <Category>[];
+    final names = <String>{};
+    for (final c in groups) {
+      if (names.add(c.name)) {
+        _categories[c.id] = c.name;
+        result.add(c);
+      }
+    }
+    for (final c in await super.categories()) {
+      if (names.add(c.name)) result.add(c);
+    }
+    return result;
+  }
+
+  Film _primaryFilm(Film f, {String? id}) {
+    final key = directId(f);
+    return Film.fromJson({
+      ...f.toJson(),
+      'id': id ?? (key == f.id ? 'dsx:${f.id}' : key),
+      'metadata': {'primaryId': f.id},
+      'lines': [
+        for (final line in f.lines)
+          if (line.episodes.isNotEmpty)
+            PlayLine(
+              line.name == '大师兄' ? line.name : '大师兄 · ${line.name}',
+              line.episodes,
+              {
+                ...line.metadata,
+                'primaryId': f.id,
+                'code': 'dsx:${line.metadata['code'] ?? line.name}',
+                'originalCode': line.metadata['code'],
+              },
+            ).toJson(),
+      ],
+    });
+  }
+
+  @override
+  Future<CatalogPage> browse({
+    void Function(CatalogPage)? onPreview,
+    String category = '',
+    String query = '',
+    int page = 1,
+    Map<String, String> filters = const {},
+  }) async {
+    final home = category.isEmpty && query.isEmpty;
+    if (home && page == 1) {
+      _homeRevision++;
+      _deferredHome = null;
+      _homeOffset = false;
+    }
+    final revision = _homeRevision;
+    final offset = home && _homeOffset ? 1 : 0;
+    final rank = category.startsWith('@rank:');
+    final usePrimary =
+        (category.isEmpty || _categories.containsKey(category)) &&
+        !(page > 1 && (home || rank));
+    final main = usePrimary
+        ? _optional(
+            primary.browse(
+              category: category,
+              query: query,
+              page: page,
+              filters: filters,
+            ),
+            home ? 4 : 7,
+          )
+        : null;
+    final extra = rank || filters.values.any((v) => v.isNotEmpty)
+        ? null
+        : offset == 1 && page == 2 && _deferredHome != null
+        ? _deferredHome
+        : _optional(
+            super.browse(
+              category: _categories[category] ?? category,
+              query: query,
+              page: page - offset,
+            ),
+            8,
+          );
+    final first = await main;
+    if (onPreview != null &&
+        first != null &&
+        first.items.isNotEmpty &&
+        extra != null) {
+      final preview = _merge(first, null, page, 0, false);
+      if (preview.items.isNotEmpty) onPreview(preview);
+    }
+    final second =
+        onPreview == null &&
+            home &&
+            first != null &&
+            first.items.isNotEmpty &&
+            extra != null
+        ? await extra.timeout(
+            const Duration(milliseconds: 1400),
+            onTimeout: () {
+              if (revision == _homeRevision) {
+                _deferredHome = extra;
+                _homeOffset = true;
+              }
+              return null;
+            },
+          )
+        : await extra;
+    if (offset == 1 && page == 2 && revision == _homeRevision) {
+      _deferredHome = null;
+    }
+    if (first == null && second == null) {
+      throw const FormatException('片源暂时无法连接，请在“我的”中测速或重新加载');
+    }
+    if (page == 1 && query.isEmpty) usingBackup = usePrimary && first == null;
+    return _merge(first, second, page, offset, home);
+  }
+
+  CatalogPage _merge(
+    CatalogPage? first,
+    CatalogPage? second,
+    int page,
+    int offset,
+    bool home,
+  ) {
+    final films = <String, Film>{};
+    for (final f in first?.items ?? const <Film>[]) {
+      if (f.title.trim().isEmpty || int.tryParse(f.id) == null) continue;
+      var item = _primaryFilm(f);
+      final previous = films[item.id];
+      if (previous != null) {
+        if (sameRecoveryFilm(previous, item)) continue;
+        item = _primaryFilm(f, id: 'dsx:${f.id}');
+      }
+      films[item.id] = item;
+    }
+    for (final f in second?.items ?? const <Film>[]) {
+      final prior = films[f.id];
+      if (prior == null) {
+        films[f.id] = f;
+      } else if (sameRecoveryFilm(prior, f)) {
+        films[f.id] = prior.withLines([...prior.lines, ...f.lines]);
+      } else {
+        final meta = f.lines.first.metadata;
+        final id = "${meta['code']}:${meta['siteId']}";
+        films[id] = Film.fromJson({...f.toJson(), 'id': id});
+      }
+    }
+    final pages = [
+      page,
+      first?.pages ?? 1,
+      if (home && page == 1 && _deferredHome != null) 2,
+      (second?.pages ?? 1) + offset,
+    ].reduce((a, b) => a > b ? a : b);
+    return CatalogPage(films.values.toList(), page, pages);
+  }
+
+  Future<Film?> _primaryDetail(Film film) async {
+    String? id = film.metadata['primaryId'] as String?;
+    if (id == null) {
+      final results = await primary.browse(query: film.title);
+      final matches = results.items
+          .where((f) => sameRecoveryFilm(film, f))
+          .toList();
+      if (matches.length != 1) return null;
+      id = matches.single.id;
+    }
+    if (int.tryParse(id) == null) return null;
+    final raw = await primary.detail(Film(id: id, title: film.title));
+    if (raw.id != id ||
+        normalizedTitle(raw.title) != normalizedTitle(film.title)) {
+      return null;
+    }
+    if (film.year.isNotEmpty && raw.year.isNotEmpty && raw.year != film.year) {
+      return null;
+    }
+    if (film.metadata['primaryId'] == null && !sameRecoveryFilm(film, raw)) {
+      return null;
+    }
+    return _primaryFilm(
+      raw,
+      id: film.id.startsWith('dsx:') && film.year.isEmpty ? null : film.id,
+    );
+  }
+
+  /// Start the main route immediately. The player can attach slower matches
+  /// later without changing the index of the episode already playing.
+  Future<(Film, Future<Film?>?)> open(Film film, {bool refresh = false}) async {
+    final main = _optional(_primaryDetail(film), refresh ? 10 : 5);
+    // End collection before the outer timeout so a stalled site cannot
+    // discard the matches already returned by the other sites.
+    Future<Film?> direct(Film target) => _optional(
+      directDetail(
+        target,
+        waitForAll: true,
+        deadline: Duration(seconds: refresh ? 14 : 7),
+      ),
+      refresh ? 15 : 8,
+    );
+    final early = film.year.isNotEmpty || film.metadata['primaryId'] == null
+        ? direct(film)
+        : null;
+    final first = await main;
+    final second = early ?? direct(first ?? film);
+    if (first == null || !first.playable) {
+      final backup = await second;
+      if (backup != null && backup.playable) return (backup, null);
+      if (first != null) return (first, null);
+      throw const FormatException('大师兄和已启用的直连站均未找到匹配影片');
+    }
+    return (first, second);
+  }
+
+  @override
+  Future<Film> detail(Film film, {bool waitForAll = false}) async {
+    final (first, extra) = await open(film, refresh: waitForAll);
+    return supplement(first, await extra);
+  }
+
+  @override
+  Future<Film> refreshForRecovery(Film film) => detail(film, waitForAll: true);
+
+  // Keep validated media only in this provider, never in history or on disk.
+  final _ready = <String, (Stopwatch, Episode)>{};
+  final _pending = <String, Future<Episode>>{};
+  final _failedRecently = <String, Stopwatch>{};
+  String _key(Film f, PlayLine l, Episode e) =>
+      jsonEncode([f.id, l.metadata, e.toJson(), filterAds()]);
+
+  void invalidate(Film film, PlayLine line, Episode episode) {
+    _ready.remove(_key(film, line, episode));
+    _failedRecently.remove(_key(film, line, episode));
+  }
+
+  Future<(int, int, Episode)?> fastest(
+    Film film,
+    List<(int, int, bool)> choices,
+  ) async {
+    final best = Completer<(int, int, Episode)?>();
+    final candidates = choices.take(2).toList();
+    var remaining = candidates.length;
+    if (remaining == 0) return null;
+    for (final (l, e, _) in candidates) {
+      final line = film.lines[l];
+      unawaited(
+        resolveEpisode(
+          recoveryFilmForLine(film, line),
+          line,
+          line.episodes[e],
+        ).then<void>(
+          (media) {
+            if (!best.isCompleted) best.complete((l, e, media));
+          },
+          onError: (Object error) {
+            if (--remaining == 0 && !best.isCompleted) best.complete(null);
+          },
+        ),
+      );
+    }
+    return best.future;
+  }
+
+  @override
+  Future<Episode> resolveEpisode(Film film, PlayLine line, Episode episode) {
+    final key = _key(film, line, episode);
+    _failedRecently.removeWhere(
+      (_, v) => v.elapsed >= const Duration(seconds: 5),
+    );
+    if (_failedRecently.containsKey(key)) {
+      return Future.error(const FormatException('线路刚刚解析失败，请稍后重试'));
+    }
+    _ready.removeWhere((_, v) => v.$1.elapsed >= const Duration(seconds: 45));
+    final cached = _ready[key];
+    if (cached != null) return Future.value(cached.$2);
+    return _pending.putIfAbsent(
+      key,
+      () => _resolve(film, line, episode)
+          .timeout(const Duration(seconds: 8))
+          .then(
+            (media) {
+              if (_ready.length >= 12) _ready.remove(_ready.keys.first);
+              _ready[key] = (Stopwatch()..start(), media);
+              return media;
+            },
+            onError: (Object error, StackTrace trace) {
+              if (_failedRecently.length >= 12) {
+                _failedRecently.remove(_failedRecently.keys.first);
+              }
+              _failedRecently[key] = Stopwatch()..start();
+              Error.throwWithStackTrace(error, trace);
+            },
+          )
+          .whenComplete(() {
+            _pending.remove(key);
+          }),
+    );
+  }
+
+  Future<Episode> _resolve(Film film, PlayLine line, Episode episode) async {
+    final id = line.metadata['primaryId'];
+    if (id is! String) return super.resolveEpisode(film, line, episode);
+    final original = PlayLine(line.name, line.episodes, {
+      ...line.metadata,
+      'code': line.metadata['originalCode'],
+    });
+    return primary.resolveEpisode(
+      Film(id: id, title: film.title),
+      original,
+      episode,
+    );
+  }
+}
+
+Film supplement(Film first, Film? extra) {
+  if (extra == null || !sameRecoveryFilm(first, extra)) return first;
+  final codes = first.lines.map((l) => l.metadata['code']).toSet();
+  final added = extra.lines
+      .where(
+        (l) =>
+            l.metadata['siteId'] != null &&
+            l.episodes.isNotEmpty &&
+            codes.add(l.metadata['code']),
+      )
+      .toList();
+  return added.isEmpty ? first : first.withLines([...first.lines, ...added]);
+}

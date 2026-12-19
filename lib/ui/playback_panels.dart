@@ -9,6 +9,43 @@ import 'theme.dart';
 
 typedef PlaybackSelection = (int line, int episode, bool resume);
 
+/// Keep the actual provider and index for every episode. Only numbered
+/// episodes can be inserted into another line's sequence.
+List<PlaybackSelection> episodeChoices(Film film, int line) {
+  final current = film.lines[line];
+  final normal = [
+    for (var i = 0; i < current.episodes.length; i++) (line, i, false),
+  ];
+  if (!film.lines.any((l) => l.metadata['primaryId'] != null) ||
+      normal.isEmpty) {
+    return normal;
+  }
+  final byNumber = <int, PlaybackSelection>{};
+  for (final item in normal) {
+    final number = episodeNumber(current.episodes[item.$2].name);
+    if (number == null || byNumber.containsKey(number)) return normal;
+    byNumber[number] = item;
+  }
+  for (var l = 0; l < film.lines.length; l++) {
+    if (l == line) continue;
+    final list = film.lines[l].episodes;
+    final unique = <int, int?>{};
+    for (var i = 0; i < list.length; i++) {
+      final n = episodeNumber(list[i].name);
+      if (n != null && list[i].url.isNotEmpty) {
+        unique[n] = unique.containsKey(n) ? null : i;
+      }
+    }
+    for (final e in unique.entries) {
+      if (e.value != null) {
+        byNumber.putIfAbsent(e.key, () => (l, e.value!, false));
+      }
+    }
+  }
+  final numbers = byNumber.keys.toList()..sort();
+  return [for (final n in numbers) byNumber[n]!];
+}
+
 /// Keep the original indices for the player and history. The active route wins
 /// when multiple providers return the same media for the current episode.
 List<PlaybackSelection> playbackSources(Film film, int line, int episode) {
@@ -191,7 +228,10 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
   }
 
   Widget _episodes(BuildContext context) {
-    final episodes = widget.film.lines[widget.line].episodes;
+    final episodes = episodeChoices(widget.film, widget.line);
+    final active = episodes.indexWhere(
+      (v) => v.$1 == widget.line && v.$2 == widget.episode,
+    );
     return Column(
       key: const ValueKey('player-episode-panel'),
       children: [
@@ -205,14 +245,10 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              if (widget.episode > 0)
+              if (active > 0)
                 IconButton(
                   tooltip: '上一集',
-                  onPressed: () => widget.onSelected((
-                    widget.line,
-                    widget.episode - 1,
-                    false,
-                  )),
+                  onPressed: () => widget.onSelected(episodes[active - 1]),
                   icon: const Icon(Icons.skip_previous),
                 ),
               IconButton(
@@ -234,7 +270,10 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final episode = reversed ? episodes.length - index - 1 : index;
-              final selected = episode == widget.episode;
+              final selected = episode == active;
+              final choice = episodes[episode];
+              final label =
+                  widget.film.lines[choice.$1].episodes[choice.$2].name;
               return SizedBox(
                 height: 50,
                 child: ChoiceChip(
@@ -247,7 +286,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                       children: [
                         Expanded(
                           child: Text(
-                            episodes[episode].name,
+                            choice.$1 == widget.line ? label : '$label · 补',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -259,8 +298,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                       ],
                     ),
                   ),
-                  onSelected: (_) =>
-                      widget.onSelected((widget.line, episode, false)),
+                  onSelected: (_) => widget.onSelected(choice),
                 ),
               );
             },

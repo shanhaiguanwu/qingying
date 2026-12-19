@@ -94,7 +94,8 @@ class PlaybackHealth extends ChangeNotifier {
     if (buffering) {
       final since = _bufferingSince ??= now;
       if (failure == null &&
-          now.difference(since) >= const Duration(seconds: 12)) {
+          now.difference(since) >=
+              Duration(seconds: position > Duration.zero ? 6 : 10)) {
         _errorPosition = position;
         _setFailure('线路持续缓冲，正在查找同集备用线路');
         return;

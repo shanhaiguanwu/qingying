@@ -45,6 +45,14 @@ class DirectCatalog extends CatalogProvider {
   final Map<String, DateTime> _failed = {};
   final Map<String, String> status = {};
   Set<String> get enabledSites => _providers.keys.map((s) => s.code).toSet();
+  Future<void> probeSite(ResourceSite site) async {
+    if (!_providers.containsKey(site)) throw const FormatException('未启用');
+    final page = await _load(site, force: true);
+    if (page == null || page.items.isEmpty) {
+      throw const FormatException('无有效目录');
+    }
+  }
+
   final Map<String, Map<String, String>> _categoryIds = {};
   // Only trust the exact in-memory result of a recent browse, never saved URLs.
   final _fresh = Expando<Stopwatch>();
@@ -176,6 +184,7 @@ class DirectCatalog extends CatalogProvider {
 
   Future<CatalogPage?> _load(
     ResourceSite site, {
+    bool force = false,
     String category = '',
     String query = '',
     int page = 1,
@@ -186,7 +195,15 @@ class DirectCatalog extends CatalogProvider {
     final available = providers
         .where((p) => !(_failed[p.config.endpoint]?.isAfter(now) ?? false))
         .toList();
-    final choices = available.isEmpty ? providers : available;
+    if (available.isEmpty &&
+        !force &&
+        target == null &&
+        _providers.values
+            .expand((v) => v)
+            .any((p) => !(_failed[p.config.endpoint]?.isAfter(now) ?? false))) {
+      return null;
+    }
+    final choices = force || available.isEmpty ? providers : available;
     for (final p in choices) {
       try {
         final url = p.config.endpoint;
@@ -255,6 +272,7 @@ class DirectCatalog extends CatalogProvider {
 
   Future<List<CatalogPage>> _collect({
     bool waitForAll = false,
+    Duration? deadline,
     String category = '',
     String query = '',
     int page = 1,
@@ -296,7 +314,7 @@ class DirectCatalog extends CatalogProvider {
           });
     }
     final timer = Timer(
-      waitForAll ? const Duration(seconds: 14) : _timeout,
+      deadline ?? (waitForAll ? const Duration(seconds: 14) : _timeout),
       finish,
     );
     await done.future;
@@ -361,7 +379,14 @@ class DirectCatalog extends CatalogProvider {
   }
 
   @override
-  Future<Film> detail(Film film, {bool waitForAll = false}) async {
+  Future<Film> detail(Film film, {bool waitForAll = false}) =>
+      directDetail(film, waitForAll: waitForAll);
+
+  Future<Film> directDetail(
+    Film film, {
+    required bool waitForAll,
+    Duration? deadline,
+  }) async {
     final matches = <Film>[];
     final current = film.lines
         .where(
@@ -376,6 +401,7 @@ class DirectCatalog extends CatalogProvider {
         query: film.title,
         target: film,
         waitForAll: waitForAll,
+        deadline: deadline,
       );
       for (final result in results) {
         final match = result.items
