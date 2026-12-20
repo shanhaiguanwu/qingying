@@ -1,5 +1,11 @@
 # 验证记录
 
+## Android 1.1.0.29 与 Windows 1.1.0.25 发布验证（2026-12-20）
+
+- Android 构建号 28→29、Windows 24→25；对外显示 `1.1.0.29` / `1.1.0.25`。本版包含继续观看按进度后台补帧与删除观看记录同步删帧。
+- Android `qingying-1.1.0-29-release.apk`：107,961,693 字节，SHA-256 `52bd47f871804564d679b5e4126be1035696f2d02c10c5a07d604999974514c9`；Windows `Qingying-1.1.0-windows-x64-setup.exe`：28,963,404 字节，SHA-256 `dab16a3ef255b6ca6517bc7b93da968db60802035a2ca1b246388d721ff86ee4`。`flutter analyze` 无问题；`flutter test` 218 项通过、2 项跳过；Android 签名指纹固定值，Windows 未签名。详见 [RELEASE-29.md](../verification/RELEASE-29.md) 与 [WINDOWS-RELEASE-25.md](../verification/WINDOWS-RELEASE-25.md)。
+- 已上传 GitHub Release `qingying-v1.1.0-29` 与 `qingying-windows-v1.1.0-25` 并设为 Latest。本轮 ADB 设备不在线，未做 Android 真机安装；Windows 静默安装、启动 5 秒、卸载通过。
+
 ## 继续观看按进度补帧（2026-12-20）
 
 - 首页「继续观看」没有缓存帧的卡片按观看记录 `line/episode/positionMs` 后台解析并抓帧（只对观看记录的视频）；单并发、同进度去重、静默失败回退。`WatchFrames.revision` 与 `LibraryStore.deleteHistory/clearHistory` 保证删除观看记录同步删除帧。
