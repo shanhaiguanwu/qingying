@@ -6,7 +6,7 @@
 - 本版功能：首页「继续观看」没有缓存帧时，按观看记录的 `line/episode/positionMs` 后台补抓该进度的一帧（只限有观看记录的视频）；删除观看记录/清空历史同步删除帧。实现见 `lib/data/watch_frame_backfill.dart`，说明见 [WATCH-FRAME-BACKFILL.md](WATCH-FRAME-BACKFILL.md)。
 - APK：`dist/qingying-1.1.0-29-release.apk`，107,961,693 字节，SHA-256 `52bd47f871804564d679b5e4126be1035696f2d02c10c5a07d604999974514c9`；同名 `.sha256` 95 字节。
 - 构建命令：`flutter build apk --release --dart-define-from-file=.local/original-defines.json`（保留大师兄片源）。
-- GitHub Release：`qingying-v1.1.0-29`，标题「清影 Android 1.1.0.29」。
+- GitHub Release：[`qingying-v1.1.0-29`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-29)，id `490060198`，发布 `2026-12-20T13:45:20Z`，target `8b307b3fbbe2eb375979e945bb5add453b0582bb`，标题「清影 Android 1.1.0.29」，已设为 Latest。
 
 ## 验证
 

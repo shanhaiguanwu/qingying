@@ -5,7 +5,7 @@
 - `pubspec.yaml` 的 Windows `version` 从 `1.1.0+24` 升为 `1.1.0+25`，`lib/app_version.dart` 的 `appVersionCode` 升为 25；对外显示 `1.1.0.25`。
 - 本版同步 Android 1.1.0.29 的「继续观看按进度后台补帧」及删除观看记录同步删帧。
 - 安装程序：`dist/Qingying-1.1.0-windows-x64-setup.exe`，28,963,404 字节，SHA-256 `dab16a3ef255b6ca6517bc7b93da968db60802035a2ca1b246388d721ff86ee4`；`SHA256SUMS.txt` 104 字节；`THIRD-PARTY-NOTICES.txt` 1384 字节。
-- GitHub Release：`qingying-windows-v1.1.0-25`，标题「清影 Windows 1.1.0.25」。
+- GitHub Release：[`qingying-windows-v1.1.0-25`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-25)，id `490059787`，发布 `2026-12-20T13:43:38Z`，target `8b307b3fbbe2eb375979e945bb5add453b0582bb`，标题「清影 Windows 1.1.0.25」。
 
 ## 验证
 

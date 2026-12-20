@@ -63,6 +63,16 @@
 
 ## 正式发布与校验记录
 
+### Android 1.1.0.29（2026-12-20）
+
+- 标签 [`qingying-v1.1.0-29`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-29) 指向 `8b307b3fbbe2eb375979e945bb5add453b0582bb`，Release id `490060198`，已设为 Latest；versionName `1.1.0`，versionCode `29`，对外显示 `1.1.0.29`。
+- `dist/qingying-1.1.0-29-release.apk`：107,961,693 字节，SHA-256 `52bd47f871804564d679b5e4126be1035696f2d02c10c5a07d604999974514c9`，`.sha256` 95 字节。`flutter analyze` 无问题；`flutter test` 218 项通过、2 项跳过；签名 v2 固定指纹通过，`zipalign` 16 KB 通过。详见 [RELEASE-29.md](RELEASE-29.md)。
+
+### Windows 1.1.0.25（2026-12-20）
+
+- 标签 [`qingying-windows-v1.1.0-25`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-25) 指向 `8b307b3fbbe2eb375979e945bb5add453b0582bb`，Release id `490059787`；versionName `1.1.0`，构建号 `25`，对外显示 `1.1.0.25`。
+- `dist/Qingying-1.1.0-windows-x64-setup.exe`：28,963,404 字节，SHA-256 `dab16a3ef255b6ca6517bc7b93da968db60802035a2ca1b246388d721ff86ee4`；`SHA256SUMS.txt` 104 字节，`THIRD-PARTY-NOTICES.txt` 1384 字节。`flutter analyze` 无问题；`flutter test` 218 项通过、2 项跳过；静默安装/启动 5 秒/卸载通过，`FileVersion`/`ProductVersion` 为 `1.1.0+25`。详见 [WINDOWS-RELEASE-25.md](WINDOWS-RELEASE-25.md)。
+
 ### Windows 1.1.0.24（2026-12-20）
 
 - 标签 [`qingying-windows-v1.1.0-24`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-24) 指向 `0a93a699ecff4a7be9bf30d19dbbd4be68a172db`，Release id `489994618`，已设为 Latest；versionName `1.1.0`，构建号 `24`，对外显示 `1.1.0.24`。
