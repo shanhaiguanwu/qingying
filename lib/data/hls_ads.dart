@@ -20,6 +20,11 @@ class CleanPlaylist {
   }
 
   static CleanPlaylist? filter(Uri base, String text) {
+    // METHOD=NONE resets encryption. Never renumber a truly encrypted stream.
+    text = text.replaceAll(
+      RegExp(r'^#EXT-X-KEY:METHOD=NONE[ \t]*\r?$', multiLine: true),
+      '',
+    );
     if (!text.startsWith('#EXTM3U') ||
         !text.trimRight().endsWith('#EXT-X-ENDLIST') ||
         text.contains(r'{$') ||
@@ -84,8 +89,8 @@ class CleanPlaylist {
     for (final (a, b) in marked) {
       if (times[b] - times[a] <= 180000) mark(a, b);
     }
-    // A discontinuity alone can be a codec change. Require a short block
-    // outside the main directory, with the same content repeated elsewhere.
+    // A discontinuity alone can be a codec change. Check the two observed
+    // insert formats before applying the general repeated-block rule.
     final repeats = <String, List<(int, int)>>{};
     String folder(Uri u) =>
         '${u.authority}${u.path.substring(0, u.path.lastIndexOf('/') + 1)}';
@@ -99,10 +104,52 @@ class CleanPlaylist {
         continue;
       }
       final main = folder(clips[a - 1]);
+      final length = times[b] - times[a];
+      if (times.last >= 600000 && main == folder(clips[b])) {
+        // Same-directory insert. The regular short segments on either
+        // side surround two or three unusually long, off-frame-grid clips.
+        if (a == 149 &&
+            (times[a] - 596000).abs() <= 3000 &&
+            b - a >= 2 &&
+            b - a <= 3 &&
+            length >= 25000 &&
+            length <= 32000 &&
+            b + 8 <= clips.length) {
+          int ms(int j) => times[j + 1] - times[j];
+          bool regular(int j) => ms(j) <= 7000 && ms(j) % 40 == 0;
+          final window = List.generate(8, (j) => j);
+          final block = List.generate(b - a, (j) => a + j);
+          if (window.every((j) => regular(a - 1 - j) && regular(b + j)) &&
+              block.every((j) => folder(clips[j]) == main) &&
+              block.any((j) => ms(j) >= 14000) &&
+              block.where((j) => ms(j) % 40 != 0).length >= 2) {
+            mark(a, b);
+          }
+        }
+      }
       if (main != folder(clips[b]) || main == folder(clips[a])) continue;
       final block = clips.sublist(a, b);
       if (block.map((u) => u.path).toSet().length < 2) continue;
       if (block.any((u) => folder(u) != folder(block.first))) continue;
+      // A separate 25.76 s asset packaged as 6x4s or 8x3s plus a tail.
+      if (times.last >= 600000 &&
+          a == 100 &&
+          (times[a] - 300000).abs() <= 4000 &&
+          (length - 25760).abs() <= 50 &&
+          (block.length == 7 || block.length == 9)) {
+        final step = block.length == 7 ? 4000 : 3000;
+        final numbered = RegExp(r'(\d+)\.[a-zA-Z0-9]+$');
+        final indexes = List.generate(block.length, (i) => i);
+        if (indexes.every((j) {
+          final digits = numbered.firstMatch(block[j].path)?[1];
+          return digits != null &&
+              digits.endsWith(j.toString().padLeft(4, '0')) &&
+              (j == block.length - 1 ||
+                  times[a + j + 1] - times[a + j] == step);
+        })) {
+          mark(a, b);
+        }
+      }
       final key = jsonEncode([
         for (var j = a; j < b; j++)
           [clips[j].authority, clips[j].path, times[j + 1] - times[j]],

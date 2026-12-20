@@ -8,13 +8,16 @@ void main() {
   late HttpServer server;
   late String base;
   final requests = <String>[];
+  final ranges = <String?>[];
   int active = 0, peak = 0;
   setUp(() async {
     requests.clear();
+    ranges.clear();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     base = 'http://127.0.0.1:${server.port}';
     server.listen((r) async {
       requests.add(r.uri.path);
+      ranges.add(r.headers.value('range'));
       if (r.headers.value('referer') != 'fixture') {
         r.response.statusCode = 403;
       } else {
@@ -74,6 +77,13 @@ void main() {
   tearDown(() async => server.close(force: true));
   Episode episode(String path) =>
       Episode('fixture', '$base$path', {'Referer': 'fixture'});
+  test('测速读取清理后的正片样本，保留请求头并限制读取量', () async {
+    final speed = await MediaProbe.megabits(episode('/marked.m3u8'));
+    expect(speed, greaterThan(0));
+    expect(requests.last, '/media/first.ts');
+    expect(requests, isNot(contains('/denied.ts')));
+    expect(ranges.last, 'bytes=0-524287');
+  });
   test('两个不同正片分片并行探测，避免串行等待', () async {
     final timer = Stopwatch()..start();
     await MediaProbe.check(episode('/parallel.m3u8'));

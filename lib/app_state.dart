@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_updater.dart';
 import 'data/catalog.dart';
 import 'data/direct_catalog.dart';
+import 'data/hybrid_catalog.dart';
 import 'data/original_catalog.dart';
 import 'data/original_update.dart';
 import 'data/library_store.dart';
@@ -17,6 +18,11 @@ import 'platform/native_bridge.dart';
 
 // Keep the existing opt-in build for users who supply all sources themselves.
 const enableOriginalSource = !bool.fromEnvironment('PUBLIC_BUILD');
+const hasPrimaryConfig =
+    enableOriginalSource &&
+    String.fromEnvironment('ORIGINAL_SIGN_MD5') != '' &&
+    String.fromEnvironment('ORIGINAL_APK_LENGTH') != '' &&
+    String.fromEnvironment('ORIGINAL_RSA_KEY_B64') != '';
 
 class AppState extends ChangeNotifier {
   final SharedPreferences prefs;
@@ -29,6 +35,13 @@ class AppState extends ChangeNotifier {
   bool danmakuEnabled = false;
   bool get autoUpdateSource => prefs.getBool('autoUpdateSource') ?? true;
   bool get filterAds => prefs.getBool('filterAds') ?? true;
+  bool get usePrimary =>
+      hasPrimaryConfig && (prefs.getBool('usePrimary') ?? true);
+  OriginalProvider? get original => switch (provider) {
+    HybridCatalog p => p.primary,
+    OriginalProvider p => p,
+    _ => null,
+  };
   AccountSession? session;
   bool get hasAccount =>
       provider is OriginalProvider && session?.sourceId == sourceId;
@@ -73,18 +86,31 @@ class AppState extends ChangeNotifier {
       if (resourceSites.every((site) => disabled.contains(site.code))) {
         disabled.clear();
       }
+      if (usePrimary) {
+        return HybridCatalog(
+          _original(originalSource, anonymous: true),
+          filterAds: () => filterAds,
+          disabled: disabled,
+        );
+      }
       return DirectCatalog(filterAds: () => filterAds, disabled: disabled);
     }
     if (value.kind != 'original') return MacCmsProvider(value);
+    return _original(value);
+  }
+
+  OriginalProvider _original(SourceConfig value, {bool anonymous = false}) {
     final original = OriginalProvider(
       value,
       null,
-      () => session?.sourceId == value.identity ? session!.token : '',
+      anonymous
+          ? null
+          : () => session?.sourceId == value.identity ? session!.token : '',
       (episode) => MediaProbe.check(episode, filterAds: filterAds),
     );
     if (autoUpdateSource) {
       original.enableUpdates(prefs.getString(OriginalRoute.cacheKey), (route) {
-        if (!identical(provider, original)) return;
+        if (!identical(this.original, original)) return;
         if (route == null) {
           prefs.remove(OriginalRoute.cacheKey);
         } else {
@@ -104,6 +130,11 @@ class AppState extends ChangeNotifier {
   }
 
   String get sourceId => provider.config.identity;
+  Future<void> setPrimary(bool enabled) async {
+    await prefs.setBool('usePrimary', enabled);
+    await setSource(directSource);
+  }
+
   Future<void> setEnabledSites(Set<String> enabled) async {
     final disabled = resourceSites
         .where((s) => !enabled.contains(s.code))

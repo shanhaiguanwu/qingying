@@ -7,7 +7,14 @@ import 'hls_ads.dart';
 
 class CheckedEpisode extends Episode {
   final CleanPlaylist? playlist;
-  const CheckedEpisode(super.name, super.url, super.headers, this.playlist);
+  final Uri? sample;
+  const CheckedEpisode(
+    super.name,
+    super.url,
+    super.headers,
+    this.playlist, [
+    this.sample,
+  ]);
 }
 
 class MediaAccessException extends FormatException {
@@ -41,6 +48,7 @@ class MediaProbe {
         result.$1.toString(),
         episode.headers,
         result.$2,
+        result.$3,
       );
     } on HandshakeException {
       throw const FormatException('媒体服务器证书校验失败，请切换线路');
@@ -124,7 +132,7 @@ class MediaProbe {
     return (finalUri, bytes);
   }
 
-  static Future<(Uri, CleanPlaylist?)> _playlist(
+  static Future<(Uri, CleanPlaylist?, Uri)> _playlist(
     HttpClient client,
     Uri uri,
     Map<String, String> headers,
@@ -139,7 +147,7 @@ class MediaProbe {
       uri.path.toLowerCase().endsWith('.mp4') ? 4096 : 2 * 1024 * 1024,
     );
     final text = utf8.decode(result.$2, allowMalformed: true).trimLeft();
-    if (!text.startsWith('#EXTM3U')) return (result.$1, null);
+    if (!text.startsWith('#EXTM3U')) return (result.$1, null, result.$1);
     final rows = text.split(RegExp(r'[\r\n]+')).map((v) => v.trim()).toList();
     final media = rows
         .where((v) => v.isNotEmpty && !v.startsWith('#'))
@@ -156,7 +164,7 @@ class MediaProbe {
             !text.contains('#EXT-X-MEDIA:') &&
             !text.contains('#EXT-X-SESSION-KEY:'),
       );
-      return (result.$1, child.$2);
+      return (result.$1, child.$2, child.$3);
     }
     if (!text.contains('#EXT-X-ENDLIST')) {
       throw const FormatException('当前版本仅支持点播影片');
@@ -177,7 +185,35 @@ class MediaProbe {
       ),
       eagerError: true,
     );
-    return (result.$1, clean);
+    return (result.$1, clean, result.$1.resolve(samples.first));
+  }
+
+  /// Effective sample rate including connection time, excluding URL resolution.
+  static Future<double> megabits(
+    Episode episode, {
+    bool filterAds = true,
+  }) async {
+    final checked =
+        await check(episode, filterAds: filterAds) as CheckedEpisode;
+    final uri = checked.sample ?? Uri.parse(checked.url);
+    if (!['http', 'https'].contains(uri.scheme)) {
+      throw const FormatException('仅支持网络视频');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    final time = Stopwatch()..start();
+    try {
+      final sample = await _read(
+        client,
+        uri,
+        checked.headers,
+        512 * 1024,
+      ).timeout(const Duration(seconds: 7));
+      final bytes = sample.$2.length;
+      if (bytes < 1024) throw const FormatException('样本过小');
+      return bytes * 8 / time.elapsedMicroseconds.clamp(1, 1 << 52);
+    } finally {
+      client.close(force: true);
+    }
   }
 
   static Future<Episode> prepare(

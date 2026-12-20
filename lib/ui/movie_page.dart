@@ -11,8 +11,11 @@ import '../domain/models.dart';
 import '../domain/social.dart';
 import '../data/social_api.dart';
 import '../data/media_probe.dart';
+import '../data/hybrid_catalog.dart';
+import 'speed_test.dart';
 import '../data/hls_ads.dart';
 import '../data/source_recovery.dart';
+import '../data/watch_frames.dart';
 import 'comments_page.dart';
 import 'account_page.dart';
 import 'danmaku_overlay.dart';
@@ -65,6 +68,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   int line = 0, episode = 0;
   String? openedUrl;
   bool findingSource = false;
+  Future<Film?>? pendingSupplement;
   String? recoveryStatus;
   final recoveryAttempts = <String>{};
   Duration lastPlaybackPosition = Duration.zero;
@@ -134,7 +138,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     health.observe(
       position,
       suspended: suspended,
-      buffering: !widget.local &&
+      buffering:
+          !widget.local &&
           !changing &&
           !findingSource &&
           openedUrl != null &&
@@ -190,7 +195,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     if (!manual && !recoveryAttempts.add(key)) return;
     recoveryAttempts.add(key);
     recoveryNoticeTimer?.cancel();
-    final base = film;
+    var base = film;
     final originalLine = line, originalEpisode = episode;
     final resume =
         resumeFrom ??
@@ -206,7 +211,40 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       recoveryStatus = '正在检查其他线路…';
     });
     RecoveryMedia? recovered;
+    PlayLine? preferred;
     try {
+      if (provider is HybridCatalog && base.playable) {
+        final old = base.lines[line];
+        provider.invalidate(
+          recoveryFilmForLine(base, old),
+          old,
+          old.episodes[episode],
+        );
+      }
+      if (pendingSupplement != null) {
+        base = supplement(base, await pendingSupplement);
+        if (!active()) return;
+      }
+      if (provider is HybridCatalog && base.playable) {
+        final alternatives = playbackSources(
+          base,
+          originalLine,
+          originalEpisode,
+        ).skip(1).toList();
+        final direct = alternatives.where(
+          (v) => base.lines[v.$1].metadata['siteId'] != null,
+        );
+        final other = alternatives.where(
+          (v) => base.lines[v.$1].metadata['siteId'] == null,
+        );
+        final best = await provider.fastest(base, [
+          ...direct.take(1),
+          ...other,
+          ...direct.skip(1),
+        ]);
+        if (!active()) return;
+        if (best != null) preferred = base.lines[best.$1];
+      }
       recovered =
           await SourceRecovery(
             provider,
@@ -218,6 +256,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           ).run(
             film: base,
             line: originalLine,
+            preferred: preferred,
             episode: originalEpisode,
             active: active,
             progress: (status) {
@@ -355,9 +394,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (!widget.app.allowsFilm(film)) {
         throw const FormatException('直播已移除，请选择点播影片');
       }
-      final detailed = widget.local
+      final provider = widget.app.provider;
+      final combined = !widget.local && provider is HybridCatalog
+          ? await provider.open(film)
+          : null;
+      var detailed = widget.local
           ? film
-          : await widget.app.provider.detail(film);
+          : combined?.$1 ?? await provider.detail(film);
       var watch = await widget.app.library.lastWatch(
         widget.app.sourceId,
         detailed,
@@ -373,6 +416,21 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           watch = remote;
         }
       }
+      final extra = combined?.$2;
+      pendingSupplement = extra;
+      if (extra != null &&
+          watch != null &&
+          watch.line >= 0 &&
+          watch.line < watch.film.lines.length) {
+        final old = watch.film.lines[watch.line];
+        if (!detailed.lines.any(
+          (l) =>
+              l.metadata['code'] == old.metadata['code'] &&
+              recoveryEpisode(old, watch!.episode, l) >= 0,
+        )) {
+          detailed = supplement(detailed, await extra);
+        }
+      }
       final fav = await widget.app.library.isFavorite(
         widget.app.sourceId,
         detailed,
@@ -384,6 +442,25 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         loading = false;
       });
       if (film.playable) {
+        if (extra != null) {
+          final initial = film;
+          unawaited(
+            extra.then((value) {
+              if (identical(pendingSupplement, extra)) pendingSupplement = null;
+              if (!mounted ||
+                  !identical(film, initial) ||
+                  findingSource ||
+                  value == null) {
+                return;
+              }
+              final merged = supplement(initial, value);
+              if (!identical(merged, initial)) {
+                setState(() => film = merged);
+                presentation.refresh();
+              }
+            }),
+          );
+        }
         var l = resumeLineIndex(film, watch);
         var e = watch?.episode ?? 0;
         if (l < 0 || l >= film.lines.length || film.lines[l].episodes.isEmpty) {
@@ -409,6 +486,31 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           }
         }
         if (e < 0 || e >= film.lines[l].episodes.length) e = 0;
+        if (provider is HybridCatalog &&
+            !widget.local &&
+            watch == null &&
+            film.lines.length > 1) {
+          setState(() => changing = true);
+          try {
+            final best = await provider.fastest(
+              film,
+              playbackSources(film, l, e),
+            );
+            if (!mounted) return;
+            if (best != null) {
+              l = best.$1;
+              e = best.$2;
+            } else {
+              changing = false;
+              line = l;
+              episode = e;
+              await _recoverPlayback(resumeFrom: 0);
+              return;
+            }
+          } finally {
+            changing = false;
+          }
+        }
         await _open(
           l,
           e,
@@ -443,6 +545,24 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         player.state.position.inMilliseconds,
         player.state.duration.inMilliseconds,
       );
+    } catch (_) {}
+  }
+
+  /// 退出播放页时留一张最后一帧，继续观看卡片用它当封面。
+  /// 播放器要等抓帧返回才释放，所以只能在 dispose 里发起，不能同步关闭。
+  Future<void> _captureLastFrame() async {
+    if (openedUrl == null || error != null || playError != null) return;
+    // 还没开始播放时屏幕上没有画面，截到的是黑屏。
+    if (player.state.position <= Duration.zero) return;
+    try {
+      // 没有画面时截图可能一直不返回，超时后照常释放播放器。
+      final bytes = await player
+          .screenshot(format: 'image/jpeg')
+          .timeout(const Duration(seconds: 2));
+      if (bytes == null || bytes.length < 1024) return;
+      // 黑帧不覆盖已有的好封面。
+      if (await WatchFrames.isMostlyBlack(bytes)) return;
+      await WatchFrames.save(widget.app.sourceId, film.id, bytes);
     } catch (_) {}
   }
 
@@ -585,11 +705,79 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _next() async {
-    if (!film.playable || findingSource) return;
-    if (episode + 1 < film.lines[line].episodes.length) {
-      await _open(line, episode + 1);
+  (Film, int)? _choiceKey;
+  List<PlaybackSelection> _choices = [];
+  List<PlaybackSelection> get choices {
+    if (_choiceKey != (film, line)) {
+      _choiceKey = (film, line);
+      _choices = episodeChoices(film, line);
     }
+    return _choices;
+  }
+
+  PlaybackSelection? get nextChoice {
+    if (!film.playable) return null;
+    final current = choices.indexWhere((v) => v.$1 == line && v.$2 == episode);
+    return current >= 0 && current + 1 < choices.length
+        ? choices[current + 1]
+        : null;
+  }
+
+  Future<void> _next() async {
+    if (findingSource) return;
+    final next = nextChoice;
+    if (next != null) await _open(next.$1, next.$2);
+  }
+
+  Future<void> _speed() async {
+    if (changing || findingSource || widget.local || !film.playable) return;
+    final before = film;
+    final selected = (line, episode);
+    final provider = widget.app.provider;
+    final routes = <String, PlaybackSelection>{};
+    for (final item in playbackSources(before, line, episode)) {
+      final name = before.lines[item.$1].name;
+      routes['${item.$1 + 1} · $name'] = item;
+    }
+    final name = await showSpeedTest(
+      context,
+      title: '线路测速',
+      media: true,
+      tasks: {
+        for (final entry in routes.entries)
+          entry.key: () async {
+            final item = entry.value;
+            final source = before.lines[item.$1];
+            final media = await provider.resolveEpisode(
+              recoveryFilmForLine(before, source),
+              source,
+              source.episodes[item.$2],
+            );
+            return MediaProbe.megabits(media, filterAds: widget.app.filterAds);
+          },
+      },
+    );
+    final item = routes[name];
+    if (!mounted ||
+        item == null ||
+        item.$1 == line ||
+        selected != (line, episode) ||
+        findingSource ||
+        changing ||
+        !identical(provider, widget.app.provider) ||
+        item.$1 >= film.lines.length ||
+        item.$2 >= film.lines[item.$1].episodes.length ||
+        film.lines[item.$1].episodes[item.$2].url !=
+            before.lines[item.$1].episodes[item.$2].url) {
+      return;
+    }
+    await _open(
+      item.$1,
+      item.$2,
+      resume: player.state.position > Duration.zero
+          ? player.state.position.inMilliseconds
+          : lastPlaybackPosition.inMilliseconds,
+    );
   }
 
   @override
@@ -604,7 +792,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     for (final s in subscriptions) {
       s.cancel();
     }
-    player.dispose();
+    unawaited(_captureLastFrame().whenComplete(player.dispose));
     unawaited(_playlistServer?.close());
     health.dispose();
     presentation.dispose();
@@ -741,10 +929,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             onToggleDanmaku: supportsSocial ? _toggleDanmaku : null,
             onDanmakuSettings: supportsSocial ? _danmakuSettings : null,
             onSendDanmaku: supportsSocial ? _sendDanmaku : null,
-            onNext:
-                film.playable && episode + 1 < film.lines[line].episodes.length
-                ? _next
-                : null,
+            onNext: nextChoice != null ? _next : null,
             onSeek: _seek,
             onPlaying: (value) => health.pause(!value),
           ),
@@ -831,11 +1016,18 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         builder: (context, _) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('弹幕设置')),
-            SwitchListTile(
-              title: const Text('显示弹幕'),
-              value: widget.app.danmakuEnabled,
-              onChanged: (_) => _toggleDanmaku(),
+            _sheetHeader(context, '弹幕设置'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: SwitchListTile(
+                shape: const StadiumBorder(),
+                tileColor: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: .06),
+                title: const Text('显示弹幕'),
+                value: widget.app.danmakuEnabled,
+                onChanged: (_) => _toggleDanmaku(),
+              ),
             ),
           ],
         ),
@@ -870,10 +1062,17 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         ),
         actions: [
           TextButton(
+            style: TextButton.styleFrom(
+              shape: const StadiumBorder(),
+              backgroundColor: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: .06),
+            ),
             onPressed: () => Navigator.pop(context),
             child: const Text('取消'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(shape: const StadiumBorder()),
             onPressed: () {
               final start = int.tryParse(intro.text);
               final end = int.tryParse(outro.text);
@@ -1024,9 +1223,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(title: Text('定时停止播放')),
+            _sheetHeader(context, '定时停止播放'),
             ...[0, 15, 30, 45, 60, 90].map(
-              (n) => ListTile(
+              (n) => _sheetOption(
+                context,
                 title: Text(n == 0 ? '关闭定时' : '$n 分钟后停止'),
                 onTap: () => Navigator.pop(context, n),
               ),
@@ -1061,19 +1261,25 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.only(bottom: 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('屏幕亮度'),
-                Slider(
-                  value: brightness,
-                  min: 0.05,
-                  max: 1,
-                  onChanged: (v) {
-                    setLocal(() => brightness = v);
-                    NativeBridge.invoke<void>('brightness', {'value': v});
-                  },
+                _sheetHeader(context, '屏幕亮度'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: _sheetSliderTheme(
+                    context,
+                    child: Slider(
+                      value: brightness,
+                      min: 0.05,
+                      max: 1,
+                      onChanged: (v) {
+                        setLocal(() => brightness = v);
+                        NativeBridge.invoke<void>('brightness', {'value': v});
+                      },
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -1116,7 +1322,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       );
     }
     final canPlay = film.playable;
-    final eps = canPlay ? film.lines[line].episodes : <Episode>[];
+    final lineName = canPlay
+        ? film.lines[line].name.replaceFirst(RegExp(r'^大师兄 · '), '')
+        : '';
+    final eps = canPlay ? choices : <PlaybackSelection>[];
     final indices = List.generate(eps.length, (i) => i);
     if (reversed) indices.setAll(0, indices.reversed.toList());
     return Scaffold(
@@ -1281,28 +1490,28 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                           children: [
                             Expanded(
                               child: _Tool(
-                                icon: Icons.fullscreen,
+                                icon: Icons.fullscreen_rounded,
                                 label: '全屏',
                                 onTap: _full,
                               ),
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.picture_in_picture_alt,
+                                icon: Icons.picture_in_picture_alt_rounded,
                                 label: '小窗',
                                 onTap: _pictureInPicture,
                               ),
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.cast,
+                                icon: Icons.cast_rounded,
                                 label: '投屏',
                                 onTap: _cast,
                               ),
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.download_outlined,
+                                icon: Icons.download_rounded,
                                 label: '缓存',
                                 onTap: _download,
                               ),
@@ -1325,7 +1534,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                         )
                                         .toList(),
                                 child: _Tool(
-                                  icon: Icons.speed,
+                                  icon: Icons.speed_rounded,
                                   label: '$rate×',
                                 ),
                               ),
@@ -1360,6 +1569,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                             key: const ValueKey(
                                               'current-source',
                                             ),
+                                            style: TextButton.styleFrom(
+                                              shape: const StadiumBorder(),
+                                              backgroundColor: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: .06),
+                                            ),
                                             onPressed: findingSource || changing
                                                 ? null
                                                 : () => _choosePlayback(
@@ -1370,7 +1586,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                               children: [
                                                 Flexible(
                                                   child: Text(
-                                                    film.lines[line].name,
+                                                    lineName,
                                                     maxLines: 1,
                                                     overflow:
                                                         TextOverflow.ellipsis,
@@ -1384,7 +1600,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                             ),
                                           )
                                         : Text(
-                                            film.lines[line].name,
+                                            lineName,
                                             key: const ValueKey(
                                               'current-source',
                                             ),
@@ -1396,27 +1612,60 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                           ),
                                   ),
                                 ),
+                                if (!widget.local)
+                                  IconButton(
+                                    tooltip: '线路测速',
+                                    onPressed: changing || findingSource
+                                        ? null
+                                        : _speed,
+                                    icon: const Icon(
+                                      Icons.speed_rounded,
+                                      size: 20,
+                                    ),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: .08),
+                                      shape: const CircleBorder(),
+                                    ),
+                                  ),
                                 TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                    shape: const StadiumBorder(),
+                                    backgroundColor: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: .06),
+                                  ),
                                   onPressed: () =>
                                       setState(() => reversed = !reversed),
-                                  icon: const Icon(Icons.sort, size: 18),
+                                  icon: const Icon(Icons.sort_rounded, size: 18),
                                   label: Text(reversed ? '倒序' : '正序'),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: indices
-                                  .map(
-                                    (i) => ChoiceChip(
-                                      label: Text(eps[i].name),
-                                      selected: i == episode,
-                                      onSelected: (_) => _open(line, i),
-                                    ),
-                                  )
-                                  .toList(),
+                            Theme(
+                              data: panelTheme(Theme.of(context)),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: indices
+                                    .map(
+                                      (i) => ChoiceChip(
+                                        label: Text(
+                                          '${film.lines[eps[i].$1].episodes[eps[i].$2].name}${eps[i].$1 == line ? "" : " · 补"}',
+                                        ),
+                                        selected:
+                                            eps[i].$1 == line &&
+                                            eps[i].$2 == episode,
+                                        onSelected: (_) =>
+                                            _open(eps[i].$1, eps[i].$2),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
                             ),
                           ],
                         ),
@@ -1469,7 +1718,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                           children: [
                             Expanded(
                               child: _Tool(
-                                icon: Icons.forum_outlined,
+                                icon: Icons.forum_rounded,
                                 label: '影友讨论',
                                 onTap: () => Navigator.push(
                                   context,
@@ -1486,8 +1735,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                             Expanded(
                               child: _Tool(
                                 icon: widget.app.danmakuEnabled
-                                    ? Icons.subtitles
-                                    : Icons.subtitles_off_outlined,
+                                    ? Icons.subtitles_rounded
+                                    : Icons.subtitles_off_rounded,
                                 label: widget.app.danmakuEnabled
                                     ? '关闭弹幕'
                                     : '开启弹幕',
@@ -1496,7 +1745,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                             ),
                             Expanded(
                               child: _Tool(
-                                icon: Icons.edit_note,
+                                icon: Icons.edit_note_rounded,
                                 label: '发弹幕',
                                 onTap: canPlay ? _sendDanmaku : null,
                               ),
@@ -1560,8 +1809,8 @@ class _Notice extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: .1),
-          borderRadius: BorderRadius.circular(12),
+          color: scheme.primary.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Text(
           text,
@@ -1578,25 +1827,37 @@ class _Tool extends StatelessWidget {
   final VoidCallback? onTap;
   const _Tool({required this.icon, required this.label, this.onTap});
   @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(12),
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 22, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: .12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20, color: scheme.primary),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Synopsis extends StatefulWidget {
@@ -1620,6 +1881,12 @@ class _SynopsisState extends State<_Synopsis> {
       ),
       if (widget.text.length > 60)
         TextButton(
+          style: TextButton.styleFrom(
+            shape: const StadiumBorder(),
+            backgroundColor: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: .06),
+          ),
           onPressed: () => setState(() => expanded = !expanded),
           child: Text(expanded ? '收起' : '展开'),
         ),
@@ -1733,15 +2000,17 @@ class _CastSheetState extends State<_CastSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.symmetric(vertical: 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('投屏到电视', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text('手机与电视需要连接同一 Wi-Fi，电视端开启 DLNA。'),
-          const SizedBox(height: 20),
+          _sheetHeader(context, '投屏到电视'),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text('手机与电视需要连接同一 Wi-Fi，电视端开启 DLNA。'),
+          ),
+          const SizedBox(height: 16),
           FutureBuilder<List<CastDevice>>(
             future: future,
             builder: (context, s) {
@@ -1751,17 +2020,28 @@ class _CastSheetState extends State<_CastSheet> {
                   child: Center(child: CircularProgressIndicator()),
                 );
               }
-              if (s.hasError) return Text(readableError(s.error!));
+              if (s.hasError) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(readableError(s.error!)),
+                );
+              }
               final devices = s.data ?? [];
-              if (devices.isEmpty) return const Text('未发现设备。请确认网络和电视设置后重试。');
+              if (devices.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Text('未发现设备。请确认网络和电视设置后重试。'),
+                );
+              }
               return ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 260),
                 child: ListView(
                   shrinkWrap: true,
                   children: devices
                       .map(
-                        (d) => ListTile(
-                          leading: const Icon(Icons.tv),
+                        (d) => _sheetOption(
+                          context,
+                          leading: const Icon(Icons.tv_rounded),
                           title: Text(d.name),
                           selected: selected == d,
                           onTap: busy
@@ -1792,76 +2072,168 @@ class _CastSheetState extends State<_CastSheet> {
           ),
           if (selected != null)
             if (duration > Duration.zero) ...[
-              Text('${clock(position)} / ${clock(duration)}'),
-              Slider(
-                key: const ValueKey('cast-progress'),
-                value: position.inMilliseconds
-                    .clamp(0, duration.inMilliseconds)
-                    .toDouble(),
-                max: duration.inMilliseconds.toDouble(),
-                onChanged: busy
-                    ? null
-                    : (v) => setState(
-                        () => position = Duration(milliseconds: v.round()),
-                      ),
-                onChangeEnd: busy
-                    ? null
-                    : (v) => run(
-                        () => widget.client.seek(
-                          selected!,
-                          Duration(milliseconds: v.round()),
-                        ),
-                      ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text('${clock(position)} / ${clock(duration)}'),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: _sheetSliderTheme(
+                  context,
+                  child: Slider(
+                    key: const ValueKey('cast-progress'),
+                    value: position.inMilliseconds
+                        .clamp(0, duration.inMilliseconds)
+                        .toDouble(),
+                    max: duration.inMilliseconds.toDouble(),
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(
+                            () => position = Duration(milliseconds: v.round()),
+                          ),
+                    onChangeEnd: busy
+                        ? null
+                        : (v) => run(
+                            () => widget.client.seek(
+                              selected!,
+                              Duration(milliseconds: v.round()),
+                            ),
+                          ),
+                  ),
+                ),
               ),
             ],
           if (selected != null)
-            Wrap(
-              children: [
-                IconButton(
-                  tooltip: '电视播放',
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => widget.client.action(selected!, 'Play', {
-                            'Speed': '1',
-                          }),
-                        ),
-                  icon: const Icon(Icons.play_arrow),
-                ),
-                IconButton(
-                  tooltip: '电视暂停',
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => widget.client.action(selected!, 'Pause', {}),
-                        ),
-                  icon: const Icon(Icons.pause),
-                ),
-                IconButton(
-                  tooltip: '电视停止',
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => widget.client.action(selected!, 'Stop', {}),
-                        ),
-                  icon: const Icon(Icons.stop),
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  _castAction(
+                    tooltip: '电视播放',
+                    icon: Icons.play_arrow_rounded,
+                    onPressed: busy
+                        ? null
+                        : () => run(
+                            () => widget.client.action(selected!, 'Play', {
+                              'Speed': '1',
+                            }),
+                          ),
+                  ),
+                  _castAction(
+                    tooltip: '电视暂停',
+                    icon: Icons.pause_rounded,
+                    onPressed: busy
+                        ? null
+                        : () => run(
+                            () => widget.client.action(selected!, 'Pause', {}),
+                          ),
+                  ),
+                  _castAction(
+                    tooltip: '电视停止',
+                    icon: Icons.stop_rounded,
+                    onPressed: busy
+                        ? null
+                        : () => run(
+                            () => widget.client.action(selected!, 'Stop', {}),
+                          ),
+                  ),
+                ],
+              ),
             ),
           if (status.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
               child: Text(status),
             ),
-          TextButton.icon(
-            onPressed: busy
-                ? null
-                : () => setState(() => future = widget.client.discover()),
-            icon: const Icon(Icons.refresh),
-            label: const Text('重新搜索'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                shape: const StadiumBorder(),
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: .06),
+              ),
+              onPressed: busy
+                  ? null
+                  : () => setState(() => future = widget.client.discover()),
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('重新搜索'),
+            ),
           ),
         ],
       ),
     ),
+  );
+
+  Widget _castAction({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback? onPressed,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon),
+      style: IconButton.styleFrom(
+        backgroundColor: scheme.onSurface.withValues(alpha: .08),
+        shape: const CircleBorder(),
+      ),
+    );
+  }
+}
+
+/// 播放页弹出面板的统一外观：标题加粗，选项用胶囊底。
+Widget _sheetHeader(BuildContext context, String title) => Padding(
+  padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+  child: Text(
+    title,
+    style: Theme.of(
+      context,
+    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+  ),
+);
+
+Widget _sheetOption(
+  BuildContext context, {
+  required Widget title,
+  VoidCallback? onTap,
+  bool selected = false,
+  Widget? leading,
+  Widget? trailing,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: ListTile(
+      shape: const StadiumBorder(),
+      tileColor: selected
+          ? scheme.primary.withValues(alpha: .16)
+          : scheme.onSurface.withValues(alpha: .06),
+      leading: leading,
+      title: title,
+      trailing: trailing,
+      selected: selected,
+      onTap: onTap,
+    ),
+  );
+}
+
+/// 面板里的滑块与播放进度条同一套观感：加粗的圆角轨道。
+Widget _sheetSliderTheme(BuildContext context, {required Widget child}) {
+  final scheme = Theme.of(context).colorScheme;
+  return SliderTheme(
+    data: SliderThemeData(
+      trackHeight: 6,
+      activeTrackColor: scheme.primary,
+      inactiveTrackColor: scheme.onSurface.withValues(alpha: .18),
+      thumbColor: scheme.primary,
+      overlayColor: scheme.primary.withValues(alpha: .16),
+      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+    ),
+    child: child,
   );
 }

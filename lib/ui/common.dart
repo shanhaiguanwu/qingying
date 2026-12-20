@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../domain/models.dart';
+import '../data/watch_frames.dart';
 import 'theme.dart';
 
 void message(BuildContext context, String text) {
@@ -124,6 +127,10 @@ class Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     // 列表里的缩略图只保留底色或封面，不叠标题、备注和评分。
     final small = width != null && width! < 80;
+    // 窄卡片放不下更新标签，留着只会截断成半句。
+    final narrow = width != null && width! < 110;
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: AspectRatio(
@@ -132,23 +139,40 @@ class Poster extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             DecoratedBox(
-              decoration: const BoxDecoration(gradient: brandGradient),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: posterTones(film.title, theme.brightness),
+                ),
+              ),
               child: small
                   ? const SizedBox.shrink()
                   : Center(
                       child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Text(
-                          film.title,
-                          textAlign: TextAlign.center,
-                          maxLines: 4,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                            height: 1.3,
-                          ),
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 30),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.movie_outlined,
+                              size: 26,
+                              color: muted.withValues(alpha: .5),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              film.title,
+                              textAlign: TextAlign.center,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: muted.withValues(alpha: .9),
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -169,34 +193,35 @@ class Poster extends StatelessWidget {
                 errorBuilder: (_, error, stack) => const SizedBox.shrink(),
               ),
             if (!small) ...[
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(10, 28, 10, 10),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: .7),
-                      ],
-                    ),
-                  ),
-                  child: Text(
-                    film.remarks.isEmpty ? film.genre : film.remarks,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
+              if (!narrow && (film.remarks.isNotEmpty || film.genre.isNotEmpty))
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 8,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: .55),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        film.remarks.isEmpty ? film.genre : film.remarks,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
               if (film.score.isNotEmpty && film.score != '0.0')
                 Positioned(
                   right: 8,
@@ -307,4 +332,123 @@ class _SkeletonTileState extends State<SkeletonTile>
       ),
     );
   }
+}
+
+/// 继续观看的横向封面：优先显示退出播放时留下的最后一帧，其次是海报，
+/// 都没有时用片名色调的中性占位。进度条贴在封面底部。
+class WatchThumb extends StatefulWidget {
+  final Film film;
+  final String source;
+  final double progress;
+  const WatchThumb(
+    this.film, {
+    super.key,
+    required this.source,
+    this.progress = 0,
+  });
+
+  @override
+  State<WatchThumb> createState() => _WatchThumbState();
+}
+
+class _WatchThumbState extends State<WatchThumb> {
+  File? _frame;
+  DateTime? _stamp;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(WatchThumb oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.film.id != widget.film.id ||
+        oldWidget.source != widget.source) {
+      _frame = null;
+      _stamp = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final file = await WatchFrames.file(widget.source, widget.film.id);
+    DateTime? stamp;
+    if (file != null) {
+      try {
+        stamp = file.lastModifiedSync();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _frame = file;
+      _stamp = stamp;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    final frame = _frame;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: posterTones(widget.film.title, theme.brightness),
+                ),
+              ),
+              child: Center(
+                child: Icon(
+                  Icons.movie_outlined,
+                  size: 24,
+                  color: muted.withValues(alpha: .5),
+                ),
+              ),
+            ),
+            if (frame != null)
+              Image.file(
+                frame,
+                // 文件名固定，内容会随每次退出播放更新，用修改时间换缓存。
+                key: ValueKey('${frame.path}:${_stamp?.millisecondsSinceEpoch}'),
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                // 帧文件损坏时退回海报，而不是只剩底色。
+                errorBuilder: (_, _, _) => _poster(),
+              )
+            else
+              _poster(),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: LinearProgressIndicator(
+                value: widget.progress,
+                minHeight: 3,
+                backgroundColor: Colors.black.withValues(alpha: .35),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _poster() => widget.film.poster.startsWith('http')
+      ? Image.network(
+          widget.film.poster,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        )
+      : const SizedBox.shrink();
 }

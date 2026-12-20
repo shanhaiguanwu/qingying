@@ -52,6 +52,11 @@ String _episodeKey(String value) {
   return number == null ? normalized : 'episode:${number[1]}';
 }
 
+int? episodeNumber(String label) {
+  final key = _episodeKey(label);
+  return key.startsWith('episode:') ? int.tryParse(key.substring(8)) : null;
+}
+
 final _featureLabel = RegExp(
   r'^(?:正片|播放|高清|超清|蓝光|hd|bd|4k|1080p|720p|hd中字|hd国语|hd高清)$',
 );
@@ -100,6 +105,7 @@ class SourceRecovery {
   });
 
   Future<RecoveryMedia?> run({
+    PlayLine? preferred,
     required Film film,
     required int line,
     required int episode,
@@ -131,7 +137,17 @@ class SourceRecovery {
     var attempts = 0;
     Future<RecoveryMedia?> check(Film candidate) async {
       if (!alive() || candidate.genre == '直播') return null;
-      for (final l in candidate.lines) {
+      // An outage can affect every parser on the primary service.
+      final routes = origin.metadata['primaryId'] == null
+          ? candidate.lines
+          : [
+              ...candidate.lines.where((l) => l.metadata['siteId'] != null),
+              ...candidate.lines.where((l) => l.metadata['siteId'] == null),
+            ];
+      for (final l in [
+        if (preferred != null && identical(candidate, film)) preferred,
+        ...routes,
+      ]) {
         final code = (l.metadata['code'] ?? l.name).toString().toLowerCase();
         if (['covip', 'dsxzb'].contains(code)) continue;
         final e = recoveryEpisode(origin, episode, l);
