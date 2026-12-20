@@ -65,7 +65,7 @@
 ### Android 第 26 版（2026-12-18 首发，2026-12-20 重建）
 
 - 2026-12-18 首发标签 `qingying-v1.1.0-26` 指向 `ef3786a1bf59fc4bf0595c0cef167d103270dbf3`，原附件 106,682,421 字节、SHA-256 `ad0d0dc180d4dcca9f0bf19865eb07c4ac46d10ee60ae17135968176e120ab25`。该附件已于 2026-12-20 被同一 Release 的重建资产替换，旧摘要仅保留作历史记录。
-- 2026-12-20 用 `main` 最新代码 `76788bc2025fe88aec9e0d18c9c3321727b3292d` 重新构建并上传，标签同指 `76788bc2025fe88aec9e0d18c9c3321727b3292d`，仍为 Latest。包名 `app.qingying.qingying`，版本 `1.1.0`，构建号 `26`。
+- 2026-12-20 用 `main` 最新代码 `76788bc2025fe88aec9e0d18c9c3321727b3292d` 重新构建并上传，标签同指 `76788bc2025fe88aec9e0d18c9c3321727b3292d`；Windows 第 22 版发布后 GitHub 的 Latest 移至该版。包名 `app.qingying.qingying`，版本 `1.1.0`，构建号 `26`。
 - 重建后的 `qingying-1.1.0-26-release.apk` 共 107,535,501 字节，SHA-256 为 `3b5a1cd8bee0ec00d6f0c748a183243389d8a4cff29a96e4104439a00f694d95`；`qingying-1.1.0-26-release.apk.sha256` 95 字节，内容为上述摘要、两空格和 `qingying-1.1.0-26-release.apk`。GitHub 返回的 APK 摘要、下载文件、本地 dist 文件与校验文件一致。详见 [RELEASE-26-REUPLOAD.md](RELEASE-26-REUPLOAD.md)。
 - 重建对应 PR #3 的界面配色与播放页改版、本地混合片源改动，以及 `6317371` 的 Windows 继续观看帧覆盖修复。`flutter analyze` 无问题；`flutter test` 206 项通过、2 项跳过。APK 签名证书 SHA-256 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd` 与第 21 版一致，v2 签名通过，`zipalign` 的 16 KB 对齐检查通过。本轮未在设备上重新执行覆盖安装或线上更新流程。
 - 2026-12-18 首发时的旧包验证：`flutter analyze` 未发现问题，常规测试 184 项通过、1 项跳过；`PUBLIC_BUILD=true` 后通过，Windows 第 21 版安装程序重建成功。该结果仅属已被替换的旧包。

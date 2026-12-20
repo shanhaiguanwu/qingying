@@ -2,7 +2,7 @@
 
 ## 结果
 
-- 源码：`main` 提交 `76788bc` 后，将 `pubspec.yaml` 的 `version` 与 `lib/app_version.dart` 的 `appVersionCode` 同步升为 `1.1.0+22`。
+- 源码：`main` 提交 `76788bc` 后，将 `pubspec.yaml` 的 `version` 与 `lib/app_version.dart` 的 `appVersionCode` 同步升为 `1.1.0+22`；版本提交 `fbb75e10dad6408f0d37cd1adfc453490bf9f70a`。
 - 安装程序：`build/windows/installer/1.1.0/Qingying-1.1.0-windows-x64-setup.exe`，28,914,579 字节，SHA-256 `420b90f5dc001e91ecddb5cf491b5fec285c5ef448a8d05875b5baea5fdbbe58`。
 - `SHA256SUMS.txt`：104 字节，内容为 `<上述摘要>  Qingying-1.1.0-windows-x64-setup.exe`；`THIRD-PARTY-NOTICES.txt`：1384 字节。本地副本在 `dist/`。
 - GitHub Release：`qingying-windows-v1.1.0-22`，标题「清影 Windows 1.1.0（第 22 版）」，非草稿、非预发布。
