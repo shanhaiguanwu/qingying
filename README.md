@@ -20,11 +20,11 @@
 
 「我的 → 片源 → 导出 / 导入片源配置」可把当前片源、已停用的资源站和片源更新开关导出为 JSON 复制到剪贴板，或从剪贴板粘贴导入并保存。请求头里可能含有认证信息，请只分享给可信的人。
 
-本地混合版构建时追加 `--dart-define-from-file=.local/original-defines.json`。此参数文件及包含该配置的安装包仅供本地使用，请勿上传。缺少参数时默认使用多源直连。
+本地混合版构建时必须追加 `--dart-define-from-file=.local/original-defines.json`。此参数文件及包含该配置的安装包仅供本地使用，请勿上传。缺少参数时默认使用多源直连。1.1.0.26、1.1.0.27 的本地重建曾漏掉该参数，导致「大师兄」片源消失；1.1.0.28 已恢复。
 
 ### 当前状态
 
-当前正式版为 [Android 1.1.0（第 27 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-27) 和 [Windows 1.1.0（第 22 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22)。两个平台独立编号。Android 第 27 版新增片源配置一键导出 / 导入。
+当前正式版为 [Android 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) 和 [Windows 1.1.0.22](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22)。两个平台独立编号。Android 1.1.0.28 恢复「大师兄」片源，并升级 GitHub 版本校验和当前版本显示。
 
 第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 默认使用多源直连并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
@@ -61,11 +61,11 @@
 
 | 平台 | 下载与安装 | 功能范围 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [Android 第 27 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-27/qingying-1.1.0-27-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-27) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
+| Android 7.0 及以上 | [Android 1.1.0.28 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-28/qingying-1.1.0-28-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
 | Windows 10/11 x64 | [Windows 第 22 版安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-22/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
-- **Android** 已安装第 21 至 26 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载第 27 版 APK。覆盖安装要求包名和签名一致，请勿先卸载。
+- **Android** 已安装第 21 至 27 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载 1.1.0.28 APK。覆盖安装要求包名和签名一致，请勿先卸载。
 - **Windows** 请安装到原目录。交互安装完成后会重新打开应用，静默安装不会自动启动。当前 Windows 安装包和 Android public.10 从空片源启动。历史和收藏按片源区分。
 
 ### Android 日常使用

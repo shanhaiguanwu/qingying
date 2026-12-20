@@ -95,9 +95,22 @@ class DioUpdateDownloader implements UpdateDownloader {
         throw const UpdateException('更新校验文件异常');
       }
       if (release.platform == ReleasePlatform.windows) {
-        return parseWindowsSetupChecksum(text, assetName: release.assetName);
+        final digest = parseWindowsSetupChecksum(
+          text,
+          assetName: release.assetName,
+        );
+        final expected = release.assetSha256;
+        if (expected != null && expected.toLowerCase() != digest) {
+          throw const UpdateException('GitHub Release 摘要与校验文件不一致，请稍后重试。');
+        }
+        return digest;
       }
-      return parseReleaseChecksum(text, assetName: release.assetName);
+      final digest = parseReleaseChecksum(text, assetName: release.assetName);
+      final expected = release.assetSha256;
+      if (expected != null && expected.toLowerCase() != digest) {
+        throw const UpdateException('GitHub Release 摘要与校验文件不一致，请稍后重试。');
+      }
+      return digest;
     } on DioException catch (error) {
       if (error.type == DioExceptionType.cancel) rethrow;
       throw UpdateException('获取更新校验文件失败：${describeDioError(error)}');
@@ -247,6 +260,10 @@ class DioUpdateDownloader implements UpdateDownloader {
       final bytes = await part.length();
       if (bytes == 0 || !await _looksLikeInstaller(part, release.platform)) {
         throw const UpdateException('下载的文件不是有效安装包，可能被镜像返回了错误页面。');
+      }
+      final expectedSize = release.assetSize;
+      if (expectedSize != null && bytes != expectedSize) {
+        throw const UpdateException('安装包大小与 GitHub Release 不一致，已删除下载的文件。');
       }
       final digest = await sha256.bind(part.openRead()).first;
       final actual = digest.toString().toLowerCase();

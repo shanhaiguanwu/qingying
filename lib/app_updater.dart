@@ -329,6 +329,11 @@ class AppUpdater extends ChangeNotifier {
     _downloadedSha256 = null;
     _installHint = null;
     _changed();
+    // Read PackageManager again before every check. It is cheap and keeps
+    // "当前版本" live even if the process survived a package replacement.
+    // Do not await it here: a platform channel that is slow or absent must
+    // never delay the update request.
+    unawaited(_refreshInstalledVersion());
     try {
       final active = channel;
       final result = await _client.latest(active);
@@ -348,6 +353,25 @@ class AppUpdater extends ChangeNotifier {
       _status = AppUpdateStatus.failed;
       _error = _errorText(error);
       _changed();
+    }
+  }
+
+  Future<void> _refreshInstalledVersion() async {
+    if (platform != ReleasePlatform.android) return;
+    try {
+      final info = await NativeBridge.appVersion();
+      final name = info?['versionName'];
+      final rawCode = info?['versionCode'];
+      final code = rawCode is int ? rawCode : int.tryParse('$rawCode');
+      if (name is String && code != null) {
+        final installed = ReleaseVersion.fromNameAndBuild(name, code);
+        if (installed != null && installed != ReleaseVersion.current) {
+          ReleaseVersion.current = installed;
+          _changed();
+        }
+      }
+    } on Object {
+      // Non-Android hosts and tests may not provide the platform channel.
     }
   }
 

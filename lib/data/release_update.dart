@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
@@ -109,7 +110,11 @@ class ReleaseVersion implements Comparable<ReleaseVersion> {
   }
 
   String get name => '$major.$minor.$patch';
-  String get label => '$name（$build）';
+
+  /// The number-only display label. The final numeric segment is the build
+  /// number and keeps increasing with every release (for example
+  /// `1.1.0.28`); do not wrap it in parentheses or add 第…版.
+  String get label => '$name.$build';
 
   String assetNameFor(ReleasePlatform platform) => switch (platform) {
     ReleasePlatform.android => 'qingying-$name-$build-release.apk',
@@ -226,12 +231,16 @@ class ReleaseInfo {
     required this.notes,
     required this.publishedAt,
     this.platform = ReleasePlatform.android,
+    this.assetSha256,
+    this.assetSize,
   });
 
   final ReleaseVersion version;
   final String tag, title, notes;
   final DateTime? publishedAt;
   final ReleasePlatform platform;
+  final String? assetSha256;
+  final int? assetSize;
 
   String get assetName => version.assetNameFor(platform);
   String get checksumName => version.checksumNameFor(platform);
@@ -284,6 +293,7 @@ ReleaseInfo parseLatestRelease(
     throw const FormatException('更新源返回的不是有效的 Atom 信息');
   }
 
+  ReleaseInfo? best;
   for (final entry in document.descendants.whereType<XmlElement>().where(
     (element) => element.name.local == 'entry',
   )) {
@@ -316,10 +326,10 @@ ReleaseInfo parseLatestRelease(
 
     final rawTitle = childText('title') ?? '';
     final title = rawTitle.isEmpty
-        ? '清影 ${platform.label} ${version.name}（${version.build}）'
+        ? '清影 ${platform.label} ${version.label}'
         : _plainText(rawTitle).replaceAll(RegExp(r'\s+'), ' ').trim();
     final notes = _plainText(childText('content') ?? '');
-    return ReleaseInfo(
+    final candidate = ReleaseInfo(
       version: version,
       tag: tag,
       title: title,
@@ -327,7 +337,97 @@ ReleaseInfo parseLatestRelease(
       publishedAt: DateTime.tryParse(childText('updated') ?? ''),
       platform: platform,
     );
+    if (best == null || candidate.version.compareTo(best.version) > 0) {
+      best = candidate;
+    }
   }
+  if (best != null) return best;
+  throw FormatException('更新源里还没有可用的 ${platform.label} 发布版本');
+}
+
+/// Parses the GitHub Releases API response and selects the highest stable
+/// release for [platform].
+///
+/// Unlike the Atom feed, the REST response has explicit `draft` and
+/// `prerelease` flags. We ignore both and also require the release to carry
+/// the exact install and checksum assets. GitHub supplies a `sha256:` asset
+/// digest that is retained for a second check against the `.sha256` asset.
+ReleaseInfo parseLatestReleaseJson(
+  String jsonText, {
+  ReleasePlatform platform = ReleasePlatform.android,
+}) {
+  if (jsonText.length > 2 * 1024 * 1024) {
+    throw const FormatException('更新信息过大');
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(jsonText);
+  } on FormatException {
+    throw const FormatException('更新源返回的不是有效的 GitHub Release 信息');
+  }
+  if (decoded is! List) {
+    throw const FormatException('更新源返回的不是有效的 GitHub Release 信息');
+  }
+  ReleaseInfo? best;
+  for (final raw in decoded) {
+    if (raw is! Map) continue;
+    if (raw['draft'] == true || raw['prerelease'] == true) continue;
+    final tagRaw = raw['tag_name'];
+    if (tagRaw is! String) continue;
+    final tag = tagRaw.trim();
+    final version = ReleaseVersion.fromTag(tag, platform: platform);
+    if (version == null) continue;
+    var hasAsset = false;
+    var hasChecksum = false;
+    String? assetSha256;
+    int? assetSize;
+    final assetsRaw = raw['assets'];
+    if (assetsRaw is List) {
+      for (final asset in assetsRaw) {
+        if (asset is! Map) continue;
+        final name = asset['name'];
+        if (name == version.assetNameFor(platform)) {
+          hasAsset = true;
+          final size = asset['size'];
+          if (size is int && size > 0) assetSize = size;
+          final digest = asset['digest'];
+          if (digest is String && digest.startsWith('sha256:')) {
+            final value = digest.substring(7).toLowerCase();
+            if (RegExp(r'^[0-9a-f]{64}$').hasMatch(value)) {
+              assetSha256 = value;
+            }
+          }
+        } else if (name == version.checksumNameFor(platform)) {
+          hasChecksum = true;
+        }
+      }
+    }
+    if (!hasAsset || !hasChecksum) continue;
+    final nameRaw = raw['name'];
+    final titleRaw = nameRaw is String ? nameRaw.trim() : '';
+    final title = titleRaw.isEmpty
+        ? '清影 ${platform.label} ${version.label}'
+        : _plainText(titleRaw).replaceAll(RegExp(r'\s+'), ' ').trim();
+    final bodyRaw = raw['body'];
+    final notes = _plainText(bodyRaw is String ? bodyRaw : '');
+    final publishedRaw = raw['published_at'];
+    final candidate = ReleaseInfo(
+      version: version,
+      tag: tag,
+      title: title,
+      notes: notes.length > 2000 ? '${notes.substring(0, 2000)}…' : notes,
+      publishedAt: publishedRaw is String
+          ? DateTime.tryParse(publishedRaw)
+          : null,
+      platform: platform,
+      assetSha256: assetSha256,
+      assetSize: assetSize,
+    );
+    if (best == null || candidate.version.compareTo(best.version) > 0) {
+      best = candidate;
+    }
+  }
+  if (best != null) return best;
   throw FormatException('更新源里还没有可用的 ${platform.label} 发布版本');
 }
 
@@ -411,6 +511,16 @@ String releaseFeedUrl(UpdateChannel channel, {int? cacheBuster}) {
   return cacheBuster == null ? base : '$base?qingying=$cacheBuster';
 }
 
+/// GitHub's Releases API is the authoritative list for filtering drafts,
+/// prereleases and choosing the highest stable version. The Atom feed stays
+/// available as a text fallback for responses that are not JSON.
+String releaseApiUrl(UpdateChannel channel, {int? cacheBuster}) {
+  final base = channel.resolve(
+    'https://api.github.com/repos/$updateRepository/releases?per_page=100',
+  );
+  return cacheBuster == null ? base : '$base&qingying=$cacheBuster';
+}
+
 abstract interface class ReleaseFeedClient {
   Future<ReleaseCheck> latest(UpdateChannel channel);
 }
@@ -431,7 +541,10 @@ class DioReleaseFeedClient implements ReleaseFeedClient {
   final ReleasePlatform platform;
 
   Map<String, String> get _headers => {
-    'Accept': 'application/atom+xml, application/xml;q=0.9, text/xml;q=0.8',
+    'Accept':
+        'application/vnd.github+json, application/json;q=0.9, '
+        'application/atom+xml;q=0.8, application/xml;q=0.7, text/xml;q=0.6',
+    'X-GitHub-Api-Version': '2022-11-28',
     'User-Agent': 'Qingying/${ReleaseVersion.current.name} (${platform.label})',
   };
 
@@ -462,7 +575,7 @@ class DioReleaseFeedClient implements ReleaseFeedClient {
   }
 
   Future<ReleaseInfo> _fetch(UpdateChannel channel) async {
-    final url = releaseFeedUrl(
+    final url = releaseApiUrl(
       channel,
       cacheBuster: DateTime.now().millisecondsSinceEpoch,
     );
@@ -471,7 +584,11 @@ class DioReleaseFeedClient implements ReleaseFeedClient {
         url,
         options: Options(responseType: ResponseType.plain, headers: _headers),
       );
-      return parseLatestRelease(response.data ?? '', platform: platform);
+      final text = response.data ?? '';
+      if (text.trimLeft().startsWith('[')) {
+        return parseLatestReleaseJson(text, platform: platform);
+      }
+      return parseLatestRelease(text, platform: platform);
     } on DioException catch (error) {
       if (error.type == DioExceptionType.cancel) {
         throw const UpdateException('检查已取消');

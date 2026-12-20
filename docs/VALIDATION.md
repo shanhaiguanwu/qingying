@@ -1,5 +1,12 @@
 # 验证记录
 
+## Android 1.1.0.28 发布验证（2026-12-20）
+
+- Android 构建号 27→28（`android/version.properties`、`lib/app_version.dart`），`VERSION_NAME` 保持 `1.1.0`，对外显示改为点分数字 `1.1.0.28`。构建命令追加 `--dart-define-from-file=.local/original-defines.json`，恢复 1.1.0.26/27 本地重建漏掉的「大师兄」片源。
+- `flutter analyze` 无问题；`flutter test` 213 项通过、2 项跳过（新增 GitHub Releases JSON 过滤/最高版本测试）。
+- `qingying-1.1.0-28-release.apk`：107,945,309 字节，SHA-256 `0363dfd312021b9ab1c449348f5e30541bea49a8526cc83e3c15abe486c35bdb`；`apksigner` v2 通过，证书 SHA-256 为固定值 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`；`zipalign` 16 KB 通过；`aapt` 为 `app.qingying.qingying`、versionName 1.1.0、versionCode 28；`libapp.so` 含 original-defines 值，类数 1141 且含 `GeneratedPluginRegistrant`。
+- 真机 `2ce4377b` 覆盖安装 1.1.0.28 后冷启动 `Status: ok / COLD / TotalTime: 149`，首页与「我的 → 大师兄优先」开关正常，更新设置显示「已是最新版本 1.1.0.28」。已上传 GitHub Release `qingying-v1.1.0-28` 并设为 Latest。详见 [RELEASE-28.md](../verification/RELEASE-28.md)。
+
 ## Android 第 27 版正式发布验证（2026-12-20）
 
 - Android 构建号升至 27 后运行 `flutter build apk --release`。`flutter analyze` 无问题；`flutter test` 211 项通过、2 项跳过。

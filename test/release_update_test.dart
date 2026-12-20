@@ -10,7 +10,7 @@ import 'update_test_support.dart';
 
 String atomFeed({
   String tag = 'qingying-v1.2.0-220',
-  String title = '清影 Android 1.2.0（第 220 版）',
+  String title = '清影 Android 1.2.0.220',
   String html = '<h2>本次更新</h2><ul><li>默认使用国内镜像</li><li>修复 &amp; 优化</li></ul>',
 }) {
   final escaped = const HtmlEscape().convert(html);
@@ -73,14 +73,14 @@ void main() {
     expect(ReleaseVersion.fromNameAndBuild('1.2.0-rc1', 220), isNull);
     expect(ReleaseVersion.fromNameAndBuild('1.2.0', -1), isNull);
     ReleaseVersion.current = installed;
-    expect(ReleaseVersion.current.label, '1.2.0（220）');
+    expect(ReleaseVersion.current.label, '1.2.0.220');
   });
 
   test('Atom 更新源能解析说明、版本及固定的发布资产地址', () {
     final release = parseLatestRelease(atomFeed());
     expect(release.version, const ReleaseVersion(1, 2, 0, 220));
     expect(release.tag, 'qingying-v1.2.0-220');
-    expect(release.title, '清影 Android 1.2.0（第 220 版）');
+    expect(release.title, '清影 Android 1.2.0.220');
     expect(release.notes, '本次更新\n默认使用国内镜像\n修复 & 优化');
     expect(release.publishedAt, DateTime.utc(2026, 12, 20, 8, 30));
     expect(release.assetName, 'qingying-1.2.0-220-release.apk');
@@ -115,6 +115,96 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('GitHub Releases JSON 过滤草稿和预发布并选择最高稳定版本', () {
+    final release = parseLatestReleaseJson(
+      jsonEncode([
+        {
+          'tag_name': 'qingying-v1.3.0-300',
+          'name': '清影 Android 1.3.0.300',
+          'draft': true,
+          'prerelease': false,
+          'body': '草稿',
+          'published_at': '2026-12-21T08:30:00Z',
+          'assets': [],
+        },
+        {
+          'tag_name': 'qingying-v1.2.1-221',
+          'name': '清影 Android 1.2.1.221',
+          'draft': false,
+          'prerelease': true,
+          'body': '预发布',
+          'published_at': '2026-12-21T08:30:00Z',
+          'assets': [],
+        },
+        {
+          'tag_name': 'qingying-v9.9.9-100',
+          'name': '清影 Android 9.9.9.100',
+          'draft': false,
+          'prerelease': false,
+          'body': '构建号更旧',
+          'published_at': '2026-12-01T08:30:00Z',
+          'assets': [
+            {
+              'name': 'qingying-9.9.9-100-release.apk',
+              'size': 10,
+              'digest': 'sha256:${'b' * 64}',
+            },
+            {'name': 'qingying-9.9.9-100-release.apk.sha256', 'size': 1},
+          ],
+        },
+        {
+          'tag_name': 'qingying-v1.2.0-220',
+          'name': '清影 Android 1.2.0.220',
+          'draft': false,
+          'prerelease': false,
+          'body': '<p>修复问题</p>',
+          'published_at': '2026-12-20T08:30:00Z',
+          'assets': [
+            {
+              'name': 'qingying-1.2.0-220-release.apk',
+              'size': 123,
+              'digest': 'sha256:${'a' * 64}',
+            },
+            {'name': 'qingying-1.2.0-220-release.apk.sha256', 'size': 95},
+          ],
+        },
+      ]),
+    );
+    expect(release.version, const ReleaseVersion(1, 2, 0, 220));
+    expect(release.title, '清影 Android 1.2.0.220');
+    expect(release.notes, '修复问题');
+    expect(release.assetSha256, 'a' * 64);
+    expect(release.assetSize, 123);
+    expect(release.assetName, 'qingying-1.2.0-220-release.apk');
+  });
+
+  test('GitHub Releases JSON 缺少当前平台完整资产时不采用', () {
+    expect(
+      () => parseLatestReleaseJson(
+        jsonEncode([
+          {
+            'tag_name': 'qingying-v1.2.0-220',
+            'name': '',
+            'draft': false,
+            'prerelease': false,
+            'body': '',
+            'assets': [
+              {'name': 'qingying-1.2.0-220-release.apk', 'size': 123},
+            ],
+          },
+        ]),
+      ),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.message,
+          'message',
+          contains('还没有可用的 Android 发布版本'),
+        ),
+      ),
+    );
+    expect(() => parseLatestReleaseJson('not json'), throwsFormatException);
   });
 
   test('校验文件接受 GitHub 的两空格格式并拒绝错名', () {
@@ -180,9 +270,14 @@ void main() {
       UpdateChannel.official.resolve('https://github.com/a/b'),
       'https://github.com/a/b',
     );
+    expect(
+      releaseApiUrl(UpdateChannel.domestic, cacheBuster: 123),
+      'https://gh-proxy.com/https://api.github.com/repos/shanhaiguanwu/'
+      'qingying/releases?per_page=100&qingying=123',
+    );
   });
 
-  test('默认先请求国内 Atom 镜像，成功时不访问 GitHub 官方', () async {
+  test('默认先请求国内 Releases API 镜像，成功时不访问 GitHub 官方', () async {
     final adapter = TestHttpAdapter(
       (options) async =>
           _text(atomFeed(), 200, 'application/atom+xml; charset=utf-8'),
@@ -197,7 +292,7 @@ void main() {
     expect(
       adapter.requested.single,
       startsWith(
-        'https://gh-proxy.com/https://github.com/shanhaiguanwu/qingying/releases.atom?qingying=',
+        'https://gh-proxy.com/https://api.github.com/repos/shanhaiguanwu/qingying/releases?per_page=100&qingying=',
       ),
     );
     expect(result.fallback, false);
@@ -223,7 +318,7 @@ void main() {
     expect(
       adapter.requested.last,
       startsWith(
-        'https://github.com/shanhaiguanwu/qingying/releases.atom?qingying=',
+        'https://api.github.com/repos/shanhaiguanwu/qingying/releases?per_page=100&qingying=',
       ),
     );
   });
@@ -260,12 +355,12 @@ void main() {
         '<entry><updated>2026-12-20T08:30:00Z</updated>'
         '<link rel="alternate" type="text/html" '
         'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.2.0-220"/>'
-        '<title>清影 Android 1.2.0（第 220 版）</title>'
+        '<title>清影 Android 1.2.0.220</title>'
         '<content type="html">&lt;p&gt;Android 更新&lt;/p&gt;</content></entry>'
         '<entry><updated>2026-12-21T08:30:00Z</updated>'
         '<link rel="alternate" type="text/html" '
         'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.2.0-220"/>'
-        '<title>清影 Windows 1.2.0（第 220 版）</title>'
+        '<title>清影 Windows 1.2.0.220</title>'
         '<content type="html">&lt;p&gt;Windows 更新&lt;/p&gt;</content></entry>'
         '</feed>';
     final release = parseLatestRelease(feed, platform: ReleasePlatform.windows);
@@ -314,12 +409,12 @@ void main() {
         '<entry><updated>2026-12-21T08:30:00Z</updated>'
         '<link rel="alternate" type="text/html" '
         'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.2.0-220"/>'
-        '<title>清影 Windows 1.2.0（第 220 版）</title>'
+        '<title>清影 Windows 1.2.0.220</title>'
         '<content type="html">&lt;p&gt;Windows 更新&lt;/p&gt;</content></entry>'
         '<entry><updated>2026-12-20T08:30:00Z</updated>'
         '<link rel="alternate" type="text/html" '
         'href="https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.2.0-220"/>'
-        '<title>清影 Android 1.2.0（第 220 版）</title>'
+        '<title>清影 Android 1.2.0.220</title>'
         '<content type="html">&lt;p&gt;Android 更新&lt;/p&gt;</content></entry>'
         '</feed>';
     final release = parseLatestRelease(feed);

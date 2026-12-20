@@ -1623,7 +1623,7 @@ class SettingsPage extends StatelessWidget {
             onTap: () => showAboutDialog(
               context: context,
               applicationName: '清影',
-              applicationVersion: ReleaseVersion.current.name,
+              applicationVersion: ReleaseVersion.current.label,
               applicationLegalese: '收藏与历史保存在设备内。搜索词、影片名称和详情请求会发送到启用的资源站。多源直连不使用原片源账号。卸载会移除本地记录和应用内缓存。',
               children: [
                 const SizedBox(height: 12),

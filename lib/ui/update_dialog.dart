@@ -8,9 +8,9 @@ import '../data/release_update.dart';
 String updateStatusSubtitle(AppUpdater updater) {
   switch (updater.status) {
     case AppUpdateStatus.idle:
-      return '当前 ${ReleaseVersion.current.label} · 点击检查 GitHub Release 更新';
+      return '当前版本 ${ReleaseVersion.current.label} · 点击检查 GitHub Release 更新';
     case AppUpdateStatus.checking:
-      return '正在检查更新…';
+      return '正在检查更新… · 当前版本 ${ReleaseVersion.current.label}';
     case AppUpdateStatus.upToDate:
       return '已是最新版本 ${ReleaseVersion.current.label}';
     case AppUpdateStatus.available:
@@ -122,7 +122,7 @@ class _UpdateDialog extends StatelessWidget {
             ? '更新已下载'
             : failed
             ? '更新未完成'
-            : '发现新版本 ${release.version.name}（${release.version.build}）';
+            : '发现新版本 ${release.version.label}';
         return AlertDialog(
           title: Text(title),
           content: ConstrainedBox(
@@ -139,7 +139,7 @@ class _UpdateDialog extends StatelessWidget {
                   if (ready || failed) ...[
                     const SizedBox(height: 4),
                     Text(
-                      '新版本 ${release.version.name}（${release.version.build}）',
+                      '新版本 ${release.version.label}',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
                   ],

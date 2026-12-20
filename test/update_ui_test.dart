@@ -128,7 +128,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(feed.requested, [UpdateChannel.domestic]);
-    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
     expect(find.textContaining('应用内可以直接检查并安装新版本'), findsOneWidget);
     expect(find.textContaining('来源：国内镜像（gh-proxy.com）'), findsOneWidget);
     expect(find.text('下载并安装'), findsOneWidget);
@@ -141,7 +141,7 @@ void main() {
 
     expect(find.text('下载并安装'), findsNothing);
     expect(s.prefs.getInt('appUpdateSkippedBuild'), 220);
-    expect(find.textContaining('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.textContaining('发现新版本 1.2.0.220'), findsOneWidget);
   });
 
   testWidgets('下载更新后显示校验成功，安装按钮把已下载文件交给系统', (tester) async {
@@ -265,13 +265,13 @@ void main() {
       ),
     );
     await _settleSqlite(tester);
-    expect(find.text('发现新版本 1.2.0（220）'), findsNothing);
+    expect(find.text('发现新版本 1.2.0.220'), findsNothing);
 
     await s.updater.checkOnLaunch();
     await tester.pumpAndSettle();
 
     expect(feed.calls, 1);
-    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
     expect(find.text('下载并安装'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -289,7 +289,7 @@ void main() {
     final secondRelease = ReleaseInfo(
       version: const ReleaseVersion(1, 2, 1, 221),
       tag: 'qingying-v1.2.1-221',
-      title: '清影 Android 1.2.1（第 221 版）',
+      title: '清影 Android 1.2.1.221',
       notes: '后续发布的更新说明',
       publishedAt: DateTime.utc(2026, 12, 21),
     );
@@ -308,14 +308,14 @@ void main() {
     await _reveal(tester, '应用更新');
     await tester.tap(find.text('应用更新'));
     await tester.pumpAndSettle();
-    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
     await tester.tap(find.text('稍后'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('应用更新'));
     await tester.pumpAndSettle();
     expect(feed.calls, 2);
-    expect(find.text('发现新版本 1.2.1（221）'), findsOneWidget);
+    expect(find.text('发现新版本 1.2.1.221'), findsOneWidget);
     expect(find.textContaining('后续发布的更新说明'), findsOneWidget);
   });
 
@@ -338,7 +338,7 @@ void main() {
 
     expect(feed.calls, 1);
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
   });
 
   testWidgets('手动检查在途时切换通道，旧结果不会显示对话框或误报已是最新', (tester) async {
@@ -399,8 +399,8 @@ void main() {
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
     expect(find.text('更新已下载'), findsOneWidget);
-    expect(find.text('当前版本 $appVersionName（$appVersionCode）'), findsOneWidget);
-    expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('当前版本 $appVersionName.$appVersionCode'), findsOneWidget);
+    expect(find.text('新版本 1.2.0.220'), findsOneWidget);
     expect(find.text('修复若干问题'), findsOneWidget);
     await tester.tap(find.text('稍后'));
     await tester.pumpAndSettle();
@@ -420,8 +420,8 @@ void main() {
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
     expect(find.text('更新未完成'), findsOneWidget);
-    expect(find.text('当前版本 $appVersionName（$appVersionCode）'), findsOneWidget);
-    expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('当前版本 $appVersionName.$appVersionCode'), findsOneWidget);
+    expect(find.text('新版本 1.2.0.220'), findsOneWidget);
     expect(find.text('修复若干问题'), findsOneWidget);
   });
 
@@ -511,7 +511,7 @@ void main() {
     expect(find.textContaining('点击检查 GitHub Release 更新'), findsOneWidget);
     await tester.tap(find.text('应用更新'));
     await tester.pumpAndSettle();
-    expect(find.text('发现新版本 1.2.0（220）'), findsOneWidget);
+    expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
     expect(find.text('下载更新'), findsOneWidget);
     expect(find.text('下载并安装'), findsNothing);
     expect(find.textContaining('安装前 Android 还会验证应用签名'), findsNothing);

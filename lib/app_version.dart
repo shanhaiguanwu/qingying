@@ -8,4 +8,4 @@ const appVersionCode = 23;
 /// installed package at startup. Keep these aligned with
 /// `android/version.properties`; tests guard against drift.
 const androidAppVersionName = '1.1.0';
-const androidAppVersionCode = 27;
+const androidAppVersionCode = 28;
