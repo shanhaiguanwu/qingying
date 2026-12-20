@@ -1,5 +1,11 @@
 # 验证记录
 
+## Windows 1.1.0+23 本地构建验证（2026-12-20）
+
+- Windows 版本升至 `1.1.0+23` 后重新构建。`flutter analyze` 无问题；`flutter test` 211 项通过、2 项跳过。
+- `Qingying-1.1.0-windows-x64-setup.exe`：28,924,443 字节，SHA-256 `017f9ca9ff3d4f45cf0f9fe83a7216e1343ad7af211308f92ce6803752589fc7`；`SHA256SUMS.txt` 一致。静默安装退出 0，安装后的 `qingying.exe` 版本 `1.1.0+23`，启动未提前退出，卸载退出 0。
+- 本次为本地构建，未上传 GitHub Release。详见 [WINDOWS-BUILD-23.md](../verification/WINDOWS-BUILD-23.md)。
+
 ## 片源配置导出 / 导入验证（2026-12-20）
 
 - `flutter analyze`：无问题。
