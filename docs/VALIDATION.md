@@ -1,5 +1,11 @@
 # 验证记录
 
+## 片源配置导出 / 导入验证（2026-12-20）
+
+- `flutter analyze`：无问题。
+- `flutter test`：211 项通过、2 项跳过，其中新增 `test/source_config_transfer_test.dart` 5 项。
+- 覆盖 JSON 往返、错误输入、AppState 导入恢复、设置页复制导出与导入流程；未做真机剪贴板实测。详见 [SOURCE-CONFIG-TRANSFER.md](../verification/SOURCE-CONFIG-TRANSFER.md)。
+
 ## Windows 第 22 版发布验证（2026-12-20）
 
 - Windows 版本升至 `1.1.0+22` 后重新构建。`flutter analyze` 无问题；`flutter test` 206 项通过、2 项跳过。

@@ -11,6 +11,7 @@ import 'data/original_catalog.dart';
 import 'data/original_update.dart';
 import 'data/library_store.dart';
 import 'data/media_probe.dart';
+import 'data/source_config_transfer.dart';
 import 'domain/models.dart';
 import 'domain/social.dart';
 import 'data/social_api.dart';
@@ -156,6 +157,38 @@ class AppState extends ChangeNotifier {
     source = value;
     await prefs.setString('source', jsonEncode(value.toJson()));
     notifyListeners();
+  }
+
+  /// 导出当前片源以及片源相关的开关，返回可复制的 JSON 文本。
+  String exportSourceConfig() {
+    final current = source;
+    if (current == null || current.kind == 'empty') {
+      throw const FormatException('还没有可导出的片源配置');
+    }
+    return encodeSourceConfigBundle(
+      SourceConfigBundle(
+        source: current,
+        disabledSites:
+            prefs.getStringList('disabledSites')?.toSet() ?? const {},
+        usePrimary: prefs.getBool('usePrimary') ?? true,
+        autoUpdateSource: autoUpdateSource,
+      ),
+    );
+  }
+
+  /// 导入并应用 [exportSourceConfig] 生成的片源配置。
+  Future<void> importSourceConfig(String text) async {
+    final bundle = decodeSourceConfigBundle(text);
+    if (!enableOriginalSource && bundle.source.kind != 'maccms') {
+      throw const FormatException('此构建仅支持自定义片源');
+    }
+    final validCodes = resourceSites.map((site) => site.code).toSet();
+    final disabled = bundle.disabledSites.where(validCodes.contains).toList();
+    await prefs.setStringList('disabledSites', disabled);
+    await prefs.setBool('usePrimary', bundle.usePrimary);
+    await prefs.setBool('autoUpdateSource', bundle.autoUpdateSource);
+    if (!bundle.autoUpdateSource) await prefs.remove(OriginalRoute.cacheKey);
+    await setSource(bundle.source);
   }
 
   Future<void> restoreSession() async {

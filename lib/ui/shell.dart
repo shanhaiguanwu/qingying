@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_updater.dart';
 import '../app_state.dart';
@@ -1500,6 +1501,12 @@ class SettingsPage extends StatelessWidget {
             title: const Text('打开视频链接 / 本地视频'),
             onTap: () => showDirectDialog(context, app),
           ),
+          ListTile(
+            leading: const Icon(Icons.import_export),
+            title: const Text('导出 / 导入片源配置'),
+            subtitle: const Text('一键复制当前片源配置，或从剪贴板导入'),
+            onTap: () => showSourceConfigTransfer(context, app),
+          ),
         ],
       ),
       _Group(
@@ -1876,6 +1883,174 @@ Future<void> editSource(BuildContext context, AppState app) async {
     context: context,
     builder: (context) => _SourceDialog(app: app),
   );
+}
+
+Future<void> showSourceConfigTransfer(
+  BuildContext context,
+  AppState app,
+) async {
+  await showSettledDialog<void>(
+    context: context,
+    builder: (context) => _SourceConfigTransferDialog(app: app),
+  );
+}
+
+class _SourceConfigTransferDialog extends StatefulWidget {
+  final AppState app;
+  const _SourceConfigTransferDialog({required this.app});
+
+  @override
+  State<_SourceConfigTransferDialog> createState() =>
+      _SourceConfigTransferDialogState();
+}
+
+class _SourceConfigTransferDialogState
+    extends State<_SourceConfigTransferDialog> {
+  late final TextEditingController _import;
+  String? _exportText;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _import = TextEditingController();
+    try {
+      _exportText = widget.app.exportSourceConfig();
+    } catch (_) {
+      _exportText = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _import.dispose();
+    super.dispose();
+  }
+
+  Future<void> _copyExport() async {
+    final text = _exportText;
+    if (text == null) return;
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) message(context, '片源配置已复制到剪贴板');
+  }
+
+  Future<void> _pasteImport() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = data?.text;
+    if (text == null || text.trim().isEmpty) {
+      setState(() => _error = '剪贴板里没有文本');
+      return;
+    }
+    setState(() {
+      _import.text = text;
+      _error = null;
+    });
+  }
+
+  Future<void> _importConfig() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.app.importSourceConfig(_import.text);
+      if (mounted) {
+        message(context, '片源配置已导入');
+        Navigator.pop(context);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = readableError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('导出 / 导入片源配置'),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('导出当前片源、已停用的资源站和片源更新设置。请求头里可能含有认证信息，请只分享给可信的人。'),
+              const SizedBox(height: 12),
+              if (_exportText != null) ...[
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 150),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      _exportText!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _copyExport,
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('复制导出内容'),
+                  ),
+                ),
+              ] else
+                const Text('当前没有可导出的片源配置。'),
+              const Divider(height: 28),
+              const Text('导入片源配置'),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _import,
+                maxLines: 5,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: '片源配置 JSON',
+                  hintText: '把导出的 JSON 粘贴到这里',
+                ),
+              ),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_error!, style: TextStyle(color: colors.error)),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _pasteImport,
+                  icon: const Icon(Icons.content_paste, size: 18),
+                  label: const Text('从剪贴板粘贴'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: const Text('关闭'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _importConfig,
+          child: Text(_busy ? '正在导入…' : '导入并保存'),
+        ),
+      ],
+    );
+  }
 }
 
 class _SourceDialog extends StatefulWidget {
