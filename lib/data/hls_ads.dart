@@ -131,10 +131,10 @@ class CleanPlaylist {
       final block = clips.sublist(a, b);
       if (block.map((u) => u.path).toSet().length < 2) continue;
       if (block.any((u) => folder(u) != folder(block.first))) continue;
-      // A separate 25.76 s asset packaged as 6x4s or 8x3s plus a tail.
+      // A separate 25.76 s asset packaged as 6x4s or 8x3s plus a tail. A
+      // single insertion can land at index 74, 75 or 100 depending on the
+      // episode, so recognise the asset layout rather than its landing spot.
       if (times.last >= 600000 &&
-          a == 100 &&
-          (times[a] - 300000).abs() <= 4000 &&
           (length - 25760).abs() <= 50 &&
           (block.length == 7 || block.length == 9)) {
         final step = block.length == 7 ? 4000 : 3000;
@@ -149,6 +149,22 @@ class CleanPlaylist {
         })) {
           mark(a, b);
         }
+      }
+      // A short reel on an alternate CDN occupies one complete discontinuity
+      // region and then returns to the same show directory. Its clips use a
+      // 2 s slot, with only the last one shortened. Long backup-CDN runs keep
+      // their own discontinuities, while ordinary CDN switches have none.
+      if (times.last >= 600000 &&
+          block.length >= 10 &&
+          block.length <= 24 &&
+          length <= 50000 &&
+          List.generate(block.length, (j) => j).every((j) {
+            final clipMs = times[a + j + 1] - times[a + j];
+            return j == block.length - 1
+                ? clipMs > 0 && clipMs <= 2000
+                : clipMs == 2000;
+          })) {
+        mark(a, b);
       }
       final key = jsonEncode([
         for (var j = a; j < b; j++)

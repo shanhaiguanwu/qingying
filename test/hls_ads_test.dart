@@ -90,6 +90,88 @@ void main() {
       expect(CleanPlaylist.filter(base, text), isNull);
     }
   });
+  test('25.76 秒编号广告不依赖起始索引，仍核对顺序和节奏', () {
+    String main(int from, int count) => List.generate(
+      count,
+      (i) =>
+          '#EXTINF:4,\nhttps://v.cdn.test/20261220/show/3375kb/hls/main${from + i}.ts\n',
+    ).join();
+    final spot = List.generate(
+      7,
+      (i) =>
+          '#EXTINF:${i == 6 ? '1.76' : '4'},\nhttps://v.cdn.test/20261003/84_9109598f/2000k/hls/751808405d7${i.toString().padLeft(6, '0')}.ts\n',
+    ).join();
+    final raw = '$start${main(0, 75)}$cut$spot$cut${main(75, 80)}$end';
+    final clean = CleanPlaylist.filter(base, raw)!;
+    expect(clean.removedMs, 25760);
+    expect(clean.cuts, [(300000, 325760)]);
+    expect(clean.text, isNot(contains('9109598f')));
+    expect(clean.fromOriginal(325760), 300000);
+    expect(
+      CleanPlaylist.filter(base, raw.replaceFirst('000001.ts', '000011.ts')),
+      isNull,
+    );
+    expect(
+      CleanPlaylist.filter(
+        base,
+        raw.replaceFirst(
+          '#EXTINF:4,\nhttps://v.cdn.test/20261003',
+          '#EXTINF:5,\nhttps://v.cdn.test/20261003',
+        ),
+      ),
+      isNull,
+    );
+  });
+  test('切除完整断点内的 2 秒异源短卷，不误删备用内容源或普通切换', () {
+    String main(int from, [String directory = 'show']) => List.generate(
+      200,
+      (i) => '#EXTINF:2,\n$directory/main${from + i}.ts\n',
+    ).join();
+    final reel = List.generate(
+      15,
+      (i) =>
+          '#EXTINF:${i == 14 ? '1.28' : '2.000000'},\nhttps://yyv15.ad.test/yyv15/202612/20/show/2000k_1080/hls/a$i.ts\n',
+    );
+    final raw = '$start${main(0)}$cut${reel.join()}$cut${main(200)}$end';
+    final clean = CleanPlaylist.filter(base, raw)!;
+    expect(clean.removedMs, 29280);
+    expect(clean.cuts, [(400000, 429280)]);
+    expect(clean.text, isNot(contains('yyv15.ad.test')));
+    expect(clean.text, contains('main0.ts'));
+    expect(clean.text, contains('main200.ts'));
+    expect(clean.fromOriginal(429280), 400000);
+    // A CDN switch without the two discontinuity boundaries stays untouched.
+    expect(
+      CleanPlaylist.filter(
+        base,
+        '$start${main(0)}${reel.join()}${main(200)}$end',
+      ),
+      isNull,
+    );
+    // A long backup-content run containing a real transition is not a reel.
+    expect(
+      CleanPlaylist.filter(
+        base,
+        '$start${main(0)}$cut${reel.take(10).join()}$cut${reel.skip(10).join()}$cut${main(200)}$end',
+      ),
+      isNull,
+    );
+    // The 2 s cadence and returning to the same directory are both required.
+    expect(
+      CleanPlaylist.filter(
+        base,
+        raw.replaceFirst('#EXTINF:2.000000', '#EXTINF:2.5'),
+      ),
+      isNull,
+    );
+    expect(
+      CleanPlaylist.filter(
+        base,
+        '$start${main(0)}$cut${reel.join()}$cut${main(200, 'other')}$end',
+      ),
+      isNull,
+    );
+  });
   test('本机仅提供随机路径上的过滤清单，原始链接保留用于投屏', () async {
     final playlist = CleanPlaylist.filter(base, '$start$marked$movie$end')!;
     final local = await PlaylistServer.open(playlist);
