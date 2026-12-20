@@ -66,7 +66,7 @@
 | Windows 10/11 x64 | [Windows 1.1.0.25 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-25/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-25) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
 - **Android** 已安装第 21 至 28 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载 1.1.0.29 APK。覆盖安装要求包名和签名一致，请勿先卸载。
-- **Windows** 请安装到原目录。交互安装完成后会重新打开应用，静默安装不会自动启动。当前 Windows 安装包为本地混合版，包含「大师兄」片源。历史和收藏按片源区分。
+- **Windows** 请安装到原目录。安装完成后会重新打开应用。当前 Windows 安装包为本地混合版，包含「大师兄」片源。历史和收藏按片源区分。
 
 ### Android 日常使用
 

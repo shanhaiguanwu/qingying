@@ -5,7 +5,7 @@
 ## 结论与发布状态
 
 - 在 Android 和 Windows 的“我的 → 更新”加入 **应用更新** 和 **更新通道**。应用启动后静默检查一次 GitHub Release；手动检查在可下载、已是最新或上次失败时都会重新请求，检查中则共用当前请求。默认先走国内镜像 `gh-proxy.com`，失败时自动回退 GitHub 官方直连；可切换官方直连或自定义 http(s) 镜像前缀。
-- 发现更高版本时，在应用内查看版本说明、下载安装包、显示进度、取消或关闭弹窗继续当前进程内的下载。网络中断或进程重启后可重试续传（取决于更新源是否支持 Range）；下载完成后核对 SHA-256，校验通过的待安装包重启后仍可恢复。Android 安装前由系统验证应用签名；Windows 运行 Inno Setup 安装程序，关闭占用文件的旧进程，交互安装后重新打开新版本，静默安装时跳过启动。
+- 发现更高版本时，在应用内查看版本说明、下载安装包、显示进度、取消或关闭弹窗继续当前进程内的下载。网络中断或进程重启后可重试续传（取决于更新源是否支持 Range）；下载完成后核对 SHA-256，校验通过的待安装包重启后仍可恢复。Android 安装前由系统验证应用签名；Windows 运行 Inno Setup 安装程序，关闭占用文件的旧进程，安装后重新打开新版本。
 - [Android 1.1.0.29](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-29) 提供通用 APK 和同名 `.sha256`；上一版 [Android 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) 仍可下载。第 20 版及更早版本需手动升级。覆盖安装仍要求包名、签名一致。
 - [Windows 1.1.0.25](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-25) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明；上一版 [Windows 1.1.0.24](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-24) 仍可下载。
 - 本功能是**应用启动时的主动检查 + 设置内手动检查**，不是 GitHub webhook、服务端推送或后台常驻轮询。**没有 Android 前台服务、WorkManager 或系统通知续传**：关闭弹窗只保持当前应用进程内的下载；退出应用或系统回收进程会中断，之后只有用户再次点击下载才会重试。
@@ -49,7 +49,7 @@
 - 拿到 100% 后哈希仍可能持续数秒，此间取消也不会把文件重命名交付。只有校验通过、保存 `appUpdatePending` 成功后才进入“更新已下载”；保存失败作为下载失败提示，不暴露可安装路径。成功或取消后更新缓存清理不会误删当前待安装 APK。
 - 校验通过才由原生 `installUpdate` 处理。Android 只允许规范化后位于 `cacheDir/updates/` 内的 `.apk`，通过 `FileProvider`（authority `${applicationId}.updatefileprovider`）授予临时只读 URI，以 `ACTION_VIEW` 拉起 Android 包安装器。Windows 原生桥接只允许规范化后位于 `%LOCALAPPDATA%/Qingying/update-cache/updates/` 内的 `.exe`，再用 `ShellExecuteExW("open")` 启动安装程序；路径比较不区分大小写，并且检查父目录、普通文件及 `.exe` 后缀。原生桥接把结果解析为强类型 `InstallUpdateOutcome.started` 或 `InstallUpdateOutcome.permissionRequired`；原生返回未知字符串或 null 时抛出 `PlatformException(code: invalid_install_result)`，不再静默当作“无权限”。
 - 未授权“安装未知应用”时打开系统对应设置页并返回 `permission`，界面提示允许后返回再点“安装更新”。`REQUEST_INSTALL_PACKAGES` 已声明；实际签名和覆盖安装确认由 Android 系统完成。
-- Android 系统使用同一包名和签名时覆盖安装并保留应用数据；无法覆盖不同签名的包，且不允许降级。Windows Inno Setup 安装程序以 `CloseApplications=force` 关闭占用文件的清影进程，不自动重启旧进程，交互安装完成后通过 `[Run]` 启动新版本，静默安装通过 `skipifsilent` 跳过启动；`AppId=QingyingWindows` 和同一默认安装目录使安装程序覆盖升级，保留 `%APPDATA%/app.qingying/qingying` 的片库、历史和设置。安装程序未进行代码签名；Windows 安装与启动权限由系统正常桌面用户流程控制。
+- Android 系统使用同一包名和签名时覆盖安装并保留应用数据；无法覆盖不同签名的包，且不允许降级。Windows Inno Setup 安装程序以 `CloseApplications=force` 关闭占用文件的清影进程，不自动重启旧进程，安装完成后通过 `[Run]` 启动新版本；`AppId=QingyingWindows` 和同一默认安装目录使安装程序覆盖升级，保留 `%APPDATA%/app.qingying/qingying` 的片库、历史和设置。安装程序未进行代码签名；Windows 安装与启动权限由系统正常桌面用户流程控制。
 
 ## 发布新版本的约定
 
