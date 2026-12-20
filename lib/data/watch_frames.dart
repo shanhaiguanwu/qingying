@@ -74,7 +74,24 @@ class WatchFrames {
     // 先写临时文件再改名，避免读到写了一半的图。
     final tmp = File('${target.path}.tmp');
     await tmp.writeAsBytes(bytes, flush: true);
-    await tmp.rename(target.path);
+    if (Platform.isWindows && await target.exists()) {
+      // Windows 不允许 rename 用新文件直接替换已有目标。先把旧帧移到
+      // 备份名，替换失败时恢复，避免第二次保存静默留下旧封面。
+      final backup = File('${target.path}.bak');
+      if (await backup.exists()) await backup.delete();
+      await target.rename(backup.path);
+      try {
+        await tmp.rename(target.path);
+        await backup.delete();
+      } catch (_) {
+        if (!await target.exists() && await backup.exists()) {
+          await backup.rename(target.path);
+        }
+        rethrow;
+      }
+    } else {
+      await tmp.rename(target.path);
+    }
     await _prune(dir);
   }
 

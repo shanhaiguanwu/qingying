@@ -47,9 +47,12 @@ void main() {
     expect((await WatchFrames.file('s', 'b'))!.lengthSync(), 1);
     expect((await WatchFrames.file('t', 'a'))!.lengthSync(), 1);
 
-    // 同一影片再次保存会覆盖旧帧。
+    // 同一影片再次保存会覆盖旧帧，不能留下临时文件或旧内容。
     await WatchFrames.save('s', 'a', Uint8List.fromList([9, 9]));
-    expect(await (await WatchFrames.file('s', 'a'))!.readAsBytes(), [9, 9]);
+    final overwritten = await WatchFrames.file('s', 'a');
+    expect(await overwritten!.readAsBytes(), [9, 9]);
+    expect(await File('${overwritten.path}.tmp').exists(), isFalse);
+    expect(await File('${overwritten.path}.bak').exists(), isFalse);
 
     await WatchFrames.remove('s', 'a');
     expect(await WatchFrames.file('s', 'a'), isNull);
