@@ -65,7 +65,7 @@
 
 ### Windows 1.1.0.24（2026-12-20）
 
-- 标签 [`qingying-windows-v1.1.0-24`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-24)，已设为 Latest；versionName `1.1.0`，构建号 `24`，对外显示 `1.1.0.24`。
+- 标签 [`qingying-windows-v1.1.0-24`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-24) 指向 `0a93a699ecff4a7be9bf30d19dbbd4be68a172db`，Release id `489994618`，已设为 Latest；versionName `1.1.0`，构建号 `24`，对外显示 `1.1.0.24`。
 - `dist/Qingying-1.1.0-windows-x64-setup.exe`：28,959,821 字节，SHA-256 `505de8a10dc4577ac4aa75a6eaa5530871ae319ead1081659c555d3c49790d70`；`SHA256SUMS.txt` 104 字节，`THIRD-PARTY-NOTICES.txt` 1384 字节。安装程序未做代码签名。
 - `windows/release/build.ps1` 去掉 `--dart-define=PUBLIC_BUILD=true`，改为必带 `--dart-define-from-file=.local/original-defines.json`，恢复 Windows 版「大师兄」片源。`flutter analyze` 无问题；`flutter test` 213 项通过、2 项跳过；静默安装/启动/卸载通过，`FileVersion`/`ProductVersion` 为 `1.1.0+24`。详见 [WINDOWS-RELEASE-24.md](WINDOWS-RELEASE-24.md)。
 
