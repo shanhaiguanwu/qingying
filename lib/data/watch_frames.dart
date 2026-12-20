@@ -17,6 +17,10 @@ class WatchFrames {
   /// 最多保留的帧数，超出后按修改时间删掉最旧的。
   static const keep = 40;
 
+  /// 每次删除/清空都递增，供异步补帧在保存前确认结果未过期。
+  static int _revision = 0;
+  static int get revision => _revision;
+
   static Future<Directory> _directory() async {
     final base = root ?? await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(base.path, 'watch-frames'));
@@ -96,6 +100,7 @@ class WatchFrames {
   }
 
   static Future<void> remove(String source, String filmId) async {
+    _revision++;
     try {
       final dir = await _directory();
       final f = File(p.join(dir.path, _name(source, filmId)));
@@ -104,6 +109,7 @@ class WatchFrames {
   }
 
   static Future<void> clear() async {
+    _revision++;
     try {
       final dir = await _directory();
       await for (final e in dir.list()) {

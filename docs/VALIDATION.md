@@ -1,5 +1,10 @@
 # 验证记录
 
+## 继续观看按进度补帧（2026-12-20）
+
+- 首页「继续观看」没有缓存帧的卡片按观看记录 `line/episode/positionMs` 后台解析并抓帧（只对观看记录的视频）；单并发、同进度去重、静默失败回退。`WatchFrames.revision` 与 `LibraryStore.deleteHistory/clearHistory` 保证删除观看记录同步删除帧。
+- `flutter analyze` 无问题；`flutter test` 218 项通过、2 项跳过。详见 [WATCH-FRAME-BACKFILL.md](../verification/WATCH-FRAME-BACKFILL.md)。未在真机验证实际网络视频抓帧（ADB 设备不在线）。
+
 ## Windows 1.1.0.24 发布验证（2026-12-20）
 
 - `pubspec.yaml` 的 Windows version 23→24，`lib/app_version.dart` 的 `appVersionCode` 23→24；对外显示 `1.1.0.24`。`windows/release/build.ps1` 去掉 `--dart-define=PUBLIC_BUILD=true`，改为必带 `--dart-define-from-file=.local/original-defines.json`，恢复「大师兄」片源。

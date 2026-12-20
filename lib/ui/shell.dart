@@ -13,6 +13,7 @@ import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
 import '../data/release_update.dart';
 import '../data/watch_frames.dart';
+import '../data/watch_frame_backfill.dart';
 import '../data/original_catalog.dart';
 import '../platform/native_bridge.dart';
 import 'movie_page.dart';
@@ -705,6 +706,7 @@ class _BrowsePageState extends State<BrowsePage>
               separatorBuilder: (_, _) => SizedBox(width: compact ? 12 : 14),
               itemBuilder: (context, i) => _ContinueCard(
                 entry: list[i],
+                app: widget.app,
                 source: widget.app.sourceId,
                 width: cardWidth,
                 gap: gap,
@@ -741,11 +743,13 @@ class _BrowsePageState extends State<BrowsePage>
 
 class _ContinueCard extends StatelessWidget {
   final WatchEntry entry;
+  final AppState app;
   final String source;
   final double width, gap, titleSize, metaSize;
   final VoidCallback onTap;
   const _ContinueCard({
     required this.entry,
+    required this.app,
     required this.source,
     required this.width,
     required this.gap,
@@ -777,7 +781,12 @@ class _ContinueCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            WatchThumb(film, source: source, progress: progress),
+            WatchThumb(
+              film,
+              source: source,
+              progress: progress,
+              onMissingFrame: () => WatchFrameBackfill.request(app, entry),
+            ),
             SizedBox(height: gap),
             Text(
               film.title,
@@ -1121,6 +1130,10 @@ class _LibraryPageState extends State<LibraryPage> {
                               w.film,
                             );
                             WatchFrames.remove(widget.app.sourceId, w.film.id);
+                            WatchFrameBackfill.forget(
+                              widget.app.sourceId,
+                              w.film.id,
+                            );
                           },
                           icon: const Icon(Icons.close, size: 18),
                         ),
@@ -1613,6 +1626,7 @@ class SettingsPage extends StatelessWidget {
               if (yes == true) {
                 await app.library.clearHistory();
                 await WatchFrames.clear();
+                WatchFrameBackfill.forgetAll();
                 if (context.mounted) message(context, '观看历史已清空');
               }
             },

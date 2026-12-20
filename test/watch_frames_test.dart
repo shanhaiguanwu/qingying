@@ -4,7 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qingying/data/library_store.dart';
 import 'package:qingying/data/watch_frames.dart';
+import 'package:qingying/domain/models.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart' show inMemoryDatabasePath;
 
 Future<Uint8List> solid(Color color) async {
   final recorder = ui.PictureRecorder();
@@ -90,5 +93,23 @@ void main() {
     expect(await WatchFrames.isMostlyBlack(await solid(const Color(0xFFFFFFFF))), isFalse);
     // 解码不了就不拦，交给显示层回退。
     expect(await WatchFrames.isMostlyBlack(Uint8List.fromList([1, 2, 3])), isFalse);
+  });
+
+  test('删除观看记录和清空观看历史都同步删除帧内容', () async {
+    final library = await LibraryStore.open(databasePath: inMemoryDatabasePath);
+    addTearDown(library.db.close);
+    const film = Film(id: 'film-1', title: '测试');
+    await library.remember('s', film, 0, 0, 1000, 2000);
+    await WatchFrames.save('s', film.id, Uint8List.fromList([1, 2, 3]));
+    expect(await WatchFrames.file('s', film.id), isNotNull);
+
+    await library.deleteHistory('s', film);
+    expect(await WatchFrames.file('s', film.id), isNull);
+
+    await library.remember('s', film, 0, 0, 1000, 2000);
+    await WatchFrames.save('s', film.id, Uint8List.fromList([4, 5, 6]));
+    expect(await WatchFrames.file('s', film.id), isNotNull);
+    await library.clearHistory();
+    expect(await WatchFrames.file('s', film.id), isNull);
   });
 }

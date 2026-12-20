@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -340,11 +341,14 @@ class WatchThumb extends StatefulWidget {
   final Film film;
   final String source;
   final double progress;
+  /// 只在「继续观看」传入：没有缓存帧时，按观看记录进度后台补一帧。
+  final Future<bool> Function()? onMissingFrame;
   const WatchThumb(
     this.film, {
     super.key,
     required this.source,
     this.progress = 0,
+    this.onMissingFrame,
   });
 
   @override
@@ -354,6 +358,7 @@ class WatchThumb extends StatefulWidget {
 class _WatchThumbState extends State<WatchThumb> {
   File? _frame;
   DateTime? _stamp;
+  bool _requested = false;
 
   @override
   void initState() {
@@ -365,9 +370,11 @@ class _WatchThumbState extends State<WatchThumb> {
   void didUpdateWidget(WatchThumb oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.film.id != widget.film.id ||
-        oldWidget.source != widget.source) {
+        oldWidget.source != widget.source ||
+        oldWidget.progress != widget.progress) {
       _frame = null;
       _stamp = null;
+      _requested = false;
       _load();
     }
   }
@@ -385,6 +392,19 @@ class _WatchThumbState extends State<WatchThumb> {
       _frame = file;
       _stamp = stamp;
     });
+    _requestFrameIfMissing();
+  }
+
+  void _requestFrameIfMissing() {
+    final fetch = widget.onMissingFrame;
+    if (_frame != null || fetch == null || _requested) return;
+    _requested = true;
+    unawaited(
+      fetch().then((saved) async {
+        if (!mounted || !saved) return;
+        await _load();
+      }),
+    );
   }
 
   @override

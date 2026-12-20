@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../domain/models.dart';
 import 'direct_catalog.dart';
 import 'original_catalog.dart';
+import 'watch_frames.dart';
 
 class LibraryStore extends ChangeNotifier {
   final Database db;
@@ -189,11 +190,13 @@ class LibraryStore extends ChangeNotifier {
 
   Future<void> clearHistory() async {
     await db.delete('history');
+    await WatchFrames.clear();
     notifyListeners();
   }
 
   Future<void> deleteHistory(String source, Film f) async {
     await db.delete('history', where: 'key=?', whereArgs: [key(source, f)]);
+    await WatchFrames.remove(source, f.id);
     notifyListeners();
   }
 }
