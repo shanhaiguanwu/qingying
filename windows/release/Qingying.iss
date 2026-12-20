@@ -33,6 +33,7 @@ Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 Name: "{autoprograms}\清影"; Filename: "{app}\qingying.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\清影"; Filename: "{app}\qingying.exe"; WorkingDir: "{app}"
 
 [Run]
-Filename: "{app}\qingying.exe"; WorkingDir: "{app}"; Flags: nowait skipifsilent
+Filename: "{app}\qingying.exe"; WorkingDir: "{app}"; Flags: nowait
