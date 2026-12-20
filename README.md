@@ -24,7 +24,7 @@
 
 ### 当前状态
 
-当前正式版为 [Android 1.1.0（第 26 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-26) 和 [Windows 1.1.0（第 22 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22)。两个平台独立编号。Android 本次提高了构建号，已安装第 22 至 25 版的用户也可以覆盖升级。
+当前正式版为 [Android 1.1.0（第 27 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-27) 和 [Windows 1.1.0（第 22 版）](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22)。两个平台独立编号。Android 第 27 版新增片源配置一键导出 / 导入。
 
 第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 默认使用多源直连并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
@@ -61,11 +61,11 @@
 
 | 平台 | 下载与安装 | 功能范围 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [Android 第 26 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-26/qingying-1.1.0-26-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-26) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
+| Android 7.0 及以上 | [Android 第 27 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-27/qingying-1.1.0-27-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-27) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
 | Windows 10/11 x64 | [Windows 第 22 版安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-22/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
-- **Android** 已安装第 21 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载第 26 版 APK。覆盖安装要求包名和签名一致，请勿先卸载。
+- **Android** 已安装第 21 至 26 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载第 27 版 APK。覆盖安装要求包名和签名一致，请勿先卸载。
 - **Windows** 请安装到原目录。交互安装完成后会重新打开应用，静默安装不会自动启动。当前 Windows 安装包和 Android public.10 从空片源启动。历史和收藏按片源区分。
 
 ### Android 日常使用
@@ -88,7 +88,7 @@
     flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
     flutter build apk --release
 
-Android 发布版本以 `android/version.properties` 为准，Windows 发布版本以 `pubspec.yaml` 为准，两者独立维护。发布 Android 更新前同时更新版本文件的两行（与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release` 构建 universal APK；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖。Android GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-26`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+Android 发布版本以 `android/version.properties` 为准，Windows 发布版本以 `pubspec.yaml` 为准，两者独立维护。发布 Android 更新前同时更新版本文件的两行（与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release` 构建 universal APK；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖。Android GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-27`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ### 原片源本地配置
 
