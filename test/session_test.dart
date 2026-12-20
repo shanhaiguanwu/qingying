@@ -62,6 +62,8 @@ void main() {
     expect(find.text('内容片源'), findsNothing);
     await tester.tap(find.text('管理资源站'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('自定义片源'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('自定义片源'));
     await tester.pumpAndSettle();
     expect(find.text('接口地址'), findsOneWidget);
@@ -69,8 +71,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('管理资源站'));
     await tester.pumpAndSettle();
-    for (final name in ['量子资源', '暴风资源']) {
-      await tester.tap(find.text(name));
+    for (final site in resourceSites.where((s) => s.code != 'bfzym3u8')) {
+      await tester.ensureVisible(find.text(site.name));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(site.name));
       await tester.pumpAndSettle();
     }
     await tester.tap(find.text('保存'));

@@ -15,6 +15,9 @@ const directSource = SourceConfig(
 
 class ResourceSite {
   final String code, name;
+
+  /// 可以是主机名（补全为 `https://<host>/api.php/provide/vod/`），也可以是
+  /// 完整 API 地址（例如带 `/from/<code>/` 的轻量入口或 HTTP 源）。
   final List<String> hosts;
   const ResourceSite(this.code, this.name, this.hosts);
 }
@@ -22,7 +25,31 @@ class ResourceSite {
 const resourceSites = [
   ResourceSite('lzm3u8', '量子资源', ['lzzyapi.com']),
   ResourceSite('bfzym3u8', '暴风资源', ['apibfzy.com']),
+  ResourceSite('jinyingm3u8', '金鹰资源', [
+    'http://jyzyapi.com/provide/vod/from/jinyingm3u8',
+    'https://jyzyapi.com/provide/vod/from/jinyingm3u8',
+  ]),
+  ResourceSite('slm3u8', '森林资源', [
+    'http://slapibf.com/api.php/provide/vod',
+    'https://slapibf.com/api.php/provide/vod',
+  ]),
+  ResourceSite('sdm3u8', '闪电资源', [
+    'http://sdzyapi.com/api.php/provide/vod',
+    'https://sdzyapi.com/api.php/provide/vod',
+  ]),
+  ResourceSite('zuidam3u8', '最大资源', [
+    'http://zuidazy.me/api.php/provide/vod/',
+    'https://api.zuidapi.com/api.php/provide/vod',
+  ]),
 ];
+
+String _siteEndpoint(String host) {
+  final value = host.trim();
+  if (value.startsWith('http://') || value.startsWith('https://')) {
+    return value.endsWith('/') ? value : '$value/';
+  }
+  return 'https://$value/api.php/provide/vod/';
+}
 
 String directId(Film film) {
   final year = film.year.trim();
@@ -107,10 +134,7 @@ class DirectCatalog extends CatalogProvider {
       _providers[site] = [
         for (final host in site.hosts)
           MacCmsProvider(
-            SourceConfig(
-              name: site.name,
-              endpoint: 'https://$host/api.php/provide/vod/',
-            ),
+            SourceConfig(name: site.name, endpoint: _siteEndpoint(host)),
             client: http,
           ),
       ];

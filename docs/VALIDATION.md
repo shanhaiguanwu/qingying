@@ -1,5 +1,10 @@
 # 验证记录
 
+## 直连源低延迟候选筛选（2026-12-20）
+
+- 从公开 LibreTV 点播源（81 条）和 MacCMS 列表中粗筛 42 个 `code:1` 候选；详情页 5 轮中位：金鹰 0.16s、森林 0.50s、最大 0.57s、闪电 0.82s（当前量子 1.38s、暴风 1.21s），均 5/5 成功。
+- `resourceSites` 加入金鹰（`jinyingm3u8`）、森林（`slm3u8`）、闪电（`sdm3u8`）、最大（`zuidam3u8`），各带 HTTP 主入口与 HTTPS 备用；`ResourceSite.hosts` 支持完整 API URL（`_siteEndpoint`）。`flutter analyze` 无问题；`flutter test` 220 项通过、2 项跳过。详见 [DIRECT-CATALOG-CANDIDATES.md](../verification/DIRECT-CATALOG-CANDIDATES.md)。
+
 ## Android 1.1.0.30 与 Windows 1.1.0.26 发布验证（2026-12-20）
 
 - Android 构建号 29→30、Windows 25→26；对外显示 `1.1.0.30` / `1.1.0.26`。本版包含直连源清理与超时修复。

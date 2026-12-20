@@ -27,22 +27,56 @@ Map<String, dynamic> row(
       (episodes ??
           r'第01集$https://film.test/a.m3u8#广告$https://ad.test/ad.mp4#第二集$https://ad.test/a.html'),
 };
+const _newSiteCodes = {'jinyingm3u8', 'slm3u8', 'sdm3u8', 'zuidam3u8'};
+
 DirectCatalog catalog(
   Future<Map<String, dynamic>> Function(RequestOptions) reply, {
   Set<String> disabled = const {'xiguam3u8'},
 }) => DirectCatalog(
   filterAds: () => true,
-  disabled: disabled,
+  disabled: {...disabled, ..._newSiteCodes},
   client: Dio()..httpClientAdapter = FixtureAdapter(reply),
 );
 
 void main() {
-  test('直连资源站只保留实测可用的主机', () {
-    expect(resourceSites.map((s) => s.code), ['lzm3u8', 'bfzym3u8']);
+  test('直连资源站只保留实测可用的源并加入低延迟候选', () {
+    expect(resourceSites.map((s) => s.code), [
+      'lzm3u8',
+      'bfzym3u8',
+      'jinyingm3u8',
+      'slm3u8',
+      'sdm3u8',
+      'zuidam3u8',
+    ]);
+    expect(resourceSites[0].hosts, ['lzzyapi.com']);
+    expect(resourceSites[1].hosts, ['apibfzy.com']);
     expect(
-      resourceSites.expand((s) => s.hosts).toList(),
-      ['lzzyapi.com', 'apibfzy.com'],
+      resourceSites[2].hosts,
+      contains('http://jyzyapi.com/provide/vod/from/jinyingm3u8'),
     );
+  });
+
+  test('新候选的完整 HTTP 入口不会被再拼成 https 地址', () async {
+    final seen = <Uri>[];
+    final p = DirectCatalog(
+      filterAds: () => true,
+      disabled: const {'lzm3u8', 'bfzym3u8'},
+      client: Dio()
+        ..httpClientAdapter = FixtureAdapter((o) async {
+          seen.add(o.uri);
+          return {'list': <dynamic>[]};
+        }),
+    );
+    await p.browse();
+    final hosts = seen.map((u) => u.host).toSet();
+    expect(hosts, containsAll(['jyzyapi.com', 'slapibf.com', 'sdzyapi.com']));
+    final httpJinYing = seen.where(
+      (u) => u.scheme == 'http' && u.host == 'jyzyapi.com',
+    );
+    expect(httpJinYing, isNotEmpty);
+    for (final u in httpJinYing) {
+      expect(u.path, '/provide/vod/from/jinyingm3u8/');
+    }
   });
 
   test('刚查到的同一影片复用线路，故障恢复仍重新请求详情', () async {
