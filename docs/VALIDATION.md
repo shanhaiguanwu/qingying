@@ -1,5 +1,10 @@
 # 验证记录
 
+## 直连源主机表与超时修复验证（2026-12-20）
+
+- `resourceSites` 仅保留 `lzzyapi.com`（量子资源）、`apibfzy.com`（暴风资源）；移除已实测失效的 `cj.lziapi.com`、`bfzyapi.com` 与整个西瓜资源（证书过期/反诈页/NXDOMAIN）。
+- `DirectCatalog` connectTimeout 4→2s、receiveTimeout 5→12s、sendTimeout 2s，`_collect` 总 deadline 7→12s；host 并发尝试、失败退避 5/10/20/40 秒（不再 45 秒硬锁）、全查询 1.2/1.5 秒 grace。`flutter analyze` 无问题；`flutter test` 219 项通过、2 项跳过。详见 [DIRECT-CATALOG-FIX.md](../verification/DIRECT-CATALOG-FIX.md)。
+
 ## Android 1.1.0.29 与 Windows 1.1.0.25 发布验证（2026-12-20）
 
 - Android 构建号 28→29、Windows 24→25；对外显示 `1.1.0.29` / `1.1.0.25`。本版包含继续观看按进度后台补帧与删除观看记录同步删帧。

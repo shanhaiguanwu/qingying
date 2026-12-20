@@ -20,12 +20,8 @@ class ResourceSite {
 }
 
 const resourceSites = [
-  ResourceSite('lzm3u8', '量子资源', ['lzzyapi.com', 'cj.lziapi.com']),
-  ResourceSite('bfzym3u8', '暴风资源', ['apibfzy.com', 'bfzyapi.com']),
-  ResourceSite('xiguam3u8', '西瓜资源', [
-    'caiji.xgzyapi.com',
-    'beiyong.xiguazyapi.com',
-  ]),
+  ResourceSite('lzm3u8', '量子资源', ['lzzyapi.com']),
+  ResourceSite('bfzym3u8', '暴风资源', ['apibfzy.com']),
 ];
 
 String directId(Film film) {
@@ -43,6 +39,7 @@ class DirectCatalog extends CatalogProvider {
   final bool Function() filterAds;
   final Map<ResourceSite, List<MacCmsProvider>> _providers = {};
   final Map<String, DateTime> _failed = {};
+  final Map<String, int> _failures = {};
   final Map<String, String> status = {};
   Set<String> get enabledSites => _providers.keys.map((s) => s.code).toSet();
   Future<void> probeSite(ResourceSite site) async {
@@ -61,7 +58,8 @@ class DirectCatalog extends CatalogProvider {
     return age != null && age.elapsed < const Duration(minutes: 2);
   }
 
-  static const _timeout = Duration(seconds: 7);
+  static const _timeout = Duration(seconds: 12);
+  static const _failBackoffSeconds = [5, 10, 20, 40];
   static const _groups = [
     '电影',
     '剧集',
@@ -98,8 +96,9 @@ class DirectCatalog extends CatalogProvider {
         client ??
         Dio(
           BaseOptions(
-            connectTimeout: const Duration(seconds: 4),
-            receiveTimeout: const Duration(seconds: 5),
+            connectTimeout: const Duration(seconds: 2),
+            receiveTimeout: const Duration(seconds: 12),
+            sendTimeout: const Duration(seconds: 2),
             followRedirects: false,
           ),
         );
@@ -182,6 +181,90 @@ class DirectCatalog extends CatalogProvider {
     );
   }
 
+  void _markFailed(String url) {
+    final failures = (_failures[url] ?? 0) + 1;
+    _failures[url] = failures;
+    final index = failures > _failBackoffSeconds.length
+        ? _failBackoffSeconds.length - 1
+        : failures - 1;
+    _failed[url] = DateTime.now().add(
+      Duration(seconds: _failBackoffSeconds[index]),
+    );
+  }
+
+  Future<({MacCmsProvider provider, CatalogPage page})?> _tryProvider(
+    ResourceSite site,
+    MacCmsProvider p, {
+    String category = '',
+    String query = '',
+    int page = 1,
+    Film? target,
+  }) async {
+    try {
+      final url = p.config.endpoint;
+      String type = '';
+      if (category.isNotEmpty) {
+        final map = _categoryIds[url] ??= {
+          for (final c in await p.categories())
+            _aliases[c.name] ?? c.name: c.id,
+        };
+        if (!map.containsKey(category)) {
+          return (provider: p, page: const CatalogPage([], 1, 1));
+        }
+        type = map[category]!;
+      }
+      final known = target?.lines
+          .where((l) => l.metadata['code'] == site.code)
+          .firstOrNull
+          ?.metadata['siteId'];
+      CatalogPage result;
+      if (target != null && known is String && known.isNotEmpty) {
+        if (_isFresh(target)) {
+          final line = target.lines.firstWhere(
+            (l) => l.metadata['code'] == site.code,
+          );
+          return (
+            provider: p,
+            page: CatalogPage(
+              [
+                target.withLines([line]),
+              ],
+              1,
+              1,
+            ),
+          );
+        }
+        Film? item;
+        try {
+          item = await p.detail(Film(id: known, title: target.title));
+        } on FormatException {
+          // A site can renumber or remove a listing without going offline.
+        }
+        final mappedItem = item == null ? null : _map(site, item);
+        if (mappedItem == null || !sameRecoveryFilm(target, mappedItem)) {
+          result = await p.browse(query: query);
+        } else {
+          result = CatalogPage([item!], 1, 1);
+        }
+      } else {
+        result = await p.browse(category: type, query: query, page: page);
+      }
+      final mapped = result.items
+          .map((item) => _map(site, item))
+          .whereType<Film>()
+          .toList();
+      _failed.remove(url);
+      _failures.remove(url);
+      return (provider: p, page: CatalogPage(mapped, page, result.pages));
+    } on TypeError {
+      _markFailed(p.config.endpoint);
+      return null;
+    } on Exception {
+      _markFailed(p.config.endpoint);
+      return null;
+    }
+  }
+
   Future<CatalogPage?> _load(
     ResourceSite site, {
     bool force = false,
@@ -204,70 +287,38 @@ class DirectCatalog extends CatalogProvider {
       return null;
     }
     final choices = force || available.isEmpty ? providers : available;
+    if (choices.isEmpty) return null;
+
+    final winner = Completer<({MacCmsProvider provider, CatalogPage page})?>();
+    var pending = choices.length;
     for (final p in choices) {
-      try {
-        final url = p.config.endpoint;
-        String type = '';
-        if (category.isNotEmpty) {
-          final map = _categoryIds[url] ??= {
-            for (final c in await p.categories())
-              _aliases[c.name] ?? c.name: c.id,
-          };
-          if (!map.containsKey(category)) return const CatalogPage([], 1, 1);
-          type = map[category]!;
-        }
-        final known = target?.lines
-            .where((l) => l.metadata['code'] == site.code)
-            .firstOrNull
-            ?.metadata['siteId'];
-        CatalogPage result;
-        if (target != null && known is String && known.isNotEmpty) {
-          if (_isFresh(target)) {
-            final line = target.lines.firstWhere(
-              (l) => l.metadata['code'] == site.code,
-            );
-            return CatalogPage(
-              [
-                target.withLines([line]),
-              ],
-              1,
-              1,
-            );
-          }
-          Film? item;
-          try {
-            item = await p.detail(Film(id: known, title: target.title));
-          } on FormatException {
-            // A site can renumber or remove a listing without going offline.
-          }
-          final mappedItem = item == null ? null : _map(site, item);
-          if (mappedItem == null || !sameRecoveryFilm(target, mappedItem)) {
-            result = await p.browse(query: query);
-          } else {
-            result = CatalogPage([item!], 1, 1);
-          }
-        } else {
-          result = await p.browse(category: type, query: query, page: page);
-        }
-        final mapped = result.items
-            .map((item) => _map(site, item))
-            .whereType<Film>()
-            .toList();
-        _failed.remove(url);
-        status[site.code] = p == providers.first ? '主站可用' : '备用站可用';
-        return CatalogPage(mapped, page, result.pages);
-      } on TypeError {
-        _failed[p.config.endpoint] = DateTime.now().add(
-          const Duration(seconds: 45),
-        );
-      } on Exception {
-        _failed[p.config.endpoint] = DateTime.now().add(
-          const Duration(seconds: 45),
-        );
-      }
+      unawaited(
+        _tryProvider(
+              site,
+              p,
+              category: category,
+              query: query,
+              page: page,
+              target: target,
+            )
+            .then((result) {
+              if (result != null && !winner.isCompleted) {
+                winner.complete(result);
+              }
+            })
+            .whenComplete(() {
+              pending--;
+              if (pending == 0 && !winner.isCompleted) winner.complete(null);
+            }),
+      );
     }
-    status[site.code] = '暂不可用';
-    return null;
+    final result = await winner.future;
+    if (result == null) {
+      status[site.code] = '暂不可用';
+      return null;
+    }
+    status[site.code] = result.provider == providers.first ? '主站可用' : '备用站可用';
+    return result.page;
   }
 
   Future<List<CatalogPage>> _collect({
@@ -294,13 +345,16 @@ class DirectCatalog extends CatalogProvider {
             if (result != null) {
               pages[site] = result;
               if (!waitForAll &&
-                  (target != null || (query.isEmpty && category.isEmpty)) &&
                   result.items.any(
                     (f) => target == null || sameRecoveryFilm(target, f),
                   )) {
                 final fresh = target != null && _isFresh(target);
                 grace ??= Timer(
-                  Duration(milliseconds: fresh ? 350 : 1200),
+                  Duration(
+                    milliseconds: fresh
+                        ? 350
+                        : (query.isEmpty && category.isEmpty ? 1200 : 1500),
+                  ),
                   finish,
                 );
               }

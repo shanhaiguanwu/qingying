@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('管理资源站'));
     await tester.pumpAndSettle();
-    for (final name in ['量子资源', '西瓜资源', '暴风资源']) {
+    for (final name in ['量子资源', '暴风资源']) {
       await tester.tap(find.text(name));
       await tester.pumpAndSettle();
     }

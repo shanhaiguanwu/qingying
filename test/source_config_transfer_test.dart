@@ -30,7 +30,7 @@ void main() {
     final encoded = encodeSourceConfigBundle(
       const SourceConfigBundle(
         source: source,
-        disabledSites: {'xiguam3u8', 'bfzym3u8'},
+        disabledSites: {'lzm3u8', 'bfzym3u8'},
         usePrimary: false,
         autoUpdateSource: false,
       ),
@@ -40,7 +40,7 @@ void main() {
     expect(decoded.source.endpoint, source.endpoint);
     expect(decoded.source.kind, 'maccms');
     expect(decoded.source.headers, {'X-Token': 'secret'});
-    expect(decoded.disabledSites, {'xiguam3u8', 'bfzym3u8'});
+    expect(decoded.disabledSites, {'lzm3u8', 'bfzym3u8'});
     expect(decoded.usePrimary, isFalse);
     expect(decoded.autoUpdateSource, isFalse);
     expect(jsonDecode(encoded)['format'], sourceConfigTransferFormat);
@@ -81,7 +81,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final app = AppState(prefs, LibraryStore(_UnusedDatabase()));
     await app.setSource(source);
-    await prefs.setStringList('disabledSites', ['xiguam3u8']);
+    await prefs.setStringList('disabledSites', ['lzm3u8']);
     await prefs.setBool('usePrimary', false);
     await prefs.setBool('autoUpdateSource', false);
     final exported = app.exportSourceConfig();
@@ -95,7 +95,7 @@ void main() {
     expect(other.source!.endpoint, source.endpoint);
     expect(other.source!.headers, {'X-Token': 'secret'});
     expect(other.provider, isA<MacCmsProvider>());
-    expect(otherPrefs.getStringList('disabledSites'), ['xiguam3u8']);
+    expect(otherPrefs.getStringList('disabledSites'), ['lzm3u8']);
     expect(otherPrefs.getBool('usePrimary'), isFalse);
     expect(otherPrefs.getBool('autoUpdateSource'), isFalse);
   });

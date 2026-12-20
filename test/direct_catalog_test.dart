@@ -37,6 +37,14 @@ DirectCatalog catalog(
 );
 
 void main() {
+  test('直连资源站只保留实测可用的主机', () {
+    expect(resourceSites.map((s) => s.code), ['lzm3u8', 'bfzym3u8']);
+    expect(
+      resourceSites.expand((s) => s.hosts).toList(),
+      ['lzzyapi.com', 'apibfzy.com'],
+    );
+  });
+
   test('刚查到的同一影片复用线路，故障恢复仍重新请求详情', () async {
     var calls = 0;
     final p = catalog((o) async {
@@ -111,7 +119,7 @@ void main() {
       'https://film.test/a.m3u8',
     );
   });
-  test('主站数据类型异常转备用，其他站断网，停用站不访问；短期内跳过坏入口', () async {
+  test('主站数据类型异常不拖垮其他站，停用站不访问；坏入口短期退避', () async {
     final hosts = <String>[];
     final p = catalog((o) async {
       hosts.add(o.uri.host);
@@ -120,28 +128,27 @@ void main() {
           'list': [null],
         };
       }
-      if (o.uri.host == 'cj.lziapi.com') {
+      if (o.uri.host == 'apibfzy.com') {
         return {
-          'list': [row('lzm3u8')],
+          'list': [row('bfzym3u8')],
         };
       }
       throw const SocketException('offline');
     });
-    for (var n = 0; n < 2; n++) {
-      final f = (await p.browse()).items.single;
-      expect(f.lines.single.episodes.single.name, '第01集');
-      expect(f.description, '剧情简介');
-      expect(f.lines.single.episodes.single.headers, isEmpty);
-    }
+    final f = (await p.browse()).items.single;
+    expect(f.lines.single.episodes.single.name, '第01集');
+    expect(f.description, '剧情简介');
+    expect(f.lines.single.episodes.single.headers, isEmpty);
+    await p.browse();
     expect(hosts.where((h) => h == 'lzzyapi.com'), hasLength(1));
-    expect(hosts.where((h) => h == 'cj.lziapi.com'), hasLength(2));
+    expect(hosts.where((h) => h == 'apibfzy.com'), hasLength(2));
     expect(
       hosts.any(
         (h) => h.contains('xgzy') || h.contains('xigua') || h.contains('dsx'),
       ),
       false,
     );
-    expect(p.status['lzm3u8'], '备用站可用');
+    expect(p.status['bfzym3u8'], '主站可用');
   });
   test('分类 ID 分站映射，同片合并，年份、季数或演员冲突不自动合并', () async {
     final categories = <String, String>{};
