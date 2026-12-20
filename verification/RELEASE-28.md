@@ -6,7 +6,7 @@
 - 修复「大师兄」片源消失：1.1.0.26、1.1.0.27 的本地重建漏掉 `--dart-define-from-file=.local/original-defines.json`，`hasPrimaryConfig=false`，`createProvider(directSource)` 退化为纯 DirectCatalog。1.1.0.25 的 `libapp.so` 包含三组 original-defines 值，26/27 不包含；1.1.0.28 以带该参数的命令构建，确认 `libapp.so` 包含三组值，设置页显示「大师兄优先」开关且已打开。
 - 更新校验升级：改读 GitHub Releases API（过滤草稿、预发布及缺本平台资产），按构建号取最高稳定版；保留 GitHub asset 的 `sha256:` 摘要与大小，并在读取 `.sha256`、下载完成时分别比对；每次检查前重新从 `PackageManager` 读取当前版本并刷新显示；版本标签显示改为 `1.1.0.28`。
 - APK：`dist/qingying-1.1.0-28-release.apk`，107,945,309 字节，SHA-256 `0363dfd312021b9ab1c449348f5e30541bea49a8526cc83e3c15abe486c35bdb`；同名 `.sha256` 95 字节。
-- GitHub Release：[`qingying-v1.1.0-28`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28)，设为 Latest；附件 `qingying-1.1.0-28-release.apk` 与 `qingying-1.1.0-28-release.apk.sha256`。
+- GitHub Release：[`qingying-v1.1.0-28`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28)，id `489957167`，发布 `2026-12-20T11:28:56Z`，target `14dba233f8f4dd49ceb7668d0832c0bea7e6b6d8`，设为 Latest；附件 `qingying-1.1.0-28-release.apk`（API digest `sha256:0363dfd312021b9ab1c449348f5e30541bea49a8526cc83e3c15abe486c35bdb`）与 `qingying-1.1.0-28-release.apk.sha256`（95 字节）。
 
 ## 验证
 

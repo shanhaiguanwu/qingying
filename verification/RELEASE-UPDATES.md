@@ -63,6 +63,12 @@
 
 ## 正式发布与校验记录
 
+### Android 1.1.0.28（2026-12-20）
+
+- 标签 [`qingying-v1.1.0-28`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) 指向 `14dba233f8f4dd49ceb7668d0832c0bea7e6b6d8`，Release id `489957167`，已设为 Latest。包名 `app.qingying.qingying`，versionName `1.1.0`，versionCode `28`，对外显示 `1.1.0.28`。
+- `dist/qingying-1.1.0-28-release.apk`：107,945,309 字节，SHA-256 `0363dfd312021b9ab1c449348f5e30541bea49a8526cc83e3c15abe486c35bdb`；GitHub API 的 asset digest 一致，`qingying-1.1.0-28-release.apk.sha256` 95 字节。
+- 修复 1.1.0.26/27 本地重建漏 `--dart-define-from-file=.local/original-defines.json` 导致的「大师兄」片源消失；更新检查改读 GitHub Releases API 并校验 asset digest/size，版本显示改为点分数字。`flutter analyze` 无问题；`flutter test` 213 项通过、2 项跳过；真机 `2ce4377b` 覆盖安装冷启动 149 ms。详见 [RELEASE-28.md](RELEASE-28.md)。
+
 ### Android 第 27 版（2026-12-20）
 
 - 标签 [`qingying-v1.1.0-27`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-27) 指向 `47065a188a1d9bc3226ecf51277d5c0297e93c8a`，发布后为 Latest。包名 `app.qingying.qingying`，版本 `1.1.0`，构建号 `27`。
