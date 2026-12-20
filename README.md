@@ -24,7 +24,7 @@
 
 ### 当前状态
 
-当前正式版为 [Android 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) 和 [Windows 1.1.0.22](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22)。两个平台独立编号。Android 1.1.0.28 恢复「大师兄」片源，并升级 GitHub 版本校验和当前版本显示。
+当前正式版为 [Android 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) 和 [Windows 1.1.0.24](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-24)。两个平台独立编号。两个版本都恢复「大师兄」片源，并升级 GitHub 版本校验和当前版本显示。
 
 第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 默认使用多源直连并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停量子、暴风和西瓜，或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
@@ -63,10 +63,10 @@
 | --- | --- | --- |
 | Android 7.0 及以上 | [Android 1.1.0.28 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-28/qingying-1.1.0-28-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-28) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
-| Windows 10/11 x64 | [Windows 第 22 版安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-22/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
+| Windows 10/11 x64 | [Windows 1.1.0.24 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-24/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-24) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
 - **Android** 已安装第 21 至 27 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载 1.1.0.28 APK。覆盖安装要求包名和签名一致，请勿先卸载。
-- **Windows** 请安装到原目录。交互安装完成后会重新打开应用，静默安装不会自动启动。当前 Windows 安装包和 Android public.10 从空片源启动。历史和收藏按片源区分。
+- **Windows** 请安装到原目录。交互安装完成后会重新打开应用，静默安装不会自动启动。当前 Windows 安装包为本地混合版，包含「大师兄」片源。历史和收藏按片源区分。
 
 ### Android 日常使用
 
@@ -98,7 +98,7 @@ Android 发布版本以 `android/version.properties` 为准，Windows 发布版�
 
 输出位于 build/app/outputs/flutter-apk/。工程支持读取 .local/release-signing.properties 配置本地签名（字段 storeFile、storePassword、keyAlias、keyPassword，storeFile 相对工程根目录）。本次本地安装包使用新生成的清影独立签名，签名文件及密码保存在 .local/，不进入仓库；后续升级请保留并备份这些文件。未配置该文件时，工程沿用 Flutter 开发签名。
 
-### Windows x64 公开版
+### Windows x64 版
 
 在 Windows 上安装 Flutter、Visual Studio 的 C++ 桌面开发工具、Inno Setup 和 PowerShell 7。已验证 Flutter 3.47.7、Visual Studio 2022 Build Tools 与 Inno Setup 6。然后在仓库根目录运行：
 
@@ -106,7 +106,7 @@ Android 发布版本以 `android/version.properties` 为准，Windows 发布版�
 pwsh -NoProfile -File .\windows\release\build.ps1
 ```
 
-脚本读取 `pubspec.yaml` 的版本名和构建号以及 `pubspec.lock`，构建从空片源启动的公开版。安装包、`SHA256SUMS.txt` 和第三方组件说明写入 `build/windows/installer/<版本>/`。电脑端支持本地文件、视频直链、自配 MacCMS、收藏、观看历史和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。
+脚本读取 `pubspec.yaml` 的版本名和构建号以及 `pubspec.lock`，并读取 `.local/original-defines.json` 构建含「大师兄」片源的本地混合版；缺少该文件会直接报错。安装包、`SHA256SUMS.txt` 和第三方组件说明写入 `build/windows/installer/<版本>/`。电脑端支持本地文件、视频直链、自配 MacCMS、收藏、观看历史和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。
 
 Flutter 或 ISCC 未加入 PATH 时，可用 `-Flutter` 和 `-InnoSetup` 指定工具路径。Visual C++ 可再发行文件无法自动定位时，使用 `-VcRuntimeDirectory` 指向包含 x64 运行库 DLL 的目录。`-BuildNumber 11` 可复用首个 Windows 发行版的内部构建号。Windows 更新源使用独立标签 `qingying-windows-v<版本名>-<构建号>`，附件为 `Qingying-<版本名>-windows-x64-setup.exe` 和多行 `SHA256SUMS.txt`；Windows 版检查不会选中 Android APK，反之亦然。调整依赖后先更新 `pubspec.lock`，再重新打包。
 

@@ -80,6 +80,10 @@ $pubBuildMatch = [regex]::Match(
 )
 if (!$pubBuildMatch.Success) { throw 'Set a build number in pubspec.yaml version (x.y.z+build).' }
 $buildNumber = if ($PSBoundParameters.ContainsKey('BuildNumber')) { $BuildNumber } else { [int]$pubBuildMatch.Groups['build'].Value }
+$defines = Join-Path $project '.local/original-defines.json'
+if (!(Test-Path -LiteralPath $defines -PathType Leaf)) {
+    throw 'Original source configuration is missing. Restore .local/original-defines.json before packaging.'
+}
 
 Push-Location -LiteralPath $project
 try {
@@ -96,10 +100,12 @@ try {
     }
 
     # The Windows updater reads the same `version:` in pubspec.yaml that Flutter
-    # stamps into the executable and installer. Keep the public/empty-source
-    # build, but pass the release version explicitly so -BuildNumber is honored
-    # by Dart's compiled ReleaseVersion as well as by the native resources.
-    $flutterArgs = @('build', 'windows', '--release', '--no-pub', '--dart-define=PUBLIC_BUILD=true', "--build-name=$version", "--build-number=$buildNumber")
+    # stamps into the executable and installer. Pass the local hybrid original
+    # source defines exactly like the Android release build; omitting them
+    # removes the 大师兄 source. Also pass the release version explicitly so
+    # -BuildNumber is honored by Dart's compiled ReleaseVersion as well as by
+    # the native resources.
+    $flutterArgs = @('build', 'windows', '--release', '--no-pub', "--build-name=$version", "--build-number=$buildNumber", "--dart-define-from-file=$defines")
     & $Flutter @flutterArgs
     if ($LASTEXITCODE -ne 0) { throw "Windows release build failed with exit code $LASTEXITCODE." }
 

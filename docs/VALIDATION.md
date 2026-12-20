@@ -1,5 +1,11 @@
 # 验证记录
 
+## Windows 1.1.0.24 发布验证（2026-12-20）
+
+- `pubspec.yaml` 的 Windows version 23→24，`lib/app_version.dart` 的 `appVersionCode` 23→24；对外显示 `1.1.0.24`。`windows/release/build.ps1` 去掉 `--dart-define=PUBLIC_BUILD=true`，改为必带 `--dart-define-from-file=.local/original-defines.json`，恢复「大师兄」片源。
+- `flutter analyze` 无问题；`flutter test` 213 项通过、2 项跳过。`Qingying-1.1.0-windows-x64-setup.exe`：28,959,821 字节，SHA-256 `505de8a10dc4577ac4aa75a6eaa5530871ae319ead1081659c555d3c49790d70`；`SHA256SUMS.txt` 104 字节；`FileVersion`/`ProductVersion` 为 `1.1.0+24`；静默安装、启动 5 秒未退出（窗口标题「清影」）、静默卸载均通过；未签名符合预期。
+- 已上传 GitHub Release `qingying-windows-v1.1.0-24` 并设为 Latest。详见 [WINDOWS-RELEASE-24.md](../verification/WINDOWS-RELEASE-24.md)。
+
 ## Android 1.1.0.28 发布验证（2026-12-20）
 
 - Android 构建号 27→28（`android/version.properties`、`lib/app_version.dart`），`VERSION_NAME` 保持 `1.1.0`，对外显示改为点分数字 `1.1.0.28`。构建命令追加 `--dart-define-from-file=.local/original-defines.json`，恢复 1.1.0.26/27 本地重建漏掉的「大师兄」片源。
