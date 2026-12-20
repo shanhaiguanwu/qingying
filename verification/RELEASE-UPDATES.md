@@ -1,13 +1,13 @@
 # 清影应用内更新与发布记录
 
-日期：2026-12-16（Asia/Shanghai）完成 Android 实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布 Android v21。同日发布 Windows 第 21 版，2026-12-18 发布 Android 第 26 版。Android 更新器最初的开发记录来自独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
+日期：2026-12-16（Asia/Shanghai）完成 Android 实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布 Android v21。同日发布 Windows 第 21 版，2026-12-18 发布 Android 第 26 版，2026-12-20 用最新 `main` 重建并替换 Android 第 26 版附件，并发布 Windows 第 22 版。Android 更新器最初的开发记录来自独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
 
 ## 结论与发布状态
 
 - 在 Android 和 Windows 的“我的 → 更新”加入 **应用更新** 和 **更新通道**。应用启动后静默检查一次 GitHub Release；手动检查在可下载、已是最新或上次失败时都会重新请求，检查中则共用当前请求。默认先走国内镜像 `gh-proxy.com`，失败时自动回退 GitHub 官方直连；可切换官方直连或自定义 http(s) 镜像前缀。
 - 发现更高版本时，在应用内查看版本说明、下载安装包、显示进度、取消或关闭弹窗继续当前进程内的下载。网络中断或进程重启后可重试续传（取决于更新源是否支持 Range）；下载完成后核对 SHA-256，校验通过的待安装包重启后仍可恢复。Android 安装前由系统验证应用签名；Windows 运行 Inno Setup 安装程序，关闭占用文件的旧进程，交互安装后重新打开新版本，静默安装时跳过启动。
 - [Android 1.1.0+26](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-26) 提供通用 APK 和同名 `.sha256`。第 20 版及更早版本需手动升级。第 26 版的构建号高于第 22 至 25 版，覆盖安装仍要求包名、签名一致。
-- [Windows 1.1.0+21](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-21) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明。
+- [Windows 1.1.0+22](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-22) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明；上一版 [Windows 1.1.0+21](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-21) 仍可下载。
 - 本功能是**应用启动时的主动检查 + 设置内手动检查**，不是 GitHub webhook、服务端推送或后台常驻轮询。**没有 Android 前台服务、WorkManager 或系统通知续传**：关闭弹窗只保持当前应用进程内的下载；退出应用或系统回收进程会中断，之后只有用户再次点击下载才会重试。
 
 ## 行为与实现
@@ -17,7 +17,7 @@
 - 仓库固定为 `shanhaiguanwu/qingying`。Android Release 标签必须是 `qingying-v<主>.<次>.<修订>-<build>`，对应资产为 `qingying-<主>.<次>.<修订>-<build>-release.apk` 和同名的 `.apk.sha256`。Windows Release 标签必须是 `qingying-windows-v<主>.<次>.<修订>-<build>`，对应资产为 `Qingying-<主>.<次>.<修订>-windows-x64-setup.exe` 和多行 `SHA256SUMS.txt`（安装程序版本名 `1.1.0`，但标签保留构建号 `-21`）。两个平台分别筛选自己的标签，Windows 优先排列的 Release 不会遮住 Android，反之亦然。资产地址由固定仓库和已校验标签生成，不采用 Atom 中嵌入的下载链接。
 - 读取 `https://github.com/shanhaiguanwu/qingying/releases.atom`；每次请求附加 `?qingying=<毫秒时间戳>` 避免缓存。选择 Atom 中第一条适用于当前平台、标签格式有效的 Release，标题和正文用于界面说明（正文转为纯文本并限制 2000 字）。没有适用于当前平台的 Release 时，错误明确写“还没有可用的 Android/Windows 发布版本”。
 - `versionCode`/构建号优先比较，避免版本名更高而构建号更低时错误升级。Android 启动时通过原生通道读取已安装 APK 的 `PackageManager` 版本名和 `versionCode`，实际设备版本优先于编译常量。Windows 使用 Flutter 编译期 `appBuildName`/`appBuildNumber`，构建脚本传入 `pubspec.yaml` 的版本名和构建号；`lib/app_version.dart` 的 Android 回退常量须与 `android/version.properties` 对齐，Windows 默认常量与 `pubspec.yaml` 对齐，测试会检查两套值。
-- `android/app/build.gradle.kts` 直接读取 `android/version.properties` 设置 Android 的 `versionName`/`versionCode`，不再从共享 `pubspec.yaml` 取 Android 版本。`pubspec.yaml` 的版本属于 Windows；当前 Android 为 `1.1.0+26`，Windows 为 `1.1.0+21`。Windows 安装程序将 `AppVersion` 写成 `<版本名>+<构建号>`，可执行文件 `FileVersion`/`ProductVersion` 也为 `1.1.0+21`。
+- `android/app/build.gradle.kts` 直接读取 `android/version.properties` 设置 Android 的 `versionName`/`versionCode`，不再从共享 `pubspec.yaml` 取 Android 版本。`pubspec.yaml` 的版本属于 Windows；当前 Android 为 `1.1.0+26`，Windows 为 `1.1.0+22`。Windows 安装程序将 `AppVersion` 写成 `<版本名>+<构建号>`，可执行文件 `FileVersion`/`ProductVersion` 也为 `1.1.0+22`。
 - **只发布 universal APK。** Flutter 的 `--split-per-abi` 会给各 ABI 的 `versionCode` 加 `1000 × ABI 偏移`，与 Release 标签中的通用构建号不一致，设备会把自己判断为比更新源更新。Gradle 配置阶段检测到 `split-per-abi=true` 就拒绝构建并提示改用 `flutter build apk --release`。本地 Release 夹具可用 Gradle 属性 `qingyingVersionName`/`qingyingVersionCode` 临时覆盖版本，例如 `flutter build apk --release --android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220`；这只用于夹具，不要归档为发行包。
 - 发布前必须保证标签、资产名、安装包内版本名/构建号和更新源一致。Android `.sha256` 是 `<64位十六进制>  <资产文件名>`，也接受大小写十六进制和可选的 `*`。Windows `SHA256SUMS.txt` 可包含多行；Windows 更新器会校验所有行格式，并只选择文件名与当前 setup 完全相同的条目，不会误拿其他资产的哈希。
 
@@ -62,12 +62,19 @@
 
 ## 正式发布与校验记录
 
-### Android 第 26 版（2026-12-18）
+### Android 第 26 版（2026-12-18 首发，2026-12-20 重建）
 
-- 标签 [`qingying-v1.1.0-26`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-26) 指向 `ef3786a1bf59fc4bf0595c0cef167d103270dbf3`，发布时标记为 Latest。包名 `app.qingying.qingying`，版本 `1.1.0`，构建号 `26`。
-- `qingying-1.1.0-26-release.apk` 共 106,682,421 字节，SHA-256 为 `ad0d0dc180d4dcca9f0bf19865eb07c4ac46d10ee60ae17135968176e120ab25`。GitHub 返回的 APK 和校验文件摘要分别与本地文件一致。
-- APK 签名证书与第 21 版一致，`zipalign` 的 16 KB 对齐检查通过。本轮未在设备上重新执行覆盖安装或线上更新流程。
-- `flutter analyze` 未发现问题。常规测试通过 184 项，跳过 1 项。单独启用 `PUBLIC_BUILD=true` 后，跳过的公开版测试通过。两端同时构建时 Android 编译遇到生成的插件注册文件引用 `integration_test` 的错误。Windows 打包结束后单独运行 `flutter build apk --release` 成功。
+- 2026-12-18 首发标签 `qingying-v1.1.0-26` 指向 `ef3786a1bf59fc4bf0595c0cef167d103270dbf3`，原附件 106,682,421 字节、SHA-256 `ad0d0dc180d4dcca9f0bf19865eb07c4ac46d10ee60ae17135968176e120ab25`。该附件已于 2026-12-20 被同一 Release 的重建资产替换，旧摘要仅保留作历史记录。
+- 2026-12-20 用 `main` 最新代码 `76788bc2025fe88aec9e0d18c9c3321727b3292d` 重新构建并上传，标签同指 `76788bc2025fe88aec9e0d18c9c3321727b3292d`，仍为 Latest。包名 `app.qingying.qingying`，版本 `1.1.0`，构建号 `26`。
+- 重建后的 `qingying-1.1.0-26-release.apk` 共 107,535,501 字节，SHA-256 为 `3b5a1cd8bee0ec00d6f0c748a183243389d8a4cff29a96e4104439a00f694d95`；`qingying-1.1.0-26-release.apk.sha256` 95 字节，内容为上述摘要、两空格和 `qingying-1.1.0-26-release.apk`。GitHub 返回的 APK 摘要、下载文件、本地 dist 文件与校验文件一致。详见 [RELEASE-26-REUPLOAD.md](RELEASE-26-REUPLOAD.md)。
+- 重建对应 PR #3 的界面配色与播放页改版、本地混合片源改动，以及 `6317371` 的 Windows 继续观看帧覆盖修复。`flutter analyze` 无问题；`flutter test` 206 项通过、2 项跳过。APK 签名证书 SHA-256 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd` 与第 21 版一致，v2 签名通过，`zipalign` 的 16 KB 对齐检查通过。本轮未在设备上重新执行覆盖安装或线上更新流程。
+- 2026-12-18 首发时的旧包验证：`flutter analyze` 未发现问题，常规测试 184 项通过、1 项跳过；`PUBLIC_BUILD=true` 后通过，Windows 第 21 版安装程序重建成功。该结果仅属已被替换的旧包。
+
+### Windows 第 22 版（2026-12-20）
+
+- 在 `main` 的 `76788bc` 基础上将 `pubspec.yaml` 的 Windows 版本和 `lib/app_version.dart` 的 `appVersionCode` 升为 `1.1.0+22` 后构建。包名不变，安装程序名 `Qingying-1.1.0-windows-x64-setup.exe`，标签 `qingying-windows-v1.1.0-22`。
+- 正式附件 `Qingying-1.1.0-windows-x64-setup.exe` 共 28,914,579 字节，SHA-256 为 `420b90f5dc001e91ecddb5cf491b5fec285c5ef448a8d05875b5baea5fdbbe58`；`SHA256SUMS.txt` 104 字节、`THIRD-PARTY-NOTICES.txt` 1384 字节。安装程序未做代码签名。
+- `flutter analyze` 无问题；`flutter test` 206 项通过、2 项跳过。静默安装到临时目录退出 0，安装后的 `qingying.exe` `FileVersion`/`ProductVersion` 均为 `1.1.0+22`，启动未提前退出，卸载退出 0。详见 [WINDOWS-RELEASE-22.md](WINDOWS-RELEASE-22.md)。
 
 ### Windows 第 21 版（2026-12-17）
 

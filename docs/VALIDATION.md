@@ -1,5 +1,17 @@
 # 验证记录
 
+## Windows 第 22 版发布验证（2026-12-20）
+
+- Windows 版本升至 `1.1.0+22` 后重新构建。`flutter analyze` 无问题；`flutter test` 206 项通过、2 项跳过。
+- `Qingying-1.1.0-windows-x64-setup.exe`：28,914,579 字节，SHA-256 `420b90f5dc001e91ecddb5cf491b5fec285c5ef448a8d05875b5baea5fdbbe58`；`SHA256SUMS.txt` 一致。静默安装退出 0，安装后的 `qingying.exe` 版本 `1.1.0+22`，卸载退出 0。
+- GitHub Release `qingying-windows-v1.1.0-22` 的安装程序、`SHA256SUMS.txt` 和 `THIRD-PARTY-NOTICES.txt` 均已上传。详见 [WINDOWS-RELEASE-22.md](../verification/WINDOWS-RELEASE-22.md)。
+
+## Android 第 26 版重建验证（2026-12-20）
+
+- 基于 `main` 提交 `76788bc2025fe88aec9e0d18c9c3321727b3292d` 重建。`flutter analyze` 无问题；`flutter test` 206 项通过、2 项跳过。
+- `qingying-1.1.0-26-release.apk`：107,535,501 字节，SHA-256 `3b5a1cd8bee0ec00d6f0c748a183243389d8a4cff29a96e4104439a00f694d95`；`apksigner` v2 通过，证书 SHA-256 为固定值 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`；`zipalign` 16 KB 通过。
+- GitHub Release `qingying-v1.1.0-26` 的 APK 和 `.sha256` 资产与本地文件一致，正文摘要已更正。详见 [RELEASE-26-REUPLOAD.md](../verification/RELEASE-26-REUPLOAD.md)。
+
 ## 正式版验证（2026-12-18）
 
 本轮验证覆盖 Android 第 26 版的签名、对齐和发布附件校验，以及 Windows 第 21 版的本地重建。自动化测试结果和设备验收范围见[正式发布与校验记录](../verification/RELEASE-UPDATES.md#正式发布与校验记录)。以下各节保留对应版本的测试结果。

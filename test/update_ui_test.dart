@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/app_state.dart';
 import 'package:qingying/app_updater.dart';
+import 'package:qingying/app_version.dart';
 import 'package:qingying/data/catalog.dart';
 import 'package:qingying/data/library_store.dart';
 import 'package:qingying/data/release_update.dart';
@@ -398,7 +399,7 @@ void main() {
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
     expect(find.text('更新已下载'), findsOneWidget);
-    expect(find.text('当前版本 1.1.0（21）'), findsOneWidget);
+    expect(find.text('当前版本 $appVersionName（$appVersionCode）'), findsOneWidget);
     expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
     expect(find.text('修复若干问题'), findsOneWidget);
     await tester.tap(find.text('稍后'));
@@ -419,7 +420,7 @@ void main() {
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
     expect(find.text('更新未完成'), findsOneWidget);
-    expect(find.text('当前版本 1.1.0（21）'), findsOneWidget);
+    expect(find.text('当前版本 $appVersionName（$appVersionCode）'), findsOneWidget);
     expect(find.text('新版本 1.2.0（220）'), findsOneWidget);
     expect(find.text('修复若干问题'), findsOneWidget);
   });
