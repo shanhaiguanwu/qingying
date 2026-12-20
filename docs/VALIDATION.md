@@ -1,5 +1,11 @@
 # 验证记录
 
+## Android 1.1.0+27 本地构建验证（2026-12-20）
+
+- Android 构建号升至 27 后运行 `flutter build apk --release`。`flutter analyze` 无问题；`flutter test` 211 项通过、2 项跳过。
+- `qingying-1.1.0-27-release.apk`：107,699,549 字节，SHA-256 `d22065c9d0fb583e3acca31973d2819c3c1f232a87e3397d0d798ba86f086d8b`；`apksigner` v2 通过，证书 SHA-256 为固定值 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`；`zipalign` 16 KB 通过。
+- 本次为本地构建，未上传 GitHub Release。详见 [ANDROID-BUILD-27.md](../verification/ANDROID-BUILD-27.md)。
+
 ## Windows 1.1.0+23 本地构建验证（2026-12-20）
 
 - Windows 版本升至 `1.1.0+23` 后重新构建。`flutter analyze` 无问题；`flutter test` 211 项通过、2 项跳过。
