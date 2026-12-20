@@ -1,0 +1,1402 @@
+{
+ "seed": 20261221,
+ "perSource": 6,
+ "pages": 2,
+ "started": "2026-12-20 23:06:40.663781",
+ "sources": {
+  "bfzym3u8": {
+   "pool": 40,
+   "candidates": 40,
+   "chosen": [
+    {
+     "title": "我的老婆是恶劣公主",
+     "genre": "AI漫剧",
+     "nEp": 1
+    },
+    {
+     "title": "国公府外的程记肉铺",
+     "genre": "AI漫剧",
+     "nEp": 1
+    },
+    {
+     "title": "文武",
+     "genre": "韩国剧",
+     "nEp": 12
+    },
+    {
+     "title": "非你莫属",
+     "genre": "大陆综艺",
+     "nEp": 184
+    },
+    {
+     "title": "谁说没灵根不能修仙的之无灵证道第34季",
+     "genre": "AI漫剧",
+     "nEp": 1
+    },
+    {
+     "title": "诱裴郎",
+     "genre": "AI漫剧",
+     "nEp": 1
+    }
+   ]
+  }
+ },
+ "samples": [
+  {
+   "code": "bfzym3u8",
+   "vid": "177673",
+   "title": "我的老婆是恶劣公主",
+   "genre": "AI漫剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "全集",
+   "epCount": 1,
+   "episodeUrl": "https://s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/index.m3u8",
+     "status": 206,
+     "ms": 1101,
+     "bytes": 60324,
+     "master": false,
+     "mediaRows": 2508,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 2508,
+    "totalMs": 7518560,
+    "hasEnd": true,
+    "boundsCount": 6,
+    "cueCount": 0,
+    "cues": [],
+    "key": "",
+    "hasKey": false,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/",
+      2481
+     ],
+     [
+      "s3.bfllvip.com/video/adjump/time/",
+      27
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": true,
+    "cleanRemovedMs": 77280,
+    "cleanOriginalMs": 7518560,
+    "cleanCuts": [
+     [
+      302880,
+      328640
+     ],
+     [
+      2426920,
+      2452680
+     ],
+     [
+      7253840,
+      7279600
+     ]
+    ],
+    "removedSegRanges": [
+     [
+      101,
+      110
+     ],
+     [
+      809,
+      818
+     ],
+     [
+      2418,
+      2427
+     ]
+    ],
+    "suspiciousCount": 3,
+    "suspicious": [
+     {
+      "a": 101,
+      "b": 110,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 2418,
+      "b": 2427,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     }
+    ],
+    "regions": [
+     {
+      "a": 0,
+      "b": 101,
+      "n": 101,
+      "ms": 302880,
+      "folder": "s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 101,
+      "b": 110,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 110,
+      "b": 809,
+      "n": 699,
+      "ms": 2098280,
+      "folder": "s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 818,
+      "b": 2418,
+      "n": 1600,
+      "ms": 4801160,
+      "folder": "s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 2418,
+      "b": 2427,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 2427,
+      "b": 2508,
+      "n": 81,
+      "ms": 238960,
+      "folder": "s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "0000000.ts",
+      2920
+     ],
+     [
+      "0000001.ts",
+      5240
+     ],
+     [
+      "0000002.ts",
+      3000
+     ]
+    ]
+   },
+   "mediaUri": "https://s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 1258,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 1534,
+   "sampleEpIndex": 0,
+   "sampleEpName": "全集",
+   "sampleEpCount": 1,
+   "sampleEpUrl": "https://s3.bfllvip.com/video/wodelaoposhieliegongzhu/58218f8f22a1/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": true,
+    "removedMs": 77280,
+    "originalMs": 7518560
+   },
+   "failed": false
+  },
+  {
+   "code": "bfzym3u8",
+   "vid": "177666",
+   "title": "国公府外的程记肉铺",
+   "genre": "AI漫剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "全集",
+   "epCount": 1,
+   "episodeUrl": "https://s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/index.m3u8",
+     "status": 206,
+     "ms": 267,
+     "bytes": 37274,
+     "master": false,
+     "mediaRows": 1485,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 1485,
+    "totalMs": 4453560,
+    "hasEnd": true,
+    "boundsCount": 4,
+    "cueCount": 0,
+    "cues": [],
+    "key": "",
+    "hasKey": false,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/",
+      1467
+     ],
+     [
+      "s3.bfllvip.com/video/adjump/time/",
+      18
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": true,
+    "cleanRemovedMs": 51520,
+    "cleanOriginalMs": 4453560,
+    "cleanCuts": [
+     [
+      300880,
+      326640
+     ],
+     [
+      2425760,
+      2451520
+     ]
+    ],
+    "removedSegRanges": [
+     [
+      100,
+      109
+     ],
+     [
+      809,
+      818
+     ]
+    ],
+    "suspiciousCount": 2,
+    "suspicious": [
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     }
+    ],
+    "regions": [
+     {
+      "a": 0,
+      "b": 100,
+      "n": 100,
+      "ms": 300880,
+      "folder": "s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 109,
+      "b": 809,
+      "n": 700,
+      "ms": 2099120,
+      "folder": "s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 818,
+      "b": 1485,
+      "n": 667,
+      "ms": 2002040,
+      "folder": "s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "0000000.ts",
+      2920
+     ],
+     [
+      "0000001.ts",
+      3000
+     ],
+     [
+      "0000002.ts",
+      3840
+     ]
+    ]
+   },
+   "mediaUri": "https://s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 742,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 672,
+   "sampleEpIndex": 0,
+   "sampleEpName": "全集",
+   "sampleEpCount": 1,
+   "sampleEpUrl": "https://s3.bfllvip.com/video/guogongfuwaidechengjiroupu/017b31c3d31b/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": true,
+    "removedMs": 51520,
+    "originalMs": 4453560
+   },
+   "failed": false
+  },
+  {
+   "code": "bfzym3u8",
+   "vid": "172865",
+   "title": "文武",
+   "genre": "韩国剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "第8集",
+   "epCount": 1,
+   "episodeUrl": "https://v.fengbao14.com/video/wenwu/53f746e4c9ee/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://v.fengbao14.com/video/wenwu/53f746e4c9ee/index.m3u8",
+     "status": 206,
+     "ms": 1018,
+     "bytes": 31652,
+     "master": false,
+     "mediaRows": 1246,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 1246,
+    "totalMs": 3735680,
+    "hasEnd": true,
+    "boundsCount": 4,
+    "cueCount": 0,
+    "cues": [],
+    "key": "",
+    "hasKey": false,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "v.fengbao14.com/video/wenwu/53f746e4c9ee/",
+      1228
+     ],
+     [
+      "v.fengbao14.com/video/adjump/time/",
+      18
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": true,
+    "cleanRemovedMs": 51520,
+    "cleanOriginalMs": 3735680,
+    "cleanCuts": [
+     [
+      302160,
+      327920
+     ],
+     [
+      2425840,
+      2451600
+     ]
+    ],
+    "removedSegRanges": [
+     [
+      100,
+      109
+     ],
+     [
+      809,
+      818
+     ]
+    ],
+    "suspiciousCount": 2,
+    "suspicious": [
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "v.fengbao14.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "v.fengbao14.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     }
+    ],
+    "regions": [
+     {
+      "a": 0,
+      "b": 100,
+      "n": 100,
+      "ms": 302160,
+      "folder": "v.fengbao14.com/video/wenwu/53f746e4c9ee/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "v.fengbao14.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 109,
+      "b": 809,
+      "n": 700,
+      "ms": 2097920,
+      "folder": "v.fengbao14.com/video/wenwu/53f746e4c9ee/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "v.fengbao14.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 818,
+      "b": 1246,
+      "n": 428,
+      "ms": 1284080,
+      "folder": "v.fengbao14.com/video/wenwu/53f746e4c9ee/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "0000000.ts",
+      4000
+     ],
+     [
+      "0000001.ts",
+      3120
+     ],
+     [
+      "0000002.ts",
+      1960
+     ]
+    ]
+   },
+   "mediaUri": "https://v.fengbao14.com/video/wenwu/53f746e4c9ee/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 623,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 1653,
+   "sampleEpIndex": 7,
+   "sampleEpName": "第8集",
+   "sampleEpCount": 12,
+   "sampleEpUrl": "https://v.fengbao14.com/video/wenwu/53f746e4c9ee/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": true,
+    "removedMs": 51520,
+    "originalMs": 3735680
+   },
+   "failed": false
+  },
+  {
+   "code": "bfzym3u8",
+   "vid": "70327",
+   "title": "非你莫属",
+   "genre": "大陆综艺",
+   "year": "2010",
+   "epIndex": 0,
+   "epName": "20261220",
+   "epCount": 1,
+   "episodeUrl": "https://v.fengbao15.com/video/feinimoshu/2902ee0a68e7/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://v.fengbao15.com/video/feinimoshu/2902ee0a68e7/index.m3u8",
+     "status": 206,
+     "ms": 809,
+     "bytes": 14159,
+     "master": false,
+     "mediaRows": 603,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 603,
+    "totalMs": 1808840,
+    "hasEnd": true,
+    "boundsCount": 2,
+    "cueCount": 0,
+    "cues": [],
+    "key": "",
+    "hasKey": false,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "v.fengbao15.com/video/feinimoshu/2902ee0a68e7/",
+      594
+     ],
+     [
+      "v.fengbao15.com/video/adjump/time/",
+      9
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": true,
+    "cleanRemovedMs": 25760,
+    "cleanOriginalMs": 1808840,
+    "cleanCuts": [
+     [
+      301920,
+      327680
+     ]
+    ],
+    "removedSegRanges": [
+     [
+      100,
+      109
+     ]
+    ],
+    "suspiciousCount": 1,
+    "suspicious": [
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "v.fengbao15.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     }
+    ],
+    "regions": [
+     {
+      "a": 0,
+      "b": 100,
+      "n": 100,
+      "ms": 301920,
+      "folder": "v.fengbao15.com/video/feinimoshu/2902ee0a68e7/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "v.fengbao15.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 109,
+      "b": 603,
+      "n": 494,
+      "ms": 1481160,
+      "folder": "v.fengbao15.com/video/feinimoshu/2902ee0a68e7/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "0000000.ts",
+      3800
+     ],
+     [
+      "0000001.ts",
+      2360
+     ],
+     [
+      "0000002.ts",
+      3320
+     ]
+    ]
+   },
+   "mediaUri": "https://v.fengbao15.com/video/feinimoshu/2902ee0a68e7/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 306,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 1336,
+   "sampleEpIndex": 183,
+   "sampleEpName": "20261220",
+   "sampleEpCount": 184,
+   "sampleEpUrl": "https://v.fengbao15.com/video/feinimoshu/2902ee0a68e7/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": true,
+    "removedMs": 25760,
+    "originalMs": 1808840
+   },
+   "fallbackFrom": 55,
+   "failed": false
+  },
+  {
+   "code": "bfzym3u8",
+   "vid": "177682",
+   "title": "谁说没灵根不能修仙的之无灵证道第34季",
+   "genre": "AI漫剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "全集",
+   "epCount": 1,
+   "episodeUrl": "https://s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/index.m3u8",
+     "status": 206,
+     "ms": 309,
+     "bytes": 60574,
+     "master": false,
+     "mediaRows": 2471,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 2471,
+    "totalMs": 7409080,
+    "hasEnd": true,
+    "boundsCount": 6,
+    "cueCount": 0,
+    "cues": [],
+    "key": "",
+    "hasKey": false,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/",
+      2444
+     ],
+     [
+      "s3.bfllvip.com/video/adjump/time/",
+      27
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": true,
+    "cleanRemovedMs": 77280,
+    "cleanOriginalMs": 7409080,
+    "cleanCuts": [
+     [
+      300080,
+      325840
+     ],
+     [
+      2428200,
+      2453960
+     ],
+     [
+      7252080,
+      7277840
+     ]
+    ],
+    "removedSegRanges": [
+     [
+      100,
+      109
+     ],
+     [
+      809,
+      818
+     ],
+     [
+      2418,
+      2427
+     ]
+    ],
+    "suspiciousCount": 4,
+    "suspicious": [
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 2418,
+      "b": 2427,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 2427,
+      "b": 2471,
+      "n": 44,
+      "ms": 131240,
+      "folder": "s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": false
+     }
+    ],
+    "regions": [
+     {
+      "a": 0,
+      "b": 100,
+      "n": 100,
+      "ms": 300080,
+      "folder": "s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 109,
+      "b": 809,
+      "n": 700,
+      "ms": 2102360,
+      "folder": "s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 818,
+      "b": 2418,
+      "n": 1600,
+      "ms": 4798120,
+      "folder": "s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 2418,
+      "b": 2427,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 2427,
+      "b": 2471,
+      "n": 44,
+      "ms": 131240,
+      "folder": "s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "0000000.ts",
+      3440
+     ],
+     [
+      "0000001.ts",
+      4560
+     ],
+     [
+      "0000002.ts",
+      2120
+     ]
+    ]
+   },
+   "mediaUri": "https://s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 1240,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 706,
+   "sampleEpIndex": 0,
+   "sampleEpName": "全集",
+   "sampleEpCount": 1,
+   "sampleEpUrl": "https://s3.bfllvip.com/video/shuishuomeilinggenbunengxiuxiandezhiwulingzhengdaodi34ji/76744eecb1ae/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": true,
+    "removedMs": 77280,
+    "originalMs": 7409080
+   },
+   "failed": false
+  },
+  {
+   "code": "bfzym3u8",
+   "vid": "177674",
+   "title": "诱裴郎",
+   "genre": "AI漫剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "全集",
+   "epCount": 1,
+   "episodeUrl": "https://s3.bfllvip.com/video/youpeilang/a414e945807c/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://s3.bfllvip.com/video/youpeilang/a414e945807c/index.m3u8",
+     "status": 206,
+     "ms": 275,
+     "bytes": 51819,
+     "master": false,
+     "mediaRows": 2220,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 2220,
+    "totalMs": 6656600,
+    "hasEnd": true,
+    "boundsCount": 4,
+    "cueCount": 0,
+    "cues": [],
+    "key": "",
+    "hasKey": false,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "s3.bfllvip.com/video/youpeilang/a414e945807c/",
+      2202
+     ],
+     [
+      "s3.bfllvip.com/video/adjump/time/",
+      18
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": true,
+    "cleanRemovedMs": 51520,
+    "cleanOriginalMs": 6656600,
+    "cleanCuts": [
+     [
+      302240,
+      328000
+     ],
+     [
+      2426720,
+      2452480
+     ]
+    ],
+    "removedSegRanges": [
+     [
+      100,
+      109
+     ],
+     [
+      809,
+      818
+     ]
+    ],
+    "suspiciousCount": 2,
+    "suspicious": [
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     }
+    ],
+    "regions": [
+     {
+      "a": 0,
+      "b": 100,
+      "n": 100,
+      "ms": 302240,
+      "folder": "s3.bfllvip.com/video/youpeilang/a414e945807c/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 100,
+      "b": 109,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 109,
+      "b": 809,
+      "n": 700,
+      "ms": 2098720,
+      "folder": "s3.bfllvip.com/video/youpeilang/a414e945807c/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     },
+     {
+      "a": 809,
+      "b": 818,
+      "n": 9,
+      "ms": 25760,
+      "folder": "s3.bfllvip.com/video/adjump/time/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": true,
+      "removed": true
+     },
+     {
+      "a": 818,
+      "b": 2220,
+      "n": 1402,
+      "ms": 4204120,
+      "folder": "s3.bfllvip.com/video/youpeilang/a414e945807c/",
+      "uniformFolder": true,
+      "family": "",
+      "uniformFamily": true,
+      "folderDiff": true,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "0000000.ts",
+      4040
+     ],
+     [
+      "0000001.ts",
+      3000
+     ],
+     [
+      "0000002.ts",
+      3000
+     ]
+    ]
+   },
+   "mediaUri": "https://s3.bfllvip.com/video/youpeilang/a414e945807c/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 1119,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 677,
+   "sampleEpIndex": 0,
+   "sampleEpName": "全集",
+   "sampleEpCount": 1,
+   "sampleEpUrl": "https://s3.bfllvip.com/video/youpeilang/a414e945807c/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": true,
+    "removedMs": 51520,
+    "originalMs": 6656600
+   },
+   "failed": false
+  }
+ ],
+ "finished": "2026-12-20 23:06:59.328802"
+}

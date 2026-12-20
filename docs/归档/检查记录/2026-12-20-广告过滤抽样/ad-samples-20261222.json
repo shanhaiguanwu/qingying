@@ -1,0 +1,695 @@
+{
+ "seed": 20261222,
+ "perSource": 6,
+ "pages": 2,
+ "started": "2026-12-20 23:07:01.107119",
+ "sources": {
+  "jinyingm3u8": {
+   "pool": 40,
+   "candidates": 39,
+   "chosen": [
+    {
+     "title": "兄妹2026",
+     "genre": "日剧",
+     "nEp": 9
+    },
+    {
+     "title": "胜意昭华",
+     "genre": "内地剧",
+     "nEp": 24
+    },
+    {
+     "title": "广州风云",
+     "genre": "内地剧",
+     "nEp": 12
+    },
+    {
+     "title": "惊人的星期六",
+     "genre": "日韩综艺",
+     "nEp": 183
+    },
+    {
+     "title": "夜樱家的大作战第二季",
+     "genre": "日本动漫",
+     "nEp": 23
+    },
+    {
+     "title": "12月19日26-27赛季德甲联赛埃尔沃斯贝格vs汉堡",
+     "genre": "足球",
+     "nEp": 1
+    }
+   ]
+  }
+ },
+ "samples": [
+  {
+   "code": "jinyingm3u8",
+   "vid": "161437",
+   "title": "兄妹2026",
+   "genre": "日剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "第2集",
+   "epCount": 1,
+   "episodeUrl": "https://hd.kuktxu.com/play/b2kgQ8Jd/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://hd.kuktxu.com/play/b2kgQ8Jd/index.m3u8",
+     "status": 206,
+     "ms": 639,
+     "bytes": 37031,
+     "master": false,
+     "mediaRows": 419,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 419,
+    "totalMs": 2613372,
+    "hasEnd": true,
+    "boundsCount": 0,
+    "cueCount": 0,
+    "cues": [],
+    "key": "#EXT-X-KEY:METHOD=AES-128,URI=\"enc.key\",IV=0x00000000000000000000000000000000",
+    "hasKey": true,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "c.baisiweiting.com:18443/hls/957/20261025/4557576/",
+      419
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": false,
+    "cleanRemovedMs": null,
+    "cleanOriginalMs": null,
+    "cleanCuts": null,
+    "removedSegRanges": [],
+    "suspiciousCount": 0,
+    "suspicious": [],
+    "regions": [
+     {
+      "a": 0,
+      "b": 419,
+      "n": 419,
+      "ms": 2613372,
+      "folder": "c.baisiweiting.com:18443/hls/957/20261025/4557576/",
+      "uniformFolder": true,
+      "family": "plist",
+      "uniformFamily": true,
+      "folderDiff": false,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "plist0.ts",
+      7708
+     ],
+     [
+      "plist1.ts",
+      8042
+     ],
+     [
+      "plist2.ts",
+      4208
+     ]
+    ]
+   },
+   "mediaUri": "https://hd.kuktxu.com/play/b2kgQ8Jd/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 209,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 2370,
+   "sampleEpIndex": 1,
+   "sampleEpName": "第2集",
+   "sampleEpCount": 9,
+   "sampleEpUrl": "https://hd.kuktxu.com/play/b2kgQ8Jd/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": false,
+    "removedMs": null,
+    "originalMs": null
+   },
+   "failed": false
+  },
+  {
+   "code": "jinyingm3u8",
+   "vid": "166288",
+   "title": "胜意昭华",
+   "genre": "内地剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "第6集",
+   "epCount": 1,
+   "episodeUrl": "https://hd.kuktxu.com/play/eERKrR4a/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://hd.kuktxu.com/play/eERKrR4a/index.m3u8",
+     "status": 206,
+     "ms": 73,
+     "bytes": 21617,
+     "master": false,
+     "mediaRows": 242,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 242,
+    "totalMs": 1170381,
+    "hasEnd": true,
+    "boundsCount": 0,
+    "cueCount": 0,
+    "cues": [],
+    "key": "#EXT-X-KEY:METHOD=AES-128,URI=\"enc.key\",IV=0x00000000000000000000000000000000",
+    "hasKey": true,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "c.baisiweiting.com:18443/hls/1012/20261212/4683259/",
+      242
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": false,
+    "cleanRemovedMs": null,
+    "cleanOriginalMs": null,
+    "cleanCuts": null,
+    "removedSegRanges": [],
+    "suspiciousCount": 0,
+    "suspicious": [],
+    "regions": [
+     {
+      "a": 0,
+      "b": 242,
+      "n": 242,
+      "ms": 1170381,
+      "folder": "c.baisiweiting.com:18443/hls/1012/20261212/4683259/",
+      "uniformFolder": true,
+      "family": "plist",
+      "uniformFamily": true,
+      "folderDiff": false,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "plist0.ts",
+      9125
+     ],
+     [
+      "plist1.ts",
+      8167
+     ],
+     [
+      "plist2.ts",
+      6875
+     ]
+    ]
+   },
+   "mediaUri": "https://hd.kuktxu.com/play/eERKrR4a/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 121,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 1460,
+   "sampleEpIndex": 5,
+   "sampleEpName": "第6集",
+   "sampleEpCount": 24,
+   "sampleEpUrl": "https://hd.kuktxu.com/play/eERKrR4a/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": false,
+    "removedMs": null,
+    "originalMs": null
+   },
+   "failed": false
+  },
+  {
+   "code": "jinyingm3u8",
+   "vid": "166890",
+   "title": "广州风云",
+   "genre": "内地剧",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "第9集",
+   "epCount": 1,
+   "episodeUrl": "https://hd.kuktxu.com/play/aKr5Yg8e/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://hd.kuktxu.com/play/aKr5Yg8e/index.m3u8",
+     "status": 206,
+     "ms": 58,
+     "bytes": 42533,
+     "master": false,
+     "mediaRows": 476,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 476,
+    "totalMs": 2734111,
+    "hasEnd": true,
+    "boundsCount": 0,
+    "cueCount": 0,
+    "cues": [],
+    "key": "#EXT-X-KEY:METHOD=AES-128,URI=\"enc.key\",IV=0x00000000000000000000000000000000",
+    "hasKey": true,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "c.baisiweiting.com:18443/hls/1012/20261219/4704218/",
+      476
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": false,
+    "cleanRemovedMs": null,
+    "cleanOriginalMs": null,
+    "cleanCuts": null,
+    "removedSegRanges": [],
+    "suspiciousCount": 0,
+    "suspicious": [],
+    "regions": [
+     {
+      "a": 0,
+      "b": 476,
+      "n": 476,
+      "ms": 2734111,
+      "folder": "c.baisiweiting.com:18443/hls/1012/20261219/4704218/",
+      "uniformFolder": true,
+      "family": "plist",
+      "uniformFamily": true,
+      "folderDiff": false,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "plist0.ts",
+      10417
+     ],
+     [
+      "plist1.ts",
+      10417
+     ],
+     [
+      "plist2.ts",
+      9333
+     ]
+    ]
+   },
+   "mediaUri": "https://hd.kuktxu.com/play/aKr5Yg8e/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 238,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 597,
+   "sampleEpIndex": 8,
+   "sampleEpName": "第9集",
+   "sampleEpCount": 12,
+   "sampleEpUrl": "https://hd.kuktxu.com/play/aKr5Yg8e/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": false,
+    "removedMs": null,
+    "originalMs": null
+   },
+   "failed": false
+  },
+  {
+   "code": "jinyingm3u8",
+   "vid": "117252",
+   "title": "惊人的星期六",
+   "genre": "日韩综艺",
+   "year": "2022",
+   "epIndex": 0,
+   "epName": "第250315期",
+   "epCount": 1,
+   "episodeUrl": "https://hd.kuktxu.com/play/RdG1Xx5a/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://hd.kuktxu.com/play/RdG1Xx5a/index.m3u8",
+     "status": 206,
+     "ms": 126,
+     "bytes": 81447,
+     "master": false,
+     "mediaRows": 924,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 924,
+    "totalMs": 5239765,
+    "hasEnd": true,
+    "boundsCount": 0,
+    "cueCount": 0,
+    "cues": [],
+    "key": "#EXT-X-KEY:METHOD=AES-128,URI=\"enc.key\",IV=0x00000000000000000000000000000000",
+    "hasKey": true,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "c.baisiweiting.com:18443/hls/889/20260420/3268760/",
+      924
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": false,
+    "cleanRemovedMs": null,
+    "cleanOriginalMs": null,
+    "cleanCuts": null,
+    "removedSegRanges": [],
+    "suspiciousCount": 0,
+    "suspicious": [],
+    "regions": [
+     {
+      "a": 0,
+      "b": 924,
+      "n": 924,
+      "ms": 5239765,
+      "folder": "c.baisiweiting.com:18443/hls/889/20260420/3268760/",
+      "uniformFolder": true,
+      "family": "plist",
+      "uniformFamily": true,
+      "folderDiff": false,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "plist0.ts",
+      5583
+     ],
+     [
+      "plist1.ts",
+      4917
+     ],
+     [
+      "plist2.ts",
+      7583
+     ]
+    ]
+   },
+   "mediaUri": "https://hd.kuktxu.com/play/RdG1Xx5a/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 462,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 744,
+   "sampleEpIndex": 92,
+   "sampleEpName": "第250315期",
+   "sampleEpCount": 183,
+   "sampleEpUrl": "https://hd.kuktxu.com/play/RdG1Xx5a/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": false,
+    "removedMs": null,
+    "originalMs": null
+   },
+   "failed": false
+  },
+  {
+   "code": "jinyingm3u8",
+   "vid": "108114",
+   "title": "夜樱家的大作战第二季",
+   "genre": "日本动漫",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "第23集",
+   "epCount": 1,
+   "episodeUrl": "https://hd.kuktxu.com/play/e0RXX2Kb/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://hd.kuktxu.com/play/e0RXX2Kb/index.m3u8",
+     "status": 206,
+     "ms": 77,
+     "bytes": 28728,
+     "master": false,
+     "mediaRows": 322,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 322,
+    "totalMs": 1437052,
+    "hasEnd": true,
+    "boundsCount": 0,
+    "cueCount": 0,
+    "cues": [],
+    "key": "#EXT-X-KEY:METHOD=AES-128,URI=\"enc.key\",IV=0x00000000000000000000000000000000",
+    "hasKey": true,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "c.baisiweiting.com:18443/hls/1012/20261220/4706840/",
+      322
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": false,
+    "cleanRemovedMs": null,
+    "cleanOriginalMs": null,
+    "cleanCuts": null,
+    "removedSegRanges": [],
+    "suspiciousCount": 0,
+    "suspicious": [],
+    "regions": [
+     {
+      "a": 0,
+      "b": 322,
+      "n": 322,
+      "ms": 1437052,
+      "folder": "c.baisiweiting.com:18443/hls/1012/20261220/4706840/",
+      "uniformFolder": true,
+      "family": "plist",
+      "uniformFamily": true,
+      "folderDiff": false,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "plist0.ts",
+      5042
+     ],
+     [
+      "plist1.ts",
+      9667
+     ],
+     [
+      "plist2.ts",
+      2958
+     ]
+    ]
+   },
+   "mediaUri": "https://hd.kuktxu.com/play/e0RXX2Kb/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 161,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 821,
+   "sampleEpIndex": 22,
+   "sampleEpName": "第23集",
+   "sampleEpCount": 23,
+   "sampleEpUrl": "https://hd.kuktxu.com/play/e0RXX2Kb/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": false,
+    "removedMs": null,
+    "originalMs": null
+   },
+   "failed": false
+  },
+  {
+   "code": "jinyingm3u8",
+   "vid": "167225",
+   "title": "12月19日26-27赛季德甲联赛埃尔沃斯贝格vs汉堡",
+   "genre": "足球",
+   "year": "2026",
+   "epIndex": 0,
+   "epName": "正片",
+   "epCount": 1,
+   "episodeUrl": "https://hd.kuktxu.com/play/aQW55O0d/index.m3u8",
+   "chain": [
+    {
+     "depth": 0,
+     "uri": "https://hd.kuktxu.com/play/aQW55O0d/index.m3u8",
+     "status": 206,
+     "ms": 144,
+     "bytes": 86301,
+     "master": false,
+     "mediaRows": 965,
+     "error": null
+    }
+   ],
+   "allowed": true,
+   "failure": "",
+   "parsed": {
+    "n": 965,
+    "totalMs": 7063492,
+    "hasEnd": true,
+    "boundsCount": 0,
+    "cueCount": 0,
+    "cues": [],
+    "key": "#EXT-X-KEY:METHOD=AES-128,URI=\"enc.key\",IV=0x00000000000000000000000000000000",
+    "hasKey": true,
+    "hasMap": false,
+    "hasByteRange": false,
+    "folders": [
+     [
+      "c.baisiweiting.com:18443/hls/1012/20261220/4706768/",
+      965
+     ]
+    ],
+    "cleanAllowed": true,
+    "cleanApplied": false,
+    "cleanRemovedMs": null,
+    "cleanOriginalMs": null,
+    "cleanCuts": null,
+    "removedSegRanges": [],
+    "suspiciousCount": 0,
+    "suspicious": [],
+    "regions": [
+     {
+      "a": 0,
+      "b": 965,
+      "n": 965,
+      "ms": 7063492,
+      "folder": "c.baisiweiting.com:18443/hls/1012/20261220/4706768/",
+      "uniformFolder": true,
+      "family": "plist",
+      "uniformFamily": true,
+      "folderDiff": false,
+      "familyDiff": false,
+      "suspicious": false,
+      "removed": false
+     }
+    ],
+    "headSegs": [
+     [
+      "plist0.ts",
+      10417
+     ],
+     [
+      "plist1.ts",
+      1833
+     ],
+     [
+      "plist2.ts",
+      6542
+     ]
+    ]
+   },
+   "mediaUri": "https://hd.kuktxu.com/play/aQW55O0d/index.m3u8",
+   "segmentProbes": [
+    {
+     "idx": 0,
+     "status": 206,
+     "bytes": 2048
+    },
+    {
+     "idx": 482,
+     "status": 206,
+     "bytes": 2048
+    }
+   ],
+   "segmentsOk": true,
+   "ok": true,
+   "elapsedMs": 1750,
+   "sampleEpIndex": 0,
+   "sampleEpName": "正片",
+   "sampleEpCount": 1,
+   "sampleEpUrl": "https://hd.kuktxu.com/play/aQW55O0d/index.m3u8",
+   "appCheck": {
+    "ok": true,
+    "filtered": false,
+    "removedMs": null,
+    "originalMs": null
+   },
+   "failed": false
+  }
+ ],
+ "finished": "2026-12-20 23:07:18.756840"
+}
