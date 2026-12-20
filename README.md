@@ -61,7 +61,7 @@
 
 | 平台 | 下载与安装 | 功能范围 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [Android 1.1.0.30 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-30/qingying-1.1.0-29-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
+| Android 7.0 及以上 | [Android 1.1.0.30 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-30/qingying-1.1.0-30-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
 | Windows 10/11 x64 | [Windows 1.1.0.26 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-26/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-26) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 

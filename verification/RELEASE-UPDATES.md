@@ -65,12 +65,12 @@
 
 ### Android 1.1.0.30（2026-12-20）
 
-- 标签 `qingying-v1.1.0-30`；versionName `1.1.0`，versionCode `30`，对外显示 `1.1.0.30`。
+- 标签 [`qingying-v1.1.0-30`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30) 指向 `8d290c135b7108a810b0d0e0acf02bf16864645d`，Release id `490092215`，已设为 Latest；versionName `1.1.0`，versionCode `30`，对外显示 `1.1.0.30`。
 - `dist/qingying-1.1.0-30-release.apk`：107,961,693 字节，SHA-256 `dadef72e17ac85c0aae97b7e83c829c7ad65f6283323c25a55165a9a8b46d6a8`，`.sha256` 95 字节。`flutter analyze` 无问题；`flutter test` 219 项通过、2 项跳过；签名 v2 固定指纹通过，`zipalign` 16 KB 通过。详见 [RELEASE-30.md](RELEASE-30.md)。
 
 ### Windows 1.1.0.26（2026-12-20）
 
-- 标签 `qingying-windows-v1.1.0-26`；versionName `1.1.0`，构建号 `26`，对外显示 `1.1.0.26`。
+- 标签 [`qingying-windows-v1.1.0-26`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-26) 指向 `8d290c135b7108a810b0d0e0acf02bf16864645d`，Release id `490091793`；versionName `1.1.0`，构建号 `26`，对外显示 `1.1.0.26`。
 - `dist/Qingying-1.1.0-windows-x64-setup.exe`：28,963,317 字节，SHA-256 `320ec5f1e3716bacda30716ab28f4a428bb34ca94b3a62a10ccd86c4754848fc`；`SHA256SUMS.txt` 104 字节，`THIRD-PARTY-NOTICES.txt` 1384 字节。`flutter analyze` 无问题；`flutter test` 219 项通过、2 项跳过；从 1.1.0.25 原目录覆盖安装通过，`FileVersion`/`ProductVersion` 为 `1.1.0+26`。详见 [WINDOWS-RELEASE-26.md](WINDOWS-RELEASE-26.md)。
 
 ### Android 1.1.0.29（2026-12-20）

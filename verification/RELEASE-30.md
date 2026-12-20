@@ -6,7 +6,7 @@
 - 本版改动：直连源清理与超时修复（`resourceSites` 只留 lzzyapi.com 量子与 apibfzy.com 暴风，删除失效备用地址及西瓜资源；connect 2s/receive 12s/send 2s，总 deadline 12s，host 并发，失败退避 5/10/20/40 秒，全查询 grace 1.2/1.5s）。详见 [DIRECT-CATALOG-FIX.md](DIRECT-CATALOG-FIX.md)。
 - APK：`dist/qingying-1.1.0-30-release.apk`，107,961,693 字节，SHA-256 `dadef72e17ac85c0aae97b7e83c829c7ad65f6283323c25a55165a9a8b46d6a8`；同名 `.sha256` 95 字节。
 - 构建命令：`flutter build apk --release --dart-define-from-file=.local/original-defines.json`（保留大师兄片源）。
-- GitHub Release：`qingying-v1.1.0-30`，标题「清影 Android 1.1.0.30」。
+- GitHub Release：[`qingying-v1.1.0-30`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30)，id `490092215`，发布 `2026-12-20T14:25:03Z`，target `8d290c135b7108a810b0d0e0acf02bf16864645d`，标题「清影 Android 1.1.0.30」，已设为 Latest。
 
 ## 验证
 

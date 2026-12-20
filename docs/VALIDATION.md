@@ -5,6 +5,7 @@
 - Android 构建号 29→30、Windows 25→26；对外显示 `1.1.0.30` / `1.1.0.26`。本版包含直连源清理与超时修复。
 - Android `qingying-1.1.0-30-release.apk`：107,961,693 字节，SHA-256 `dadef72e17ac85c0aae97b7e83c829c7ad65f6283323c25a55165a9a8b46d6a8`；Windows `Qingying-1.1.0-windows-x64-setup.exe`：28,963,317 字节，SHA-256 `320ec5f1e3716bacda30716ab28f4a428bb34ca94b3a62a10ccd86c4754848fc`。`flutter analyze` 无问题；`flutter test` 219 项通过、2 项跳过；Android 签名指纹固定值，Windows 未签名。
 - 详见 [RELEASE-30.md](../verification/RELEASE-30.md) 与 [WINDOWS-RELEASE-26.md](../verification/WINDOWS-RELEASE-26.md)。Windows 从 1.1.0.25 原默认目录覆盖安装到 1.1.0.26 成功，桌面快捷方式正常；ADB 设备不在线，未做 Android 真机安装。
+- 已上传 GitHub Release `qingying-v1.1.0-30`（id `490092215`，Latest）与 `qingying-windows-v1.1.0-26`（id `490091793`）。
 
 ## 直连源主机表与超时修复验证（2026-12-20）
 
