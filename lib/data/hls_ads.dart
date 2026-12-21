@@ -105,6 +105,48 @@ class CleanPlaylist {
       }
       final main = folder(clips[a - 1]);
       final length = times[b] - times[a];
+      final block = clips.sublist(a, b);
+      final blockFolder = folder(block.first);
+      final returnsToMain = main == folder(clips[b]);
+
+      // Providers rotate short ad reels, so the URL layout and insertion
+      // index are not stable. Score only bounded, cadence-like blocks that
+      // return to the same content directory. This remains conservative
+      // enough to leave ordinary CDN switches and backup-content runs alone.
+      if (times.last >= 600000 &&
+          returnsToMain &&
+          blockFolder != main &&
+          block.length >= 8 &&
+          block.length <= 24 &&
+          length >= 29000 &&
+          length <= 50000) {
+        final durations = [for (var j = a; j < b; j++) times[j + 1] - times[j]];
+        final regularDurations = durations.take(durations.length - 1).toList();
+        final cadences = [2000, 3000, 4000, 5000];
+        final cadence = cadences.reduce(
+          (x, y) =>
+              regularDurations
+                      .map((d) => (d - x).abs())
+                      .reduce((a, b) => a + b) <=
+                  regularDurations
+                      .map((d) => (d - y).abs())
+                      .reduce((a, b) => a + b)
+              ? x
+              : y,
+        );
+        final regular = regularDurations
+            .where((d) => (d - cadence).abs() <= 80)
+            .length;
+        final tail = durations.last;
+        var score = 0;
+        if (returnsToMain) score += 3;
+        if (blockFolder != main) score += 2;
+        if (regular >= durations.length - 1) score += 2;
+        if (tail > 0 && tail <= cadence) score++;
+        if (block.map((u) => u.path).toSet().length == block.length) score++;
+        if (regular >= durations.length - 1 && score >= 7) mark(a, b);
+      }
+
       if (times.last >= 600000 && main == folder(clips[b])) {
         // Same-directory insert. The regular short segments on either
         // side surround two or three unusually long, off-frame-grid clips.
@@ -128,7 +170,6 @@ class CleanPlaylist {
         }
       }
       if (main != folder(clips[b]) || main == folder(clips[a])) continue;
-      final block = clips.sublist(a, b);
       if (block.map((u) => u.path).toSet().length < 2) continue;
       if (block.any((u) => folder(u) != folder(block.first))) continue;
       // A separate 25.76 s asset packaged as 6x4s or 8x3s plus a tail. A
