@@ -22,11 +22,12 @@ Android 要求覆盖安装的 APK 与已安装应用使用同一签名证书。�
 - 本机当前 `.local/release-signing.properties` 指向 2026-10-21 的旧密钥 `release-keystore.jks`（`fa11be18…`）。发布 31–33 时没有核对上一正式版的证书指纹，仅与 20/21 版比对，误称“与既有版本一致”，导致 31–33 全部使用旧证书签名。
 - 因此：已安装 26–30 版（证书 `9281b4df…`）的设备无法覆盖安装 31–33 版（证书 `fa11be18…`），系统返回 -7；应用内更新提示可更新但安装必然失败。
 
-## 当前状态（2026-12-21）
+## 当前状态（2026-12-21 后续更新）
 
-- 已在本机检索当前仓库、旧工作区（`rea/Codex_workspace/qingying`、`C:/Users/EDY/Codex_workspace/qingying`）、用户目录、`D:/Codex-Archive` 及备份目录，只找到旧密钥 `release-keystore.jks`；**未找到 `qingying-release-20261023.jks` 或备份 ZIP**。
-- 用户决定：**暂不重新打包、不改动现有 Release**，先提交代码/文档。
-- 现有 1.1.0.31–33 的源码、文档与 Release 保持原样；本轮只补记问题与恢复要求。
+- 此前在旧工作区路径中未找到正确密钥，用户曾决定暂缓打包。本轮已从外层工作区根目录的 `qingying-signing-backup-20261023.zip` 恢复 2026-10-23 密钥与配置到 `.local/`；keytool 核对 `.local/qingying-release-20261023.jks` 的证书 SHA-256 为固定值 `9281b4df…`，`.local/release-signing.properties` 的 `storeFile` 已指向该密钥。私密材料未提交或公开。
+- 已用正确密钥本地构建签名相容的 Android 1.1.0.34（versionCode 34）。该构建的 v2 证书为 `9281b4df…`，详见 [ANDROID-BUILD-34.md](ANDROID-BUILD-34.md)。**本轮未上传 GitHub Release、未创建 tag**，GitHub 当前发布的仍是 1.1.0.33；正式上传前，26–30 用户仍应使用 1.1.0.30。
+- 未来发布 34 后，26–30 版用户可凭同证书覆盖安装，无需卸载；31–33 用户仍需先卸载一次。切勿继续发布旧证书 `fa11be18…` 的包。
+- 现有 1.1.0.31–33 的源码、文档与 GitHub Release 保持原样；事故经过与恢复要求保留供追溯。
 
 ## 恢复要求（拿到正确密钥后）
 

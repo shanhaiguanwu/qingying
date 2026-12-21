@@ -11,7 +11,7 @@
 | Android 7.0+ | 1.1.0（构建 33） | [qingying-v1.1.0-33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) |
 | Windows 10/11 x64 | 1.1.0（构建 28） | [qingying-windows-v1.1.0-28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) |
 
-Android 1.1.0.31–33 使用了与 1.1.0.26–30 不同的签名证书。已经安装 26–30 版本的设备无法直接覆盖安装 31–33 版本，当前应继续使用 1.1.0.30，等待正式签名密钥恢复后再发布兼容升级包。详情见[签名事故记录](verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
+Android 1.1.0.31–33 使用了与 1.1.0.26–30 不同的签名证书。已经安装 26–30 版本的设备无法直接覆盖安装 31–33 版本。正确签名密钥已找回，并已本地构建与 26–30 证书一致的修复版 1.1.0.34（待上传 GitHub Release）；正式发布前，已安装 26–30 的设备仍应继续使用 1.1.0.30。已安装 31–33 旧证书版本的设备需要先卸载一次再安装修复版。详情见[签名事故记录](verification/ANDROID-SIGNING-INCIDENT-20261221.md)和[Android 1.1.0.34 构建记录](verification/ANDROID-BUILD-34.md)。
 
 当前版本包含以下已落地能力：
 

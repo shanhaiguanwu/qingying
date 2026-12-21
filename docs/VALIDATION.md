@@ -2,6 +2,14 @@
 
 > 本文是按时间倒序整理的发布与验收历史。当前发布版本、构建命令和限制以根目录 README 为准。Android 1.1.0.31–33 的签名连续性问题见 [`verification/ANDROID-SIGNING-INCIDENT-20261221.md`](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
 
+## Android 1.1.0.34 与 Windows 1.1.0.29 本地构建（2026-12-21）
+
+- 源码基线：`main` = `045f8bbb45750aca611fa4958b6c669c397c3002`（本机与 GitHub 一致）；本轮只提升双端构建号并更新记录，未上传 GitHub Release 或创建 tag。GitHub 上当前发布版本仍是 Android 1.1.0.33 与 Windows 1.1.0.28。
+- Android 构建号 33→34：`android/version.properties`、`lib/app_version.dart` 的 `androidAppVersionCode`。构建命令带 `--dart-define-from-file=.local/original-defines.json`。`dist/release-34-29/qingying-1.1.0-34-release.apk`：107,978,137 字节，SHA-256 `75ea0db4831932f3183a8ff9085d229722cdd90412302ced9e55386a147915c0`；包名 `app.qingying.qingying`、versionCode 34、versionName 1.1.0，含 arm64-v8a / armeabi-v7a / x86_64；v2 签名通过，证书 SHA-256 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd` 与固定正式证书一致；`zipalign -c -P 16` 通过；三个 ABI 的 `libapp.so` 均含 original-defines 三组值（3/3）。
+- Windows 构建号 28→29：`pubspec.yaml` 的 `1.1.0+29`、`lib/app_version.dart` 的 `appVersionCode=29`。`dist/release-34-29/Qingying-1.1.0-windows-x64-setup.exe`：28,967,186 字节，SHA-256 `8db32d3e04c1b00089e9610dbb119a9339243c9b4e9acb8e3ba0527c5ee1cd93`；可执行文件 `FileVersion`/`ProductVersion` 为 1.1.0+29（安装程序 ProductVersion 同）；`data/app.so` 含 original-defines 三组值（3/3）；`SHA256SUMS.txt` 与安装程序一致；安装程序未做 Authenticode 代码签名（`NotSigned`，与既有 Windows 发布一致）。在隔离目录静默安装成功并启动（窗口标题「清影」），安装后的 `qingying.exe` 与 `data/app.so` 均与构建输出同摘要；静默卸载退出 0 并清理测试目录。验证后已恢复验证前本机原装 Windows 1.1.0+26 的卸载注册信息和桌面快捷方式。
+- 最终 `flutter test`：228 项通过、2 项跳过；`flutter analyze lib test integration_test`：`No issues found!`。
+- Android 1.1.0.34 的签名与 26–30 一致，正式上传后 26–30 用户可直接覆盖升级；31–33 仍需卸载一次再装修复版。本轮未做 Android 真机/模拟器安装升级、完整集成测试或真实片源在线播放验收；未做 Windows 从旧版覆盖升级及完整应用内自更新验证。详见 [ANDROID-BUILD-34.md](../verification/ANDROID-BUILD-34.md) 与 [WINDOWS-BUILD-29.md](../verification/WINDOWS-BUILD-29.md)。
+
 
 ## Android 1.1.0.33 恢复大师兄片源（2026-12-21）
 
