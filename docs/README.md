@@ -6,7 +6,7 @@
 - [分支说明](BRANCHES.md)：当前分支策略和已清理的历史分支。
 - [验证说明](../verification/README.md)：本地夹具、模拟服务和集成测试命令。
 - [发布更新记录](../verification/RELEASE-UPDATES.md)：Android 和 Windows 发布、校验和签名状态。
-- [Android 签名事故记录](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)：当前覆盖安装限制。
+- [Android 签名事故记录](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)：1.1.0.31–33 的证书问题与 1.1.0.34 签名修复。
 
 ## 历史记录
 

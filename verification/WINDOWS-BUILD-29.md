@@ -1,11 +1,11 @@
-# Windows 1.1.0.29 本地构建与验证记录（2026-12-21）
+# Windows 1.1.0.29 发布与验证记录（2026-12-21）
 
 ## 结果
 
 - 源码基线：`main` 的 `045f8bbb45750aca611fa4958b6c669c397c3002`。本轮只把 Windows 构建号从 28 升为 29：`pubspec.yaml` 的 `version: 1.1.0+29`、`lib/app_version.dart` 的 `appVersionCode = 29`；Android 构建号独立从 33 升为 34。未修改应用逻辑。
 - 安装程序：`dist/release-34-29/Qingying-1.1.0-windows-x64-setup.exe`，28,967,186 字节，SHA-256 `8db32d3e04c1b00089e9610dbb119a9339243c9b4e9acb8e3ba0527c5ee1cd93`；同目录 `SHA256SUMS.txt` 为 104 字节，内容为上述摘要加两空格和安装程序文件名；`THIRD-PARTY-NOTICES.txt` 为 1384 字节。
 - 构建方式：使用 `windows/release/build.ps1 -Flutter .local/flutter-sdk/bin/flutter.bat -InnoSetup C:/Temp/InnoSetup7/ISCC.exe -VcRuntimeDirectory <VC143 CRT x64 目录>`；脚本内部以 `--release --dart-define-from-file=.local/original-defines.json` 构建 Windows 应用，将安装程序与校验/许可文件写入 `build/windows/installer/1.1.0/`，再把三份文件归档到 `dist/release-34-29/`。构建输出原始目录为 `build/windows/x64/runner/Release/`。
-- GitHub 资产命名按既有约定应为 `Qingying-1.1.0-windows-x64-setup.exe`、`SHA256SUMS.txt`、`THIRD-PARTY-NOTICES.txt`，建议标签为 `qingying-windows-v1.1.0-29`。**本轮只做本地构建**：未创建 git tag，未上传到 GitHub Release，GitHub 当前最新仍是 Windows 1.1.0.28。
+- GitHub Release：[`qingying-windows-v1.1.0-29`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29)，id `491188823`，标题「清影 Windows 1.1.0.29」，tag 指向发布提交 `bbfd18a6bf5aa9e011f60961c9e03b844cb3fd46`，非草稿、非预发布，发布时间 `2026-12-21T12:39:04Z`，设为仓库 Latest。资产 `Qingying-1.1.0-windows-x64-setup.exe`（28,967,186 字节）、`SHA256SUMS.txt`（104 字节）、`THIRD-PARTY-NOTICES.txt`（1384 字节）均已上传；GitHub API 报告的 sha256 digest 与本地对应文件一致。
 
 ## 验证
 
@@ -19,7 +19,7 @@
 ## 尚未验证
 
 - 未在 Windows 上执行从旧版到 1.1.0.29 的原地覆盖升级，未走完整应用内自更新流程；未做真实片源在线播放或界面截图验收（片源配置已由包内二进制三组值命中确认）。
-- 安装程序未做 Authenticode 代码签名，Windows SmartScreen 的首次运行提示取决于用户环境。上传前不能将 1.1.0.29 描述为 GitHub 已发布版本。
+- 安装程序已作为 GitHub 正式版发布，但未做 Authenticode 代码签名，Windows SmartScreen 的首次运行提示取决于用户环境。
 
 ## 构建环境注记
 

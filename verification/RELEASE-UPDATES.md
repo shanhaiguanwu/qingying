@@ -2,11 +2,11 @@
 
 ## 当前正式发布
 
-- Android [1.1.0.33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 与 Windows [1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 为当前正式版。Android 1.1.0.33 修复 1.1.0.32 漏带 `--dart-define-from-file=.local/original-defines.json` 导致「大师兄」片源缺失的问题：带该参数构建后，「大师兄」为默认片源（「大师兄优先」默认开启）。两版均包含播放中“标记广告”本地记录与 HLS 广告过滤规则更新。
-- **Android 签名问题与本地修复（2026-12-21）**：1.1.0.31/32/33 使用旧证书 `fa11be18…`，而 1.1.0.26–1.1.0.30 使用正式证书 `9281b4df…`。已安装 26–30 版的设备覆盖安装 31–33 会报 MIUI 安装失败 -7“与已安装应用签名不同”。此前未找回密钥时曾暂缓打包；现已从外层工作区备份恢复 2026-10-23 正确密钥并校验指纹，本地构建了与 26–30 同证书的 Android 1.1.0.34（versionCode 34；本轮还本地构建 Windows 1.1.0.29）。**两个新包尚未上传 GitHub Release、未创建 tag**；本页“当前正式发布”仍是 GitHub 上的 33 与 28。正式发布前，26–30 用户仍应使用 1.1.0.30；31–33 使用旧证书，发布后仍需先卸载一次再安装 34。详见 [ANDROID-SIGNING-INCIDENT-20261221.md](ANDROID-SIGNING-INCIDENT-20261221.md)、[ANDROID-BUILD-34.md](ANDROID-BUILD-34.md) 与 [WINDOWS-BUILD-29.md](WINDOWS-BUILD-29.md)。
-- 最新构建完整测试为 **228 项通过、2 项跳过**；Android 集成测试 2 项通过（在 1.1.0.32 上运行）；Android APK 的签名格式校验与 16 KB 对齐检查通过，但 1.1.0.31–33 与 1.1.0.26–30 的证书指纹不连续，不能覆盖安装，详见签名事故记录。Windows 安装程序未代码签名。
-- Android APK SHA-256：`749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`。Windows 安装程序 SHA-256：`8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`。
-- [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 缺少「大师兄」片源配置，且 31–33 均存在上述旧证书签名问题；已安装 26–30 版的用户暂勿升级，等待正确密钥恢复后的修复版。[Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 基于提交 `171fb0a`。
+- Android [1.1.0.34](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34) 与 Windows [1.1.0.29](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29) 为当前正式版。Android 1.1.0.34 恢复使用 2026-10-23 固定正式证书，与 1.1.0.26–30 证书一致；两版均包含「大师兄」默认片源配置、多源直连补充、播放中“标记广告”本地记录与 HLS 广告过滤规则更新。
+- **Android 签名问题已修复（2026-12-21）**：1.1.0.31/32/33 使用旧证书 `fa11be18…`，而 1.1.0.26–1.1.0.30 使用正式证书 `9281b4df…`。已安装 26–30 版的设备覆盖安装 31–33 会报 MIUI 安装失败 -7“与已安装应用签名不同”。已从外层工作区备份恢复 2026-10-23 正确密钥并校验指纹，发布与 26–30 同证书的 Android 1.1.0.34（versionCode 34，Release id `491187585`）。26–30 版用户可直接覆盖升级并保留数据；31–33 用户需先卸载一次再安装 34。详见 [ANDROID-SIGNING-INCIDENT-20261221.md](ANDROID-SIGNING-INCIDENT-20261221.md)、[ANDROID-BUILD-34.md](ANDROID-BUILD-34.md) 与 [WINDOWS-BUILD-29.md](WINDOWS-BUILD-29.md)。
+- 最新构建完整测试为 **228 项通过、2 项跳过**；Android 集成测试 2 项通过（在 1.1.0.32 上运行，本版 1.1.0.34 未重跑）。Android 1.1.0.34 的 v2 签名与 16 KB 对齐检查通过，证书与 26–30 一致。Windows 安装程序未代码签名。
+- Android APK SHA-256：`75ea0db4831932f3183a8ff9085d229722cdd90412302ced9e55386a147915c0`。Windows 安装程序 SHA-256：`8db32d3e04c1b00089e9610dbb119a9339243c9b4e9acb8e3ba0527c5ee1cd93`。
+- [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 缺少「大师兄」片源配置，且 31–33 均使用旧证书；请改用已修复签名的 1.1.0.34。历史版本仍可下载。[Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 基于提交 `171fb0a`。
 
 日期：2026-12-16（Asia/Shanghai）完成 Android 实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布 Android v21。同日发布 Windows 第 21 版，2026-12-18 发布 Android 第 26 版，2026-12-20 用最新 `main` 重建并替换 Android 第 26 版附件，并发布 Windows 第 22 版、Android 第 27 版、Android 1.1.0.28、Windows 1.1.0.24、Android 1.1.0.29、Windows 1.1.0.25、Android 1.1.0.30 与 Windows 1.1.0.26。Android 更新器最初的开发记录来自独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
 
@@ -14,8 +14,8 @@
 
 - 在 Android 和 Windows 的“我的 → 更新”加入 **应用更新** 和 **更新通道**。应用启动后静默检查一次 GitHub Release；手动检查在可下载、已是最新或上次失败时都会重新请求，检查中则共用当前请求。默认先走国内镜像 `gh-proxy.com`，失败时自动回退 GitHub 官方直连；可切换官方直连或自定义 http(s) 镜像前缀。
 - 发现更高版本时，在应用内查看版本说明、下载安装包、显示进度、取消或关闭弹窗继续当前进程内的下载。网络中断或进程重启后可重试续传（取决于更新源是否支持 Range）；下载完成后核对 SHA-256，校验通过的待安装包重启后仍可恢复。Android 安装前由系统验证应用签名；Windows 运行 Inno Setup 安装程序，关闭占用文件的旧进程，安装后重新打开新版本。
-- [Android 1.1.0.33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 提供通用 APK 和同名 `.sha256`，恢复「大师兄」默认片源；[Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 缺少大师兄片源，请升级到 1.1.0.33。上一版 [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 仍可下载。第 20 版及更早版本需手动升级。覆盖安装仍要求包名、签名一致。
-- [Windows 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明；上一版 [Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 仍可下载。
+- [Android 1.1.0.34](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34) 提供通用 APK 和同名 `.sha256`，已恢复正确正式签名并包含「大师兄」默认片源等内容；已安装 26–30 的用户可直接覆盖升级，31–33 旧证书用户需先卸载一次再安装 34。[Android 1.1.0.33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 为旧证书版本，仍可下载。第 20 版及更早版本需手动升级。覆盖安装仍要求包名、签名一致。
+- [Windows 1.1.0.29](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明；上一版 [Windows 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 仍可下载。
 - 本功能是**应用启动时的主动检查 + 设置内手动检查**，不是 GitHub webhook、服务端推送或后台常驻轮询。**没有 Android 前台服务、WorkManager 或系统通知续传**：关闭弹窗只保持当前应用进程内的下载；退出应用或系统回收进程会中断，之后只有用户再次点击下载才会重试。
 
 ## 行为与实现
@@ -70,6 +70,13 @@
 6. Windows 发行使用 `pwsh -NoProfile -File .\windows\release\build.ps1`（可带 `-Flutter`、`-InnoSetup`、`-VcRuntimeDirectory`）构建 `build/windows/installer/<版本>/Qingying-<版本>-windows-x64-setup.exe` 及 `SHA256SUMS.txt`。在 `shanhaiguanwu/qingying` 创建正式 Release，标签严格为 `qingying-windows-vX.Y.Z-B`，上传安装程序 exe 和多行 `SHA256SUMS.txt`（可同时附 `THIRD-PARTY-NOTICES.txt`）。旧 Windows 1.0.0 没有更新入口，需要用户先手动安装一次带本功能的 1.1.0 或更高版本。
 
 ## 正式发布与校验记录
+
+### Android 1.1.0.34 与 Windows 1.1.0.29（2026-12-21）
+
+- 发布提交 `bbfd18a6bf5aa9e011f60961c9e03b844cb3fd46` 已推送至 `main`；两个 Release 的 tag 都指向该提交，均为非草稿、非预发布。GitHub API 报告的每个资产 sha256 digest 与本地对应文件重新计算的 SHA-256 一致。
+- Android：[tag `qingying-v1.1.0-34`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34)，Release id `491187585`，标题「清影 Android 1.1.0.34」，发布 `2026-12-21T12:38:40Z`。归档 `dist/release-34-29/qingying-1.1.0-34-release.apk`：107,978,137 字节，SHA-256 `75ea0db4831932f3183a8ff9085d229722cdd90412302ced9e55386a147915c0`；同名 `.sha256` 97 字节。安装包 versionName `1.1.0`、versionCode `34`，包名 `app.qingying.qingying`，universal APK 含 `arm64-v8a`、`armeabi-v7a`、`x86_64`；v2 签名证书 SHA-256 为 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`（与 26–30 一致）；`zipalign -c -P 16` 通过；三个 ABI 的 `libapp.so` 均含 original-defines 三组值（3/3）。详见 [ANDROID-BUILD-34.md](ANDROID-BUILD-34.md)。
+- Windows：[tag `qingying-windows-v1.1.0-29`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29)，Release id `491188823`，标题「清影 Windows 1.1.0.29」，发布 `2026-12-21T12:39:04Z`，为仓库当前 Latest。归档 `dist/release-34-29/Qingying-1.1.0-windows-x64-setup.exe`：28,967,186 字节，SHA-256 `8db32d3e04c1b00089e9610dbb119a9339243c9b4e9acb8e3ba0527c5ee1cd93`；`SHA256SUMS.txt` 104 字节、`THIRD-PARTY-NOTICES.txt` 1384 字节，三份资产均上传。可执行文件 `FileVersion`/`ProductVersion` 与安装程序 ProductVersion 为 `1.1.0+29`；`data/app.so` 含 original-defines 三组值（3/3）；安装程序 `NotSigned`（未代码签名）。隔离安装/启动/卸载验证通过，验证后已恢复本机原装 Windows 1.1.0+26 的注册信息与快捷方式。详见 [WINDOWS-BUILD-29.md](WINDOWS-BUILD-29.md)。
+- 本轮核验使用 GitHub API 的发布元数据与资产 digest，并重新计算本地归档的 SHA-256；没有重新下载大资产。未做 Android 真机/模拟器安装升级、本轮 Android 集成测试或真实片源在线播放，也未做 Windows 原地覆盖升级或完整应用内自更新验收。
 
 ### Android 1.1.0.33（2026-12-21）
 
