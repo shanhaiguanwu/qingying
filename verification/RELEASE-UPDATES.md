@@ -89,6 +89,7 @@
 - 基于同一 `main` 提交 `c1deaf2`；versionName `1.1.0`，构建号 `28`，对外显示 `1.1.0.28`。
 - 标签 [`qingying-windows-v1.1.0-28`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28)，Release 标题「清影 Windows 1.1.0.28」。
 - `dist/release-32-28/Qingying-1.1.0-windows-x64-setup.exe`：28,966,549 字节，SHA-256 `8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`；`SHA256SUMS.txt` 104 字节，`THIRD-PARTY-NOTICES.txt` 1384 字节。静默安装/启动/卸载通过，`FileVersion`/`ProductVersion` 为 `1.1.0+28`。详见 [WINDOWS-RELEASE-28.md](WINDOWS-RELEASE-28.md)。
+- 发布包复核：重新下载 GitHub 上的安装程序并静默安装到测试目录，安装出的 `data/app.so` 与构建产物哈希一致，且二进制中检索到 original-defines 三组值及「大师兄优先」文案，确认 Windows 1.1.0.28 包含「大师兄」片源配置。
 
 ### Android 1.1.0.31 与 Windows 1.1.0.27（2026-12-21）
 
