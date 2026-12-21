@@ -3,9 +3,10 @@
 ## 当前正式发布
 
 - Android [1.1.0.33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 与 Windows [1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 为当前正式版。Android 1.1.0.33 修复 1.1.0.32 漏带 `--dart-define-from-file=.local/original-defines.json` 导致「大师兄」片源缺失的问题：带该参数构建后，「大师兄」为默认片源（「大师兄优先」默认开启）。两版均包含播放中“标记广告”本地记录与 HLS 广告过滤规则更新。
+- **Android 签名问题（2026-12-21）**：1.1.0.31/32/33 使用旧证书 `fa11be18…`，而 1.1.0.26–1.1.0.30 使用正式证书 `9281b4df…`。已安装 26–30 版的设备覆盖安装 31–33 会报 MIUI 安装失败 -7“与已安装应用签名不同”。正确密钥 `qingying-release-20261023.jks` 尚未找回，用户决定暂不重新打包、先提交代码与记录，详见 [ANDROID-SIGNING-INCIDENT-20261221.md](ANDROID-SIGNING-INCIDENT-20261221.md)。
 - 最新构建完整测试为 **228 项通过、2 项跳过**；Android 集成测试 2 项通过（在 1.1.0.32 上运行）；Android APK 签名和 16 KB 对齐检查通过，Windows 安装程序未代码签名。
 - Android APK SHA-256：`749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`。Windows 安装程序 SHA-256：`8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`。
-- 上一版 [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) **缺少「大师兄」片源配置，请升级到 1.1.0.33**（可覆盖安装）；检查确认 [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 的公开 APK 同样缺少该配置。[Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 基于提交 `171fb0a`。本轮未改动这些旧 Release。
+- [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 缺少「大师兄」片源配置，且 31–33 均存在上述旧证书签名问题；已安装 26–30 版的用户暂勿升级，等待正确密钥恢复后的修复版。[Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 基于提交 `171fb0a`。
 
 日期：2026-12-16（Asia/Shanghai）完成 Android 实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布 Android v21。同日发布 Windows 第 21 版，2026-12-18 发布 Android 第 26 版，2026-12-20 用最新 `main` 重建并替换 Android 第 26 版附件，并发布 Windows 第 22 版、Android 第 27 版、Android 1.1.0.28、Windows 1.1.0.24、Android 1.1.0.29、Windows 1.1.0.25、Android 1.1.0.30 与 Windows 1.1.0.26。Android 更新器最初的开发记录来自独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
 
@@ -61,7 +62,7 @@
 ## 发布新版本的约定
 
 1. 修改 `android/version.properties` 的 `VERSION_NAME` 和 `VERSION_CODE`，同步 `lib/app_version.dart` 的 Android 回退常量（测试会检查）。Windows 发行时同步修改 `pubspec.yaml` 的 `version:` 和 `lib/app_version.dart` 的 Windows 默认常量。Android 夹具可用上面的 `--android-project-arg` 临时覆盖，不需要改文件。
-2. 用 `flutter build apk --release --dart-define-from-file=.local/original-defines.json` 构建 universal APK（**必须带该参数**，让「大师兄」为默认片源；缺少时 `hasPrimaryConfig=false`，会退化为纯多源直连且没有「大师兄优先」开关）。不要使用 `--split-per-abi`；Gradle 会拒绝该配置。保证与既有发行版使用相同签名证书。构建后确认三个 ABI 的 `libapp.so` 含 original-defines 三组值，并在设备上确认「我的」页有已开启的「大师兄优先」。
+2. 用 `flutter build apk --release --dart-define-from-file=.local/original-defines.json` 构建 universal APK（**必须带该参数**，让「大师兄」为默认片源；缺少时 `hasPrimaryConfig=false`，会退化为纯多源直连且没有「大师兄优先」开关）。不要使用 `--split-per-abi`；Gradle 会拒绝该配置。必须确认 `.local/release-signing.properties` 指向 2026-10-23 的正式密钥 `qingying-release-20261023.jks`，**构建后用 `apksigner verify --print-certs` 核对证书 SHA-256 等于上一正式版的 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`**（本机默认配置曾指向 2026-10-21 旧密钥 `fa11be18…`，导致 31–33 失去覆盖升级能力）。构建后再确认三个 ABI 的 `libapp.so` 含 original-defines 三组值，并在设备上确认「我的」页有已开启的「大师兄优先」。
 3. 在 `shanhaiguanwu/qingying` 创建正式 Release（不要用预发布；Releases API 解析会过滤草稿和预发布），标签严格为 `qingying-vX.Y.Z-B`，其中 B 是该 APK 的 Android `versionCode`。标题按点分数字规则（如「清影 Android 1.1.0.28」），更新公告保持简短。
 4. 上传 `qingying-X.Y.Z-B-release.apk` 和 `qingying-X.Y.Z-B-release.apk.sha256` 两个公开资产，校验文件内容为 `<apk 的 SHA-256>  <资产名>`。原 APK 和校验资产必须来自同一构建。
 5. 已安装旧构建的用户启动或手动检查后会看到该 Release。v20 及更早版本没有本功能，仍需一次性手动升级到 v21 或更高版本。

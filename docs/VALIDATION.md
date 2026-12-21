@@ -6,6 +6,7 @@
 - 修复：Android 构建号 32→33（`android/version.properties`、`lib/app_version.dart`），用 `flutter build apk --release --dart-define-from-file=.local/original-defines.json` 重新构建。`flutter test --reporter expanded` 228 项通过、2 项跳过；`flutter analyze lib test integration_test` 无问题。
 - `dist/release-33/qingying-1.1.0-33-release.apk`：107,978,137 字节，SHA-256 `749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`；三个 ABI 的 `libapp.so` 均含 original-defines 三组值；v2 签名证书指纹与既有版本一致，`zipalign -c -P 16` 通过。
 - 模拟器从 1.1.0.32 覆盖安装（`adb install -r`，versionCode 33）成功，冷启动 TotalTime 3159 ms；首页右上显示「大师兄 · 多源补充」，「我的」页出现「大师兄优先」开关且默认开启。截图：`dist/release-33/android-release-33-home.png`、`android-release-33-mine.png`。
+- **签名问题（同日发现）**：1.1.0.33 的证书为 `fa11be18…`（旧密钥），而 1.1.0.26–1.1.0.30 为 `9281b4df…`；已安装 26–30 版的手机覆盖安装 1.1.0.33 报 MIUI 安装失败 -7“与已安装应用签名不同”。需找回 2026-10-23 的 `qingying-release-20261023.jks` 后以正确证书重新构建；用户决定暂不重新打包，先提交代码与记录。详见 [ANDROID-SIGNING-INCIDENT-20261221.md](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
 - 详见 [RELEASE-33.md](../verification/RELEASE-33.md)。
 
 ## Android 1.1.0.32 与 Windows 1.1.0.28 发布验证（2026-12-21）

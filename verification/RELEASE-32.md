@@ -17,7 +17,7 @@
 - `flutter analyze lib test integration_test`：`No issues found!`。全量 `flutter analyze` 会对 `docs/归档/检查记录/` 下 5 个历史 Dart 抽检脚本报 29 条 warning/info（2 个 `unused_import`、其余为 `print`、命名等风格提示），均为既有归档脚本，非应用源码，本轮未改动。
 - Android 集成测试：`flutter test integration_test/app_test.dart -d emulator-5554` 在 Medium_Phone（Android 17 / API 37，x86_64，4 GB 内存）上 **2 项全部通过**（真实目录/在线播放/收藏/历史/原生离线缓存；HLS 与 AES 离线播放及 DLNA 请求），耗时约 31 秒。测试使用 `verification/fixture-server.cjs`（18765）与 `verification/hls-server.cjs`（18766）本地夹具。
 - APK 元数据（`aapt dump badging`）：`app.qingying.qingying`，versionName `1.1.0`，versionCode `32`，minSdk 24，targetSdk 36，native-code 含 arm64-v8a、armeabi-v7a、x86_64。
-- 签名（`apksigner verify --verbose --print-certs`）：v2 通过，1 个签名者，证书 SHA-256 `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae`，与既有版本一致。`zipalign -c -P 16 -v 4`：`Verification successful`。
+- 签名（`apksigner verify --verbose --print-certs`）：v2 通过，1 个签名者，证书 SHA-256 `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae`。该证书只与更早的 20/21 版相同，**与 26–30 版的 `9281b4df…` 不同，属于签名错误**；已安装 26–30 版的设备无法覆盖安装。见 [ANDROID-SIGNING-INCIDENT-20261221.md](ANDROID-SIGNING-INCIDENT-20261221.md)。`zipalign -c -P 16 -v 4`：`Verification successful`。
 - 三个 ABI 的 `libapp.so` 均含“标记广告”/`markAd` 字符串，但**不含** `.local/original-defines.json` 的三组值——这是缺陷：`hasPrimaryConfig=false`，退化为纯多源直连，缺失「大师兄」片源。已由 1.1.0.33 修复。
 - 模拟器实测：`adb install -r` 成功；`am start -W` 冷启动 `Status: ok / COLD / TotalTime: 2065`，`topResumedActivity` 为 `app.qingying.qingying/.MainActivity`，进程存活；首页真实目录正常加载，“我的 → 更新”显示“已是最新版本 1.1.0.32”。截图：`dist/release-32-28/android-release-home.png`、`android-release-mine.png`、`android-release-mine-bottom.png`。
 - 未做：未在真机上覆盖安装旧版，未走完整应用内下载安装升级流程，未做真实片源在线播放验收。

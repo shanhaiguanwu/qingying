@@ -1,0 +1,43 @@
+# Android 1.1.0.31–1.1.0.33 签名证书不连续问题（2026-12-21）
+
+## 现象
+
+用户在手机上通过应用内更新安装 1.1.0.33 时，MIUI 安装器报：
+
+- 安装失败(-7)
+- 失败原因：与已安装应用签名不同
+- 版本显示 `1.1.0 -> 1.1.0`
+
+## 原因
+
+Android 要求覆盖安装的 APK 与已安装应用使用同一签名证书。实测核对各正式版 APK 的证书（`apksigner verify --print-certs`）：
+
+| 版本 | 证书 SHA-256 | CN |
+| --- | --- | --- |
+| 1.1.0.21（及更早公开版） | `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae` | Qingying |
+| 1.1.0.26–1.1.0.30 | `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd` | Qingying Release 2026 |
+| 1.1.0.31 / 32 / 33 | `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae` | Qingying |
+
+- 2026-10-23 的 [RELEASE-10.md](RELEASE-10.md) 记录正式切换为新证书 `9281b4df…`，密钥为 `.local/qingying-release-20261023.jks`，另有外层项目根目录的 `qingying-signing-backup-20261023.zip`（4,784 字节，SHA-256 `d1d5b7cb17343c00742513d105df60d598153e42be895889b4308d1cbeaf22a3`）。26–30 版均按该证书签名。
+- 本机当前 `.local/release-signing.properties` 指向 2026-10-21 的旧密钥 `release-keystore.jks`（`fa11be18…`）。发布 31–33 时没有核对上一正式版的证书指纹，仅与 20/21 版比对，误称“与既有版本一致”，导致 31–33 全部使用旧证书签名。
+- 因此：已安装 26–30 版（证书 `9281b4df…`）的设备无法覆盖安装 31–33 版（证书 `fa11be18…`），系统返回 -7；应用内更新提示可更新但安装必然失败。
+
+## 当前状态（2026-12-21）
+
+- 已在本机检索当前仓库、旧工作区（`rea/Codex_workspace/qingying`、`C:/Users/EDY/Codex_workspace/qingying`）、用户目录、`D:/Codex-Archive` 及备份目录，只找到旧密钥 `release-keystore.jks`；**未找到 `qingying-release-20261023.jks` 或备份 ZIP**。
+- 用户决定：**暂不重新打包、不改动现有 Release**，先提交代码/文档。
+- 现有 1.1.0.31–33 的源码、文档与 Release 保持原样；本轮只补记问题与恢复要求。
+
+## 恢复要求（拿到正确密钥后）
+
+1. 取回 2026-10-23 的正确私钥及其配置：`.local/qingying-release-20261023.jks` 与 `.local/release-signing.properties`（或从 `qingying-signing-backup-20261023.zip` 恢复）。校验 keystore 证书 SHA-256 必须为 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`。这些文件是私密材料，不得提交或上传。
+2. 构建前确认 `.local/release-signing.properties` 已指向正确 keystore；构建命令必须带 `--dart-define-from-file=.local/original-defines.json`（大师兄为默认片源）：
+   `flutter build apk --release --dart-define-from-file=.local/original-defines.json`
+3. 提升 Android 构建号（建议 34），发布新 Release；发布前用 `apksigner verify --print-certs` 核对新 APK 证书为 `9281b4df…` 且 v2 签名、16 KB 对齐通过。
+4. 26–30 版用户可正常覆盖升级到正确签名的修复版并保留数据；已安装 31–33（旧证书 `fa11be18…`）的设备需先卸载一次再安装修复版。旧 ≤21（`fa11be18…`）设备同样需要一次性卸载。发布说明应如实写明。
+5. 不要在没有正确密钥时自行生成新密钥或继续用旧密钥发版；发版约定补充：**新 APK 的签名证书必须等于上一正式版的证书指纹**。
+
+## 临时处置
+
+- 已安装 1.1.0.30（或 26–30 之间）的用户：请保留当前应用，暂勿更新到 31–33；当前版本仍可正常使用且有「大师兄」片源。
+- 如急需新版：可先在“我的 → 片源 → 导出 / 导入片源配置”导出配置，再卸载后重装 1.1.0.33；但会清空本地收藏、历史与下载缓存，且以后切回正确密钥版本时需再卸载一次。优先等待正确密钥恢复后的修复版。
