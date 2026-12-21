@@ -1,0 +1,28 @@
+# Android 1.1.0.33 恢复大师兄片源与发布记录（2026-12-21）
+
+## 背景
+
+用户反馈 Android 1.1.0.32 发布后没有「大师兄」片源。复查确认：32 的公开 APK 三个 ABI 的 `libapp.so` 均不含 `.local/original-defines.json` 的三组值，`hasPrimaryConfig=false`，退化为纯多源直连；「我的」页没有「大师兄优先」开关，首页右上显示「多源直连」。
+
+原因：上一轮发布时误把公开发行版当作不带本地配置的多源直连构建，主动去掉了 `--dart-define-from-file=.local/original-defines.json`（还在 README 中写入了错误说法）。这违背了「大师兄为默认片源」的既有要求与构建约定（RELEASE-29/30 的 Android 构建命令均带该参数；`windows/release/build.ps1` 注释也写明 Android release build 同样带该参数）。本轮一并检查：1.1.0.30、1.1.0.31 的公开 APK 也不含 original-defines。
+
+## 修复
+
+- 更正 README 与发布约定：Android 和 Windows 正式包都必须带 `--dart-define-from-file=.local/original-defines.json` 构建；缺少该参数时 `hasPrimaryConfig=false`，会丢失大师兄片源。
+- 仅将 Android 构建号 32→33：`android/version.properties` 的 `VERSION_CODE=33`、`lib/app_version.dart` 的 `androidAppVersionCode = 33`；Windows `1.1.0+28` 本就含 original-defines，不做改动。
+- 构建命令：`flutter build apk --release --dart-define-from-file=.local/original-defines.json`（不带 `--no-pub`，避免上轮遗留的 `GeneratedPluginRegistrant.java` 缓存问题）。
+
+## 结果
+
+- 源码基线：`main` 的 `f5df600`（与 `c1deaf2` 的源码一致，仅文档与构建号变化）。
+- APK：`dist/release-33/qingying-1.1.0-33-release.apk`，107,978,137 字节，SHA-256 `749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`；同名 `.sha256` 97 字节。
+- GitHub Release：`qingying-v1.1.0-33`，标题「清影 Android 1.1.0.33」，设为 Latest（发布后补 id 与回读校验）。
+
+## 验证
+
+- `flutter test --reporter expanded`：**228 项通过、2 项跳过**；`flutter analyze lib test integration_test`：`No issues found!`。
+- `aapt dump badging`：`app.qingying.qingying`，versionName `1.1.0`，versionCode `33`，minSdk 24，targetSdk 36，native-code 含 arm64-v8a、armeabi-v7a、x86_64。
+- `apksigner verify --verbose --print-certs`：v2 通过，1 个签名者，证书 SHA-256 `fa11be183f0f8c3d9840e4469f547187d7c7d7764958f5fb944de402c55733ae`，与既有版本一致。`zipalign -c -P 16 -v 4`：`Verification successful`。
+- 三个 ABI 的 `libapp.so` 均含 original-defines 三组值（`ORIGINAL_SIGN_MD5`、`ORIGINAL_APK_LENGTH`、`ORIGINAL_RSA_KEY_B64`）。
+- 模拟器（Medium_Phone，Android 17 / API 37，x86_64，4 GB）：从已安装的 1.1.0.32 执行 `adb install -r` 覆盖安装成功，`dumpsys package` 显示 versionCode=33、versionName=1.1.0；`am start -W` 冷启动 `Status: ok / COLD / TotalTime: 3159`。首页右上显示「大师兄 · 多源补充」，并加载到大师兄的推荐列表；「我的」页出现「大师兄优先」开关且默认开启（蓝色、滑块在右）。截图：`dist/release-33/android-release-33-home.png`、`dist/release-33/android-release-33-mine.png`。
+- 未做：未在真机上安装；未做真实片源在线播放验收；未重新运行 Android 集成测试（1.1.0.32 上已通过，本轮只改构建号与 define，不涉及应用逻辑）。

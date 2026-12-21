@@ -20,13 +20,13 @@
 
 「我的 → 片源 → 导出 / 导入片源配置」可把当前片源、已停用的资源站和片源更新开关导出为 JSON 复制到剪贴板，或从剪贴板粘贴导入并保存。请求头里可能含有认证信息，请只分享给可信的人。
 
-本地混合版构建时（含 Windows 安装包）必须追加 `--dart-define-from-file=.local/original-defines.json`。此参数文件及包含该配置的安装包仅供本地使用，请勿上传。缺少参数时默认使用多源直连；**Android 公开发布版即默认的多源直连构建，不传该参数**。1.1.0.26、1.1.0.27 的本地重建曾漏掉该参数，导致「大师兄」片源消失；1.1.0.28 已恢复。
+本地混合版（Android 与 Windows 正式包均是）构建时必须追加 `--dart-define-from-file=.local/original-defines.json`，使「大师兄」作为默认片源（「大师兄优先」默认开启）。此参数文件及包含该配置的安装包仅供本地使用，请勿上传。缺少该参数时 `hasPrimaryConfig=false`，会退化为纯多源直连、设置中也不出现「大师兄优先」开关——1.1.0.26、1.1.0.27 与 1.1.0.32 的 Android 包都曾因此丢失大师兄片源；1.1.0.28、1.1.0.33 已恢复。
 
 ### 当前状态
 
-当前正式版为 [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 和 [Windows 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28)。两个平台独立编号。本版包含播放页“标记广告”（把当前时间点和播放上下文保存到本地数据库，供后续复核和样本整理）以及 HLS 广告过滤规则更新（编号短卷与独立短广告卷隔离）。
+当前正式版为 [Android 1.1.0.33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 和 [Windows 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28)。两个平台独立编号。Android 1.1.0.33 恢复了「大师兄」为默认片源（修复 1.1.0.32 公开包漏带本地片源配置的问题）；本版同时包含播放页“标记广告”（把当前时间点和播放上下文保存到本地数据库，供后续复核和样本整理）以及 HLS 广告过滤规则更新（编号短卷与独立短广告卷隔离）。
 
-第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 默认使用多源直连并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停已核实的直连站（量子、暴风、金鹰、森林、闪电、最大），或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
+第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 正式包默认启用「大师兄优先」，同时启用多源直连站补充，并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停已核实的直连站（量子、暴风、金鹰、森林、闪电、最大），或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
 首页、片库和我的三个入口分别提供继续观看与发现、收藏与历史及离线缓存、片源与播放设置。继续观看卡片没有缓存帧时，会按该条观看记录的进度在后台补抓一帧（只限有观看记录的视频）；删除观看记录或清空观看历史会同步删除帧。点击选集旁的线路名即可切换同集线路。自动过滤重复地址和缺集线路。
 
@@ -61,11 +61,11 @@
 
 | 平台 | 下载与安装 | 功能范围 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [Android 1.1.0.32 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-32/qingying-1.1.0-32-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
+| Android 7.0 及以上 | [Android 1.1.0.33 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-33/qingying-1.1.0-33-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) | 默认「大师兄」片源、多源直连补充、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
 | Windows 10/11 x64 | [Windows 1.1.0.28 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-28/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
-- **Android** 已安装第 21 至 31 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载 1.1.0.32 APK。覆盖安装要求包名和签名一致，请勿先卸载。
+- **Android** 已安装第 21 至 32 版的用户可在“我的 → 更新”中检查更新（1.1.0.32 会收到 1.1.0.33）。第 20 版及更早版本请手动下载 1.1.0.33 APK。覆盖安装要求包名和签名一致，请勿先卸载。
 - **Windows** 请安装到原目录。安装完成后会重新打开应用。当前 Windows 安装包为本地混合版，包含「大师兄」片源。历史和收藏按片源区分。
 
 ### Android 日常使用
@@ -78,7 +78,7 @@
 
 ### Android 环境与构建命令
 
-在本仓库根目录执行以下命令。默认构建和发布的 APK 使用多源直连。若需要仅由用户配置片源的版本，构建时追加 `--dart-define=PUBLIC_BUILD=true`。准备正式分发时请按下方说明配置发布证书。
+在本仓库根目录执行以下命令。正式发布的 Android APK 必须带 `--dart-define-from-file=.local/original-defines.json` 构建：这样默认启用「大师兄优先」（大师兄为默认片源，直连站补充），缺少该参数会丢失大师兄片源。若需要仅由用户配置片源的版本，构建时追加 `--dart-define=PUBLIC_BUILD=true`。准备正式分发时请按下方说明配置发布证书。
 
 本地验证环境：Flutter 3.47.7 / Dart 3.13.5、JDK 21、Android SDK。最低 Android API 24。
 
@@ -86,9 +86,9 @@
     flutter analyze
     flutter test
     flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
-    flutter build apk --release
+    flutter build apk --release --dart-define-from-file=.local/original-defines.json
 
-Android 发布版本以 `android/version.properties` 为准，Windows 发布版本以 `pubspec.yaml` 为准，两者独立维护。发布 Android 更新前同时更新版本文件的两行（与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release` 构建 universal APK；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖。Android GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-27`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
+Android 发布版本以 `android/version.properties` 为准，Windows 发布版本以 `pubspec.yaml` 为准，两者独立维护。发布 Android 更新前同时更新版本文件的两行（与 `lib/app_version.dart` 的 Android 回退值一致，单测会检查），再用 `flutter build apk --release --dart-define-from-file=.local/original-defines.json` 构建 universal APK（构建后应确认 `libapp.so` 含 original-defines 三组值，且设置页出现已开启的「大师兄优先」）；`--split-per-abi` 会因 Flutter 给 versionCode 加 ABI 偏移而被 Gradle 配置阶段拒绝。本地 Release 夹具可用 `--android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220` 临时覆盖。Android GitHub Release 标签须为 `qingying-v<版本名>-<构建号>`（例如 `qingying-v1.1.0-33`），附件须为 `qingying-<版本名>-<构建号>-release.apk` 及同名 `.sha256`。启动时会读取已安装 APK 的实际版本。完整说明见 [应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 ### 原片源本地配置
 
@@ -143,6 +143,8 @@ flutter test --no-pub -d windows --dart-define=PUBLIC_BUILD=true "--dart-define=
 2026-12-21 发布 Android 第 31 版与 Windows 第 27 版，新增播放中“标记广告”本地记录；完整测试 228 项通过、2 项跳过，Android 签名与 16 KB 对齐检查通过。
 
 2026-12-21 基于最新 `main`（`c1deaf2`）发布 Android 1.1.0.32 与 Windows 1.1.0.28：仅提升构建号并同步文档，包含全部最新源码。`flutter test` 228 项通过、2 项跳过；`flutter analyze lib test integration_test` 无问题；Android 集成测试 2 项通过，APK 签名与 16 KB 对齐检查通过；Windows 安装程序静默安装/启动/卸载通过。摘要见 [Android 1.1.0.32](verification/RELEASE-32.md) 与 [Windows 1.1.0.28](verification/WINDOWS-RELEASE-28.md)。
+
+2026-12-21 修复 Android 1.1.0.32 丢失「大师兄」片源的问题：发布 Android 1.1.0.33，构建时带 `--dart-define-from-file=.local/original-defines.json`；`libapp.so` 三个 ABI 均含 original-defines 三组值，设置页「大师兄优先」默认开启。摘要见 [Android 1.1.0.33](verification/RELEASE-33.md)。
 
 2026-12-20 将 Windows 构建号升为 22 并重建安装程序：`flutter analyze` 无问题，`flutter test` 206 项通过、2 项跳过；安装程序离线静默安装与卸载通过，摘要见 [Windows 第 22 版发布验证](verification/WINDOWS-RELEASE-22.md)。
 
