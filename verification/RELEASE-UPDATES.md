@@ -74,7 +74,7 @@
 
 - 基于 `main` 的 `f5df600`，仅将 Android 构建号 32→33 并更正构建/发布文档；versionName `1.1.0`，versionCode `33`，对外显示 `1.1.0.33`。
 - 修复 1.1.0.32 缺少「大师兄」片源：用 `flutter build apk --release --dart-define-from-file=.local/original-defines.json` 构建；三个 ABI 的 `libapp.so` 均含三组 original-defines 值。模拟器覆盖安装后首页显示「大师兄 · 多源补充」，「我的」页「大师兄优先」默认开启。
-- 标签 [`qingying-v1.1.0-33`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33)，Release 标题「清影 Android 1.1.0.33」，设为 Latest。
+- 标签 [`qingying-v1.1.0-33`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 指向 `c213b6a11995088073e82a4db271652208d59d9d`，Release id `490754726`，标题「清影 Android 1.1.0.33」，设为 Latest。发布后重新下载 APK 与 `.sha256`，字节与本地一致，摘要与校验文件及 API digest 一致。
 - `dist/release-33/qingying-1.1.0-33-release.apk`：107,978,137 字节，SHA-256 `749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`，`.sha256` 97 字节。`flutter test` 228 项通过、2 项跳过；签名 v2 固定指纹通过，`zipalign` 16 KB 通过。详见 [RELEASE-33.md](RELEASE-33.md)。
 
 ### Android 1.1.0.32（已由 1.1.0.33 修复；2026-12-21）

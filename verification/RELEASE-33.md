@@ -16,7 +16,9 @@
 
 - 源码基线：`main` 的 `f5df600`（与 `c1deaf2` 的源码一致，仅文档与构建号变化）。
 - APK：`dist/release-33/qingying-1.1.0-33-release.apk`，107,978,137 字节，SHA-256 `749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`；同名 `.sha256` 97 字节。
-- GitHub Release：`qingying-v1.1.0-33`，标题「清影 Android 1.1.0.33」，设为 Latest（发布后补 id 与回读校验）。
+- GitHub Release：[`qingying-v1.1.0-33`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33)，id `490754726`，标题「清影 Android 1.1.0.33」，tag 指向 `c213b6a11995088073e82a4db271652208d59d9d`，非草稿、非预发布，设为 Latest，发布于 `2026-12-21T05:43:32Z`。
+- 发布后从 GitHub 重新下载 APK 与 `.sha256`（`build/verification/release-public-33/`）：APK 字节与本地归档一致，SHA-256 与 `.sha256` 及 API `digest` 一致；`.sha256` 文件 digest `67f38853b89d1a780c9a15e287e51a20b77e593e2e44cbc61fe753ff4fb006a7`。
+- 已在缺陷版 1.1.0.32 的 Release 页面正文顶部加注：缺少「大师兄」片源，请改用 1.1.0.33 覆盖安装；32 的资产与标签未改动。
 
 ## 验证
 
