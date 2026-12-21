@@ -30,9 +30,7 @@
 
 使用既有本地 REA 清单与 AOTopsy 快照，重新核对 base.apk 及 ARM64 libapp.so 指纹，补充导出 14 份限定的 UI 汇编，未执行原 APK 或上传数据：
 
-- [复核证据 JSON](../docs/player-ui-recovery/layout-review/evidence.json)
-- [限定汇编目录](../docs/player-ui-recovery/layout-review/)
-- [复现脚本](review-player-layout.py)
+- 复核证据 JSON、限定汇编目录和复现脚本均为本地检查材料，未随仓库提交。
 
 静态分析无问题；68 项单元/控件测试通过，覆盖提示位置与透明度、松手恢复 1.5×、弹幕显示条件及切换后的右侧操作位置、进度行间距、两个右侧面板的位置/尺寸/关闭、纵向列表顺序、倒序后的真实集索引、上一集、换源续播标志、空线路禁用和窄屏大字号。首次新增弹幕测试漏等待双击识别的单击延迟，补齐测试等待后通过；没有据此更改应用的手势识别行为。
 

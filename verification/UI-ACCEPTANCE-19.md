@@ -2,7 +2,7 @@
 
 2026-12-12 · Android 16（API 36）模拟器 · 720 × 1560 · x86_64
 
-[第 19 版 APK](../../qingying-1.0.0-19-release.apk) · [图文报告](../../qingying-1.0.0-19-acceptance.html) · [校验文件](../../qingying-1.0.0-19-release.apk.sha256)
+第 19 版 APK、图文报告和校验文件是当时的本地验收产物，未随仓库提交。
 
 ## 正式包验收
 
