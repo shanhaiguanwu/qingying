@@ -4,7 +4,7 @@
 
 - Android [1.1.0.33](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-33) 与 Windows [1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 为当前正式版。Android 1.1.0.33 修复 1.1.0.32 漏带 `--dart-define-from-file=.local/original-defines.json` 导致「大师兄」片源缺失的问题：带该参数构建后，「大师兄」为默认片源（「大师兄优先」默认开启）。两版均包含播放中“标记广告”本地记录与 HLS 广告过滤规则更新。
 - **Android 签名问题（2026-12-21）**：1.1.0.31/32/33 使用旧证书 `fa11be18…`，而 1.1.0.26–1.1.0.30 使用正式证书 `9281b4df…`。已安装 26–30 版的设备覆盖安装 31–33 会报 MIUI 安装失败 -7“与已安装应用签名不同”。正确密钥 `qingying-release-20261023.jks` 尚未找回，用户决定暂不重新打包、先提交代码与记录，详见 [ANDROID-SIGNING-INCIDENT-20261221.md](ANDROID-SIGNING-INCIDENT-20261221.md)。
-- 最新构建完整测试为 **228 项通过、2 项跳过**；Android 集成测试 2 项通过（在 1.1.0.32 上运行）；Android APK 签名和 16 KB 对齐检查通过，Windows 安装程序未代码签名。
+- 最新构建完整测试为 **228 项通过、2 项跳过**；Android 集成测试 2 项通过（在 1.1.0.32 上运行）；Android APK 的签名格式校验与 16 KB 对齐检查通过，但 1.1.0.31–33 与 1.1.0.26–30 的证书指纹不连续，不能覆盖安装，详见签名事故记录。Windows 安装程序未代码签名。
 - Android APK SHA-256：`749a294d6e86700488af8b9e86f9a1c8055d670597254ecdcc60acc338c5f47f`。Windows 安装程序 SHA-256：`8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`。
 - [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 缺少「大师兄」片源配置，且 31–33 均存在上述旧证书签名问题；已安装 26–30 版的用户暂勿升级，等待正确密钥恢复后的修复版。[Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 基于提交 `171fb0a`。
 

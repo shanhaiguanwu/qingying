@@ -1,5 +1,8 @@
 # 验证记录
 
+> 本文是按时间倒序整理的发布与验收历史。当前发布版本、构建命令和限制以根目录 README 为准。Android 1.1.0.31–33 的签名连续性问题见 [`verification/ANDROID-SIGNING-INCIDENT-20261221.md`](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
+
+
 ## Android 1.1.0.33 恢复大师兄片源（2026-12-21）
 
 - 问题：Android 1.1.0.32 的公开 APK 漏传 `--dart-define-from-file=.local/original-defines.json`，`hasPrimaryConfig=false`，退化为纯多源直连，缺少「大师兄」片源。检查确认 1.1.0.30、1.1.0.31 的公开 APK 也同样不含 original-defines；从 1.1.0.33 起修复。

@@ -1,8 +1,10 @@
-# 清影 Windows 桌面版
+# 清影 Windows 桌面版（历史说明）
 
-支持 Windows 10/11 x64。解压完整文件夹后双击 `qingying.exe` 即可运行；请保留旁边的 DLL 与 data 文件夹。
+> 本文保留早期 Windows 安装说明。当前 Windows 构建和安装包流程以根目录 README 的“Windows 构建”章节及 `windows/release/build.ps1` 为准。
 
-安装到当前用户目录并创建桌面图标：在 PowerShell 运行 `powershell -ExecutionPolicy Bypass -File .\Install.ps1`。默认安装到 `%LOCALAPPDATA%\Programs\Qingying`，无需管理员权限。
+支持 Windows 10/11 x64。早期版本可解压完整文件夹后双击 `qingying.exe` 运行。当前发布使用 `windows/release/build.ps1` 生成 Inno Setup 安装程序，安装包说明以对应 GitHub Release 为准。
+
+早期安装到当前用户目录并创建桌面图标的 `Install.ps1` 已不属于当前仓库发布流程。当前安装包由 Inno Setup 生成并按对应 Release 说明安装。
 
 ## 桌面功能
 

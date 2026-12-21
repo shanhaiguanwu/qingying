@@ -1,5 +1,7 @@
 # Android 集成测试
 
+> 本文提供本地集成测试方法，下面的 dev.6、dev.8 和 dev.9 标题均为历史验收批次。当前发布状态和最新限制见根目录 [README](../README.md) 与[发布更新记录](RELEASE-UPDATES.md)。
+
 需要 Node.js 22+、PATH 中的 ffmpeg、Flutter 和一台 Android 模拟器。测试使用 Flutter 官方文档的 bee.mp4，媒体文件在本机下载并校验，不提交进仓库。
 
 准备测试资产：
@@ -33,7 +35,7 @@
 
 未设置 LIVE_ORIGINAL_TEST 时该联网测试明确标记为跳过。
 
-covip 电影样例的解析接口可返回清单，但分片 CDN 返回 HTTP 403；少儿样例在模拟器连接重置。不得将解析成功或宿主机读取成功记为 Android 播放成功。最新结果见 ACCEPTANCE-dev6.md。
+covip 电影样例的解析接口可返回清单，但分片 CDN 返回 HTTP 403；少儿样例在模拟器连接重置。不得将解析成功或宿主机读取成功记为 Android 播放成功。这是历史 dev.6 结果，当前发布状态见 `RELEASE-UPDATES.md`。
 
 ## 扩展验收
 
