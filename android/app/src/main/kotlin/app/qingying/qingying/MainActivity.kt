@@ -3,6 +3,9 @@ package app.qingying.qingying
 import android.app.PictureInPictureParams
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.content.res.Configuration
 import android.provider.Settings
 import android.net.Uri
@@ -16,6 +19,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : FlutterActivity() {
  private var platformChannel: MethodChannel? = null
@@ -30,6 +34,11 @@ class MainActivity : FlutterActivity() {
      val info=packageManager.getPackageInfo(packageName,0)
      val code=if(Build.VERSION.SDK_INT>=28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
      result.success(mapOf("versionName" to info.versionName,"versionCode" to code))
+    }
+    "packageSigningInfo" -> {
+     val info=packageSigningInfo(call.argument<String>("apkPath"))
+     if(info==null) result.error("signing_unavailable","无法读取安装包签名信息",null)
+     else result.success(info)
     }
     "sessionRead" -> result.success(SessionVault(this).read())
     "sessionSave" -> { SessionVault(this).save(call.argument<String>("value") ?: throw IllegalArgumentException("缺少会话")); result.success(null) }
@@ -68,8 +77,27 @@ class MainActivity : FlutterActivity() {
     else -> result.notImplemented()
    }} catch(e:Exception) { result.error("platform",e.message,null) }
   }
- }
- override fun onPictureInPictureModeChanged(active: Boolean, configuration: Configuration) {
+  }
+  @Suppress("DEPRECATION")
+  private fun packageSigningInfo(apkPath: String?): Map<String, Any>? {
+   val flags=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+   val info: PackageInfo?=if(apkPath==null) packageManager.getPackageInfo(packageName,flags) else packageManager.getPackageArchiveInfo(apkPath,flags)
+   if(info==null) return null
+   val signatures: Array<Signature> = if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.P) {
+    info.signingInfo?.apkContentsSigners ?: emptyArray()
+   } else {
+    info.signatures ?: emptyArray()
+   }
+   val signers=signatures.map { signature ->
+    MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+     .joinToString("") { byte -> (byte.toInt() and 0xFF).toString(16).padStart(2,'0') }
+   }.distinct().sorted()
+   val id=info.packageName ?: return null
+   if(signers.isEmpty()) return null
+   val code=if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+   return mapOf("packageName" to id,"versionCode" to code,"signerSha256" to signers)
+  }
+  override fun onPictureInPictureModeChanged(active: Boolean, configuration: Configuration) {
   super.onPictureInPictureModeChanged(active, configuration)
   platformChannel?.invokeMethod("pipChanged", active)
  }

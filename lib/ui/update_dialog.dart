@@ -35,10 +35,16 @@ String updateInstallActionLabel(AppUpdater updater) =>
 String updateDownloadActionLabel(AppUpdater updater) =>
     updater.platform == ReleasePlatform.windows ? '下载更新' : '下载并安装';
 
+String updateCheckActionLabel(AppUpdater updater) {
+  if (updater.isDownloading) return '查看下载进度';
+  if (updater.isReady) return '查看已下载的更新';
+  return '检查更新';
+}
+
 String updateInstallNote(AppUpdater updater) =>
     updater.platform == ReleasePlatform.windows
     ? '安装包已下载，SHA-256 校验通过，可以运行安装程序。'
-    : '安装包已下载，SHA-256 校验通过，可以安装。';
+    : '安装包已下载，SHA-256 与签名证书校验通过，可以安装。';
 
 String updateIntegrityNote(AppUpdater updater) =>
     updater.platform == ReleasePlatform.windows
@@ -47,9 +53,10 @@ String updateIntegrityNote(AppUpdater updater) =>
           '使用 HTTP 或不可信镜像可能被篡改、泄露更新请求或无法连接。'
           '本安装包未进行代码签名，请确认来源可信。'
     : '更新会保留现有设置，由系统确认覆盖安装；请勿先卸载。'
-          '下载后会核对更新源提供的 SHA-256（仅用于完整性校验），'
-          '不证明发布者身份；使用 HTTP 或不可信镜像可能被篡改、'
-          '泄露更新请求或无法连接。安装前 Android 还会验证应用签名。';
+          '检查更新前会核对官方正式签名证书；下载后会核对新安装包的'
+          '签名证书、包名、构建号和 SHA-256。最终签名校验仍由 '
+          'Android 系统安装器完成；使用 HTTP 或不可信镜像可能被篡改、'
+          '泄露更新请求或无法连接。';
 
 String updateSourceName(UpdateChannel channel) {
   switch (channel.id) {

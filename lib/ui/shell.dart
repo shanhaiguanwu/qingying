@@ -1433,6 +1433,10 @@ class SettingsPage extends StatelessWidget {
         _ProfileCard(app: app),
         const SizedBox(height: 20),
       ],
+      if (app.updater.supported) ...[
+        _UpdateCheckCard(app: app),
+        const SizedBox(height: 20),
+      ],
       _Group(
         title: '片源',
         children: [
@@ -1564,41 +1568,6 @@ class SettingsPage extends StatelessWidget {
           ),
         ],
       ),
-      if (app.updater.supported)
-        _Group(
-          title: '更新',
-          children: [
-            ListenableBuilder(
-              listenable: app.updater,
-              builder: (context, _) {
-                final updater = app.updater;
-                return ListTile(
-                  leading: const Icon(Icons.system_update_outlined),
-                  title: const Text('应用更新'),
-                  subtitle: Text(updateStatusSubtitle(updater)),
-                  trailing: updater.isChecking || updater.isDownloading
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.chevron_right),
-                  onTap: () => _checkForAppUpdate(context, app),
-                );
-              },
-            ),
-            ListenableBuilder(
-              listenable: app.updater,
-              builder: (context, _) => ListTile(
-                leading: const Icon(Icons.swap_horiz),
-                title: const Text('更新通道'),
-                subtitle: Text(app.updater.channel.label),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _selectUpdateChannel(context, app),
-              ),
-            ),
-          ],
-        ),
       _Group(
         title: '其他',
         children: [
@@ -1660,6 +1629,117 @@ class SettingsPage extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// “我的”页顶部的更新入口：直接用按钮检查，避免关键功能埋在设置底部。
+/// 状态、下载、校验和安装全部复用 [AppUpdater] 的现有流程。
+class _UpdateCheckCard extends StatelessWidget {
+  const _UpdateCheckCard({required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: app.updater,
+      builder: (context, _) {
+        final updater = app.updater;
+        final theme = Theme.of(context);
+        final colors = theme.colorScheme;
+        final foreground = colors.onPrimaryContainer;
+        final working = updater.isChecking || updater.isDownloading;
+        final actionIcon = updater.isReady
+            ? Icons.download_done
+            : updater.isDownloading
+            ? Icons.download
+            : updater.hasUpdate
+            ? Icons.system_update_outlined
+            : Icons.refresh;
+        return Card(
+          color: colors.primaryContainer,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            Icons.system_update_outlined,
+                            color: colors.onPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '应用更新',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: foreground,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                updateStatusSubtitle(updater),
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: foreground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      key: const Key('app-update-check'),
+                      onPressed: () => _checkForAppUpdate(context, app),
+                      icon: working
+                          ? SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: colors.onPrimary,
+                              ),
+                            )
+                          : Icon(actionIcon),
+                      label: Text(updateCheckActionLabel(updater)),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: foreground.withValues(alpha: .18)),
+              ListTile(
+                leading: Icon(Icons.swap_horiz, color: foreground),
+                title: Text('更新通道', style: TextStyle(color: foreground)),
+                subtitle: Text(
+                  updater.channel.label,
+                  style: TextStyle(color: foreground.withValues(alpha: .8)),
+                ),
+                trailing: Icon(Icons.chevron_right, color: foreground),
+                onTap: () => _selectUpdateChannel(context, app),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 Future<void> _checkForAppUpdate(BuildContext context, AppState app) async {

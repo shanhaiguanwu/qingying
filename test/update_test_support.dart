@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:qingying/app_updater.dart';
 import 'package:qingying/data/release_update.dart';
 import 'package:qingying/data/update_downloader.dart';
+import 'package:qingying/platform/native_bridge.dart';
 
 const testReleaseSha =
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -31,6 +33,40 @@ final testCurrentRelease = ReleaseInfo(
   title: '当前版本',
   notes: '',
   publishedAt: DateTime.utc(2026, 12, 16),
+);
+
+const testAndroidPackageName = 'app.qingying.qingying';
+
+final testWrongAndroidSignerSha256 = List.filled(64, 'a').join();
+
+AndroidPackageSigningInfo testInstalledAndroidSigning({
+  String packageName = testAndroidPackageName,
+  int? versionCode,
+  Set<String>? signerSha256,
+}) => AndroidPackageSigningInfo(
+  packageName: packageName,
+  versionCode: versionCode ?? ReleaseVersion.current.build,
+  signerSha256: signerSha256 ?? {officialAndroidSignerSha256},
+);
+
+AndroidPackageSigningInfo testDownloadedAndroidSigning({
+  String packageName = testAndroidPackageName,
+  int versionCode = 220,
+  Set<String>? signerSha256,
+}) => AndroidPackageSigningInfo(
+  packageName: packageName,
+  versionCode: versionCode,
+  signerSha256: signerSha256 ?? {officialAndroidSignerSha256},
+);
+
+Future<AndroidPackageSigningInfo> testAndroidSigningReader({
+  String? apkPath,
+}) async => AndroidPackageSigningInfo(
+  packageName: testAndroidPackageName,
+  versionCode: apkPath == null
+      ? ReleaseVersion.current.build
+      : testNewerRelease.version.build,
+  signerSha256: {officialAndroidSignerSha256},
 );
 
 class FakeReleaseFeed implements ReleaseFeedClient {

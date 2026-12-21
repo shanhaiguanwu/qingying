@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qingying/app_updater.dart';
 import 'package:qingying/platform/native_bridge.dart';
 import 'package:qingying/platform/video_output.dart';
 
@@ -98,6 +99,72 @@ void main() {
             (error) => error.code,
             'code',
             'invalid_install_result',
+          ),
+        ),
+      );
+    }
+  });
+  test('读取应用或 APK 的签名证书、包名与构建号', () async {
+    final calls = <MethodCall>[];
+    const digest =
+        '9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async {
+          calls.add(call);
+          return <Object?, Object?>{
+            'packageName': 'app.qingying.qingying',
+            'versionCode': 34,
+            'signerSha256': [digest.toUpperCase()],
+          };
+        });
+    final installed = await NativeBridge.androidPackageSigning();
+    final archive = await NativeBridge.androidPackageSigning(
+      apkPath: '/cache/updates/new.apk',
+    );
+    expect(calls.map((call) => call.method), [
+      'packageSigningInfo',
+      'packageSigningInfo',
+    ]);
+    expect((calls[0].arguments as Map).containsKey('apkPath'), false);
+    expect((calls[1].arguments as Map)['apkPath'], '/cache/updates/new.apk');
+    for (final result in [installed, archive]) {
+      expect(result.packageName, 'app.qingying.qingying');
+      expect(result.versionCode, 34);
+      expect(result.signerSha256, {digest});
+    }
+  });
+  test('缺失、空白或畸形签名证书结果明确失败', () async {
+    Object? reply;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(NativeBridge.channel, (call) async => reply);
+    final invalidReplies = <Object?>[
+      null,
+      <Object?, Object?>{},
+      <Object?, Object?>{
+        'packageName': 'app.qingying.qingying',
+        'versionCode': 34,
+        'signerSha256': <Object?>[],
+      },
+      <Object?, Object?>{
+        'packageName': 'app.qingying.qingying',
+        'versionCode': 34,
+        'signerSha256': ['not-a-sha256'],
+      },
+      <Object?, Object?>{
+        'packageName': 'app.qingying.qingying',
+        'versionCode': 34,
+        'signerSha256': [officialAndroidSignerSha256, 'not-a-sha256'],
+      },
+    ];
+    for (final invalid in invalidReplies) {
+      reply = invalid;
+      await expectLater(
+        NativeBridge.androidPackageSigning(),
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'invalid_signing_info',
           ),
         ),
       );

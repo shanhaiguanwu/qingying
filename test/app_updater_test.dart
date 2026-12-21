@@ -24,6 +24,7 @@ void main() {
   AppUpdater create({
     ReleaseFeedClient? client,
     UpdateDownloader? downloader,
+    AndroidPackageSigningReader? signingReader,
     Future<InstallUpdateOutcome> Function(String path)? installer,
     Future<Directory> Function()? cacheDirectory,
     ReleasePlatform platform = ReleasePlatform.android,
@@ -33,6 +34,7 @@ void main() {
       prefs,
       client: client ?? FakeReleaseFeed(),
       downloader: downloader ?? FakeUpdateDownloader(),
+      signingReader: signingReader ?? testAndroidSigningReader,
       installer: installer ?? (_) async => InstallUpdateOutcome.started,
       cacheDirectory: cacheDirectory,
       platform: platform,
@@ -801,5 +803,190 @@ void main() {
     await oldAndroid.initialize();
     expect(oldAndroid.status, AppUpdateStatus.ready);
     expect(oldAndroid.release!.platform, ReleasePlatform.android);
+  });
+
+  test('Android 当前证书非正式或无法读取时，在联网前停止检查更新', () async {
+    final wrong = create(
+      signingReader: ({String? apkPath}) async => testInstalledAndroidSigning(
+        signerSha256: {testWrongAndroidSignerSha256},
+      ),
+    );
+    await wrong.check();
+    expect(wrong.status, AppUpdateStatus.failed);
+    expect(wrong.error, contains('签名不是正式签名'));
+    expect(wrong.release, isNull);
+
+    final multiple = create(
+      signingReader: ({String? apkPath}) async => testInstalledAndroidSigning(
+        signerSha256: {
+          officialAndroidSignerSha256,
+          testWrongAndroidSignerSha256,
+        },
+      ),
+    );
+    await multiple.check();
+    expect(multiple.status, AppUpdateStatus.failed);
+    expect(multiple.error, contains('签名不是正式签名'));
+
+    final unreadable = create(
+      signingReader: ({String? apkPath}) async =>
+          throw const UpdateException('模拟平台错误'),
+    );
+    final feed = FakeReleaseFeed();
+    final unavailable = create(
+      client: feed,
+      signingReader: ({String? apkPath}) async => throw StateError('模拟平台错误'),
+    );
+    await unreadable.check();
+    await unavailable.check();
+    expect(unreadable.status, AppUpdateStatus.failed);
+    expect(unreadable.error, contains('无法读取当前安装包的签名信息'));
+    expect(unavailable.status, AppUpdateStatus.failed);
+    expect(unavailable.error, contains('无法读取当前安装包的签名信息'));
+    expect(feed.calls, 0, reason: '验证不通过时不能查询更新源');
+  });
+
+  test('Android 下载后验签失败时不会进入可安装状态，也不会调用安装器', () async {
+    final downloader = FakeUpdateDownloader();
+    var installCalls = 0;
+    final updater = create(
+      downloader: downloader,
+      signingReader: ({String? apkPath}) async => apkPath == null
+          ? testInstalledAndroidSigning()
+          : testDownloadedAndroidSigning(
+              signerSha256: {testWrongAndroidSignerSha256},
+            ),
+      installer: (_) async {
+        installCalls++;
+        return InstallUpdateOutcome.started;
+      },
+    );
+    await updater.check();
+    await updater.download();
+
+    expect(updater.status, AppUpdateStatus.failed);
+    expect(updater.error, contains('更新安装包的签名与正式证书不一致'));
+    expect(updater.downloadedPath, isNull);
+    expect(updater.hasUpdate, true);
+    expect(prefs.getString('appUpdatePending'), isNull);
+    expect(downloader.pruneWithPartials, contains(true));
+    expect(installCalls, 0);
+  });
+
+  test('Android 更新包的包名或构建号不符时拒绝进入可安装状态', () async {
+    for (final (label, archive) in [
+      ('包名', testDownloadedAndroidSigning(packageName: 'app.example.other')),
+      ('构建号', testDownloadedAndroidSigning(versionCode: 221)),
+    ]) {
+      final updater = create(
+        signingReader: ({String? apkPath}) async =>
+            apkPath == null ? testInstalledAndroidSigning() : archive,
+        installer: (_) async => throw StateError('验签失败时不应调用安装器'),
+      );
+      await updater.check();
+      await updater.download();
+      expect(updater.status, AppUpdateStatus.failed);
+      expect(updater.error, contains('更新安装包的$label与'));
+      expect(updater.downloadedPath, isNull);
+    }
+  });
+
+  test('Android 安装前再次验签，文件证书改变后清除 ready 且不调起安装器', () async {
+    var archiveSigner = officialAndroidSignerSha256;
+    var installCalls = 0;
+    final updater = create(
+      signingReader: ({String? apkPath}) async => apkPath == null
+          ? testInstalledAndroidSigning()
+          : testDownloadedAndroidSigning(signerSha256: {archiveSigner}),
+      installer: (_) async {
+        installCalls++;
+        return InstallUpdateOutcome.started;
+      },
+    );
+    await updater.check();
+    await updater.download();
+    expect(updater.status, AppUpdateStatus.ready);
+
+    archiveSigner = testWrongAndroidSignerSha256;
+    await updater.installUpdate();
+
+    expect(installCalls, 0);
+    expect(updater.status, AppUpdateStatus.failed);
+    expect(updater.error, contains('更新安装包的签名与正式证书不一致'));
+    expect(updater.downloadedPath, isNull);
+    expect(prefs.getString('appUpdatePending'), isNull);
+  });
+
+  test('Android 恢复已下载更新时重新验签，旧证书缓存不会显示为可安装', () async {
+    final temp = await Directory.systemTemp.createTemp('qingying_signer_test_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final updates = Directory('${temp.path}/updates');
+    await updates.create(recursive: true);
+    final apk = File('${updates.path}/${testNewerRelease.assetName}');
+    await apk.writeAsBytes(List<int>.filled(1024, 0x50));
+
+    final first = create(cacheDirectory: () async => temp);
+    await first.check();
+    await first.download();
+    expect(first.status, AppUpdateStatus.ready);
+
+    final secondDownloader = FakeUpdateDownloader();
+    final second = create(
+      downloader: secondDownloader,
+      cacheDirectory: () async => temp,
+      signingReader: ({String? apkPath}) async => apkPath == null
+          ? testInstalledAndroidSigning()
+          : testDownloadedAndroidSigning(
+              signerSha256: {testWrongAndroidSignerSha256},
+            ),
+    );
+    await second.initialize();
+    expect(second.status, AppUpdateStatus.idle);
+    expect(second.release, isNull);
+    expect(second.downloadedPath, isNull);
+    expect(prefs.getString('appUpdatePending'), isNull);
+    expect(secondDownloader.pruneWithPartials, contains(true));
+
+    await second.check();
+    expect(second.status, AppUpdateStatus.available);
+    expect(second.release!.version.build, 220);
+  });
+
+  test('Windows 更新不调用 Android 签名通道', () async {
+    var signingCalls = 0;
+    final temp = await Directory.systemTemp.createTemp('qingying_win_signer_');
+    addTearDown(() async {
+      if (await temp.exists()) await temp.delete(recursive: true);
+    });
+    final updates = Directory('${temp.path}/updates');
+    await updates.create(recursive: true);
+    final installerFile = File(
+      '${updates.path}/${testWindowsRelease.assetName}',
+    );
+    await installerFile.writeAsBytes(List<int>.filled(1024, 0x50));
+    final downloader = FakeUpdateDownloader(
+      onDownload: (release, channel, expected, progress, token) async =>
+          DownloadedUpdate(
+            path: installerFile.path,
+            bytes: 1024,
+            sha256: expected,
+          ),
+    );
+    final updater = create(
+      client: FakeReleaseFeed(release: testWindowsRelease),
+      downloader: downloader,
+      platform: ReleasePlatform.windows,
+      cacheDirectory: () async => temp,
+      signingReader: ({String? apkPath}) async {
+        signingCalls++;
+        throw StateError('Windows 不应读取 Android 签名');
+      },
+    );
+    await updater.check();
+    await updater.download();
+    expect(updater.status, AppUpdateStatus.ready);
+    expect(signingCalls, 0);
   });
 }

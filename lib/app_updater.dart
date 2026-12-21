@@ -13,6 +13,11 @@ import 'data/release_update.dart';
 import 'data/update_downloader.dart';
 import 'platform/native_bridge.dart';
 
+/// SHA-256 of the fixed official Android signing certificate (2026-10-23).
+/// This is a public certificate fingerprint, never a private-key secret.
+const officialAndroidSignerSha256 =
+    '9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd';
+
 enum AppUpdateStatus {
   idle,
   checking,
@@ -34,6 +39,7 @@ class AppUpdater extends ChangeNotifier {
     this._prefs, {
     ReleaseFeedClient? client,
     UpdateDownloader? downloader,
+    AndroidPackageSigningReader? signingReader,
     Future<InstallUpdateOutcome> Function(String path)? installer,
     Future<Directory> Function()? cacheDirectory,
     ReleasePlatform? platform,
@@ -45,6 +51,7 @@ class AppUpdater extends ChangeNotifier {
        _downloader =
            downloader ??
            DioUpdateDownloader(platform: platform ?? defaultReleasePlatform),
+       _signingReader = signingReader ?? NativeBridge.androidPackageSigning,
        _installer = installer ?? NativeBridge.installUpdate,
        _cacheDirectory =
            cacheDirectory ??
@@ -61,6 +68,7 @@ class AppUpdater extends ChangeNotifier {
   final ReleasePlatform platform;
   final ReleaseFeedClient _client;
   final UpdateDownloader _downloader;
+  final AndroidPackageSigningReader _signingReader;
   final Future<InstallUpdateOutcome> Function(String path) _installer;
   final Future<Directory> Function() _cacheDirectory;
 
@@ -210,8 +218,15 @@ class AppUpdater extends ChangeNotifier {
       if (!await file.exists() || await file.length() != pending.bytes) {
         return false;
       }
-      return platform != ReleasePlatform.windows ||
-          await _matchesWindowsChecksum(file, pending.sha256);
+      if (platform == ReleasePlatform.android) {
+        try {
+          await _verifyAndroidUpdateArchive(pending.release, normalizedPath);
+        } on Object {
+          return false;
+        }
+        return true;
+      }
+      return await _matchesWindowsChecksum(file, pending.sha256);
     } on Exception {
       return false;
     }
@@ -223,6 +238,51 @@ class AppUpdater extends ChangeNotifier {
       return digest.toString() == expected;
     } on FileSystemException {
       return false;
+    }
+  }
+
+  AndroidPackageSigningInfo _requireOfficialAndroidSigning(
+    AndroidPackageSigningInfo info,
+  ) {
+    final signers = info.signerSha256;
+    if (signers.length != 1 || !signers.contains(officialAndroidSignerSha256)) {
+      throw const UpdateException(
+        '当前安装包的签名不是正式签名，无法使用应用内更新。请先备份需要保留的数据，再卸载并从 GitHub Releases 手动安装正式版。',
+      );
+    }
+    return info;
+  }
+
+  Future<AndroidPackageSigningInfo> _readInstalledAndroidSigning() async {
+    final AndroidPackageSigningInfo info;
+    try {
+      info = await _signingReader();
+    } on Object {
+      throw const UpdateException('无法读取当前安装包的签名信息，已停止检查更新。');
+    }
+    return _requireOfficialAndroidSigning(info);
+  }
+
+  Future<void> _verifyAndroidUpdateArchive(
+    ReleaseInfo release,
+    String path,
+  ) async {
+    final installed = await _readInstalledAndroidSigning();
+    final AndroidPackageSigningInfo archive;
+    try {
+      archive = await _signingReader(apkPath: path);
+    } on Object {
+      throw const UpdateException('无法读取更新安装包的签名信息，已拒绝该安装包。');
+    }
+    if (archive.packageName != installed.packageName) {
+      throw const UpdateException('更新安装包的包名与当前应用不一致，已拒绝该安装包。');
+    }
+    if (archive.versionCode != release.version.build) {
+      throw const UpdateException('更新安装包的构建号与发布信息不一致，已拒绝该安装包。');
+    }
+    final signers = archive.signerSha256;
+    if (signers.length != 1 || !signers.contains(officialAndroidSignerSha256)) {
+      throw const UpdateException('更新安装包的签名与正式证书不一致，已拒绝该安装包。');
     }
   }
 
@@ -335,6 +395,10 @@ class AppUpdater extends ChangeNotifier {
     // never delay the update request.
     unawaited(_refreshInstalledVersion());
     try {
+      if (platform == ReleasePlatform.android) {
+        await _readInstalledAndroidSigning();
+        if (_disposed || generation != _checkGeneration) return;
+      }
       final active = channel;
       final result = await _client.latest(active);
       if (_disposed || generation != _checkGeneration) return;
@@ -488,6 +552,20 @@ class AppUpdater extends ChangeNotifier {
             await _finishCancelledDownload();
             return;
           }
+          if (platform == ReleasePlatform.android) {
+            try {
+              await _verifyAndroidUpdateArchive(release, file.path);
+            } on Object {
+              // Never leave an unverified APK where the installer can use it.
+              await _pruneCache(includePartials: true);
+              rethrow;
+            }
+            if (_disposed) return;
+            if (token.isCancelled) {
+              await _finishCancelledDownload();
+              return;
+            }
+          }
           final pending = _PendingUpdate(
             release: release,
             path: file.path,
@@ -581,6 +659,19 @@ class AppUpdater extends ChangeNotifier {
     _cancelToken?.cancel('已取消下载');
   }
 
+  Future<void> _rejectReadyUpdate(String message) async {
+    await _discardPendingUpdate();
+    if (_disposed) return;
+    _downloadedPath = null;
+    _downloadedBytes = 0;
+    _downloadedSha256 = null;
+    _received = _total = 0;
+    _installHint = null;
+    _status = AppUpdateStatus.failed;
+    _error = message;
+    _changed();
+  }
+
   /// Hands the verified file to the platform installer. Permission/setup errors
   /// are surfaced as a hint so the downloaded file can be retried later.
   Future<void> installUpdate() async {
@@ -604,17 +695,26 @@ class AppUpdater extends ChangeNotifier {
     _installHint = null;
     _changed();
     try {
+      if (platform == ReleasePlatform.android) {
+        final release = _release;
+        if (release == null) {
+          await _rejectReadyUpdate('缺少更新信息，请重新检查更新。');
+          return;
+        }
+        try {
+          await _verifyAndroidUpdateArchive(release, path);
+        } on UpdateException catch (error) {
+          await _rejectReadyUpdate(error.message);
+          return;
+        } on Object {
+          await _rejectReadyUpdate('无法核验更新安装包的签名，请重新下载。');
+          return;
+        }
+        if (_disposed) return;
+      }
       if (platform == ReleasePlatform.windows &&
           !await _matchesWindowsChecksum(File(path), _downloadedSha256)) {
-        await _discardPendingUpdate();
-        if (_disposed) return;
-        _downloadedPath = null;
-        _downloadedBytes = 0;
-        _downloadedSha256 = null;
-        _received = _total = 0;
-        _status = AppUpdateStatus.failed;
-        _error = '安装包已更改或无法读取，请重新下载。';
-        _changed();
+        await _rejectReadyUpdate('安装包已更改或无法读取，请重新下载。');
         return;
       }
       if (_disposed) return;

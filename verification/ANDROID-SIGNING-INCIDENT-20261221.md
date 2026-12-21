@@ -27,6 +27,7 @@ Android 要求覆盖安装的 APK 与已安装应用使用同一签名证书。�
 - 此前在旧工作区路径中未找到正确密钥，用户曾决定暂缓打包。本轮已从外层工作区根目录的 `qingying-signing-backup-20261023.zip` 恢复 2026-10-23 密钥与配置到 `.local/`；keytool 核对 `.local/qingying-release-20261023.jks` 的证书 SHA-256 为固定值 `9281b4df…`，`.local/release-signing.properties` 的 `storeFile` 已指向该密钥。私密材料未提交或公开。
 - 已用正确密钥构建并发布 [Android 1.1.0.34](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34)（versionCode 34，Release id `491187585`，tag 指向 `bbfd18a`）。该构建的 v2 证书为 `9281b4df…`，详见 [ANDROID-BUILD-34.md](ANDROID-BUILD-34.md)。26–30 版用户可直接覆盖升级并保留数据；31–33 用户需先卸载一次再安装 34。从 34 起延续固定正式证书，切勿继续发布旧证书 `fa11be18…` 的包。
 - 现有 1.1.0.31–33 的源码、文档与 GitHub Release 保持原样；事故经过与恢复要求保留供追溯。
+- 2026-12-21 晚间 ADB 进一步确认：手机仍安装 1.1.0.28（正式证书），应用却保留了 1.1.0.33 的已下载缓存；该缓存 SHA-256 与 1.1.0.33 发布记录一致，旧证书无法覆盖安装在 28 版上。旧版只显示缓存为可安装，因而没有请求新版本信息。本地新增的提前证书校验会在恢复缓存时拒绝该旧证书包并继续检查最新版本（测试覆盖，尚未发布到手机）。
 
 ## 恢复要求（已执行，留档）
 

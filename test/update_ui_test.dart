@@ -51,6 +51,7 @@ Future<_TestState> _createState(
   WidgetTester tester, {
   FakeReleaseFeed? feed,
   FakeUpdateDownloader? downloader,
+  AndroidPackageSigningReader? signingReader,
   Future<InstallUpdateOutcome> Function(String path)? installer,
   ReleasePlatform platform = ReleasePlatform.android,
 }) async {
@@ -60,6 +61,7 @@ Future<_TestState> _createState(
     prefs,
     client: feed ?? FakeReleaseFeed(),
     downloader: downloader ?? FakeUpdateDownloader(),
+    signingReader: signingReader ?? testAndroidSigningReader,
     installer: installer ?? (_) async => InstallUpdateOutcome.started,
     platform: platform,
     supported: true,
@@ -114,17 +116,32 @@ Finder _inDialog(Finder matching) {
   return find.descendant(of: find.byType(AlertDialog), matching: matching);
 }
 
+Finder _checkUpdateButton() => find.byKey(const Key('app-update-check'));
+
+Future<void> _tapCheckForUpdates(WidgetTester tester) async {
+  final button = _checkUpdateButton();
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+}
+
 void main() {
   testWidgets('设置默认用国内镜像检查更新，显示版本说明并可稍后提醒', (tester) async {
     final feed = FakeReleaseFeed();
     final s = await _createState(tester, feed: feed);
     await _pumpSettings(tester, s.app);
-    await _reveal(tester, '应用更新');
 
+    expect(find.text('应用更新'), findsOneWidget);
+    expect(_checkUpdateButton(), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('应用更新')).dy,
+      lessThan(tester.getTopLeft(find.text('片源')).dy),
+      reason: '检查更新入口应位于“我的”页顶部，不用滚动到设置底部',
+    );
     expect(find.textContaining(ReleaseVersion.current.label), findsOneWidget);
     expect(find.text('国内镜像（默认）'), findsOneWidget);
 
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
 
     expect(feed.requested, [UpdateChannel.domestic]);
@@ -133,7 +150,8 @@ void main() {
     expect(find.textContaining('来源：国内镜像（gh-proxy.com）'), findsOneWidget);
     expect(find.text('下载并安装'), findsOneWidget);
     expect(find.textContaining('SHA-256'), findsWidgets);
-    expect(find.textContaining('不证明发布者身份'), findsOneWidget);
+    expect(find.textContaining('检查更新前会核对官方正式签名证书'), findsOneWidget);
+    expect(find.textContaining('最终签名校验仍由 Android 系统安装器完成'), findsOneWidget);
     expect(find.textContaining('使用 HTTP 或不可信镜像可能被篡改'), findsOneWidget);
 
     await tester.tap(find.text('稍后'));
@@ -159,7 +177,7 @@ void main() {
     );
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('下载并安装'));
@@ -170,7 +188,8 @@ void main() {
     expect(downloader.expectedHashes, [testReleaseSha]);
     expect(s.updater.status, AppUpdateStatus.ready);
     expect(find.text('更新已下载'), findsOneWidget);
-    expect(find.textContaining('SHA-256 校验通过'), findsOneWidget);
+    expect(find.textContaining('SHA-256 与签名证书校验通过'), findsOneWidget);
+    expect(find.textContaining('签名证书校验通过'), findsOneWidget);
     expect(find.text('安装更新'), findsOneWidget);
 
     await tester.tap(find.text('安装更新'));
@@ -185,7 +204,7 @@ void main() {
     await s.updater.setChannel(UpdateChannel.official);
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     expect(find.textContaining('来源：GitHub 官方直连'), findsOneWidget);
     expect(find.textContaining('自动回退'), findsNothing);
@@ -204,7 +223,7 @@ void main() {
 
     await tester.tap(find.text('稍后'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     expect(find.text('更新已下载'), findsOneWidget);
     expect(find.textContaining('来源：GitHub 官方直连'), findsOneWidget);
@@ -306,13 +325,13 @@ void main() {
     final s = await _createState(tester, feed: feed);
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
     await tester.tap(find.text('稍后'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     expect(feed.calls, 2);
     expect(find.text('发现新版本 1.2.1.221'), findsOneWidget);
@@ -326,10 +345,10 @@ void main() {
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
 
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pump();
     expect(s.updater.isChecking, true);
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pump();
     gate.complete(
       ReleaseCheck(testNewerRelease, channel: UpdateChannel.domestic),
@@ -348,7 +367,7 @@ void main() {
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
 
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pump();
     expect(s.updater.isChecking, true);
     await s.updater.setChannel(UpdateChannel.official);
@@ -368,7 +387,7 @@ void main() {
     final s = await _createState(tester);
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
@@ -394,7 +413,7 @@ void main() {
     );
     await _pumpSettings(tester, readyState.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
@@ -415,7 +434,7 @@ void main() {
     );
     await _pumpSettings(tester, failedState.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('下载并安装'));
     await tester.pumpAndSettle();
@@ -439,7 +458,7 @@ void main() {
     final s = await _createState(tester, downloader: downloader);
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     await tester.tap(find.text('下载并安装'));
     await tester.pump();
@@ -509,7 +528,7 @@ void main() {
     await _pumpSettings(tester, s.app);
     await _reveal(tester, '应用更新');
     expect(find.textContaining('点击检查 GitHub Release 更新'), findsOneWidget);
-    await tester.tap(find.text('应用更新'));
+    await _tapCheckForUpdates(tester);
     await tester.pumpAndSettle();
     expect(find.text('发现新版本 1.2.0.220'), findsOneWidget);
     expect(find.text('下载更新'), findsOneWidget);

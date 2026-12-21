@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart' show MaterialApp, Scaffold, TextField;
+import 'package:flutter/material.dart'
+    show MaterialApp, Scaffold, Scrollable, TextField;
 import 'package:qingying/ui/shell.dart' show SettingsPage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -420,7 +421,13 @@ void main() {
       ),
     );
     final entry = find.text('检查或导入片源更新');
+    await tester.scrollUntilVisible(
+      entry,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
     await tester.tap(entry);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '{');
