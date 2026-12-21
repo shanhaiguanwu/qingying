@@ -81,7 +81,7 @@ flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
 flutter test integration_test/windows_public_test.dart -d windows
 ```
 
-需要访问真实原片源的测试必须显式提供 `.local/original-defines.json` 并设置 `LIVE_ORIGINAL_TEST=true`。测试夹具、发布核验和历史验收记录位于 [`verification/`](verification/) 和 [`docs/`](docs/)。
+需要访问真实原片源的测试必须显式提供 `.local/original-defines.json` 并设置 `LIVE_ORIGINAL_TEST=true`。测试夹具、发布核验和历史验收记录位于 [`verification/`](verification/) 和[文档索引](docs/README.md)。
 
 ## 已知限制
 
