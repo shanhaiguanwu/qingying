@@ -114,7 +114,7 @@ class LibraryStore extends ChangeNotifier {
         }
         if (from < 4) {
           await db.execute(
-            'CREATE TABLE ad_markers (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, created INTEGER NOT NULL)',
+            'CREATE TABLE IF NOT EXISTS ad_markers (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, created INTEGER NOT NULL)',
           );
         }
       },

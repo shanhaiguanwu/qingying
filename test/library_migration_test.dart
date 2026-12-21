@@ -10,6 +10,63 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   test(
+    'v4 upgrade tolerates an existing ad_markers table without losing data',
+    () async {
+      sqfliteFfiInit();
+      databaseFactory = databaseFactoryFfi;
+      final directory = await Directory.systemTemp.createTemp(
+        'qingying-v3-partial-schema',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final path = p.join(directory.path, 'qingying.db');
+      final db = await openDatabase(
+        path,
+        version: 3,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE favorites (key TEXT PRIMARY KEY, source TEXT NOT NULL, film TEXT NOT NULL, updated INTEGER NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE history (key TEXT PRIMARY KEY, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, updated INTEGER NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE ad_markers (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, created INTEGER NOT NULL)',
+          );
+        },
+      );
+      const source = 'maccms:https://example.test';
+      const film = Film(id: 'migration-film', title: '保留的数据');
+      await db.insert('favorites', {
+        'key': '$source::${film.id}',
+        'source': source,
+        'film': film.encode(),
+        'updated': 1,
+      });
+      await db.insert('ad_markers', {
+        'source': source,
+        'film': film.encode(),
+        'line': 0,
+        'episode': 0,
+        'position': 1000,
+        'duration': 5000,
+        'created': 1,
+      });
+      await db.close();
+
+      final store = await LibraryStore.open(databasePath: path);
+      addTearDown(store.db.close);
+      expect(
+        (await store.db.rawQuery('PRAGMA user_version')).single.values.single,
+        4,
+      );
+      expect(await store.isFavorite(source, film), isTrue);
+      final markers = await store.db.query('ad_markers');
+      expect(markers, hasLength(1));
+      expect(markers.single['film'], film.encode());
+    },
+  );
+
+  test(
     'upgrade restores old watch history and favorites alongside newer data',
     () async {
       sqfliteFfiInit();
