@@ -1366,11 +1366,31 @@ Future<void> _manageSites(
                   contentPadding: EdgeInsets.zero,
                   title: Text(site.name),
                   subtitle: Text(
-                    !enabled.contains(site.code)
-                        ? '已停用'
-                        : provider.status[site.code] ?? '尚未检测',
+                    '${!enabled.contains(site.code) ? '已停用' : provider.status[site.code] ?? '尚未检测'} · 广告${app.adSourceLabel(site.code)}',
                   ),
                   value: enabled.contains(site.code),
+                  secondary: PopupMenuButton<SourceAdMark>(
+                    tooltip: '标记广告状态',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (mark) async {
+                      await app.setAdSourceMark(site.code, mark);
+                      refresh(() {});
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: SourceAdMark.hasAds,
+                        child: Text('标记为有广告'),
+                      ),
+                      PopupMenuItem(
+                        value: SourceAdMark.noAds,
+                        child: Text('标记为无广告'),
+                      ),
+                      PopupMenuItem(
+                        value: SourceAdMark.unknown,
+                        child: Text('清除手动标记'),
+                      ),
+                    ],
+                  ),
                   onChanged: enabled.length == 1 && enabled.contains(site.code)
                       ? null
                       : (v) => refresh(() {
@@ -1456,8 +1476,37 @@ class SettingsPage extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.cloud_outlined),
               title: const Text('内容片源'),
-              subtitle: Text(app.provider.config.name),
-              trailing: const Icon(Icons.chevron_right),
+              subtitle: Text(
+                '${app.provider.config.name} · 广告${app.adSourceLabel(app.sourceId)}',
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  PopupMenuButton<SourceAdMark>(
+                    tooltip: '标记广告状态',
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (mark) => app.setAdSourceMark(
+                      app.sourceId,
+                      mark,
+                    ),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: SourceAdMark.hasAds,
+                        child: Text('标记为有广告'),
+                      ),
+                      PopupMenuItem(
+                        value: SourceAdMark.noAds,
+                        child: Text('标记为无广告'),
+                      ),
+                      PopupMenuItem(
+                        value: SourceAdMark.unknown,
+                        child: Text('清除手动标记'),
+                      ),
+                    ],
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
               onTap: () => editSource(context, app),
             ),
           if (app.provider case DirectCatalog direct) ...[

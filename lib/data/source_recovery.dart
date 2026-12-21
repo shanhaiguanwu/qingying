@@ -86,6 +86,25 @@ class RecoveryMedia {
   const RecoveryMedia(this.film, this.line, this.episode, this.media);
 }
 
+/// The stage at which one candidate line was rejected.
+enum RecoveryCheckStage { missingEpisode, resolve, mediaCheck, playback }
+
+class RecoveryCheckEvent {
+  final PlayLine line;
+  final int episode;
+  final RecoveryCheckStage stage;
+  final bool succeeded;
+  final Object? error;
+
+  const RecoveryCheckEvent({
+    required this.line,
+    required this.episode,
+    required this.stage,
+    this.succeeded = false,
+    this.error,
+  });
+}
+
 Film recoveryFilmForLine(Film film, PlayLine line) {
   final id = line.metadata['search_film_id'];
   return id is String && id.isNotEmpty
@@ -112,6 +131,8 @@ class SourceRecovery {
     required bool Function() active,
     required void Function(String) progress,
     required Future<bool> Function(RecoveryMedia) tryPlay,
+    void Function(RecoveryCheckEvent)? onCheck,
+    bool Function(Film film, PlayLine line)? lineAllowed,
   }) async {
     final end = DateTime.now().add(budget);
     bool alive() => active() && DateTime.now().isBefore(end);
@@ -126,14 +147,11 @@ class SourceRecovery {
         ? film.lines[line]
         : const PlayLine('', [Episode('正片', '')]);
     final visited = <String>{};
+    String lineId(PlayLine l) =>
+        '${l.metadata['code'] ?? ''}|${l.metadata['parse_api'] ?? ''}|${l.name}';
+    final originLineId = lineId(origin);
     String key(PlayLine l, int e) =>
         '${l.metadata['code'] ?? l.name}|${l.metadata['parse_api']}|${l.episodes[e].url}';
-    if (line >= 0 &&
-        line < film.lines.length &&
-        episode >= 0 &&
-        episode < origin.episodes.length) {
-      visited.add(key(origin, episode));
-    }
     var attempts = 0;
     Future<RecoveryMedia?> check(Film candidate) async {
       if (!alive() || candidate.genre == '直播') return null;
@@ -144,30 +162,122 @@ class SourceRecovery {
               ...candidate.lines.where((l) => l.metadata['siteId'] != null),
               ...candidate.lines.where((l) => l.metadata['siteId'] == null),
             ];
-      for (final l in [
-        if (preferred != null && identical(candidate, film)) preferred,
-        ...routes,
-      ]) {
+      // Try the current line first, then the remembered preference, then the
+      // remaining alternatives. Deduplicate by line identity, not by object.
+      final ordered = <PlayLine>[];
+      final seenLines = <String>{};
+      void addLine(PlayLine? line) {
+        if (line != null && seenLines.add(lineId(line))) ordered.add(line);
+      }
+
+      if (candidate.id == film.id) {
+        for (final l in routes) {
+          if (lineId(l) == originLineId) {
+            addLine(l);
+            break;
+          }
+        }
+        if (preferred != null) {
+          final preferredId = lineId(preferred);
+          for (final l in routes) {
+            if (lineId(l) == preferredId) {
+              addLine(l);
+              break;
+            }
+          }
+        }
+      }
+      for (final l in routes) {
+        addLine(l);
+      }
+      for (final l in ordered) {
         final code = (l.metadata['code'] ?? l.name).toString().toLowerCase();
         if (['covip', 'dsxzb'].contains(code)) continue;
+        if (lineAllowed != null && !lineAllowed(candidate, l)) continue;
         final e = recoveryEpisode(origin, episode, l);
-        if (e < 0 || !visited.add(key(l, e))) continue;
+        if (e < 0) {
+          onCheck?.call(
+            RecoveryCheckEvent(
+              line: l,
+              episode: episode,
+              stage: RecoveryCheckStage.missingEpisode,
+            ),
+          );
+          continue;
+        }
+        if (!visited.add(key(l, e))) continue;
         if (!alive() || attempts >= 12) return null;
         attempts++;
         progress('正在验证同片资源（$attempts/12）');
         try {
-          final resolved = await limited(
-            provider.resolveEpisode(
-              recoveryFilmForLine(candidate, l),
-              l,
-              l.episodes[e],
-            ),
-          );
+          Episode resolved;
+          try {
+            resolved = await limited(
+              provider.resolveEpisode(
+                recoveryFilmForLine(candidate, l),
+                l,
+                l.episodes[e],
+              ),
+            );
+          } catch (error) {
+            if (alive()) {
+              onCheck?.call(
+                RecoveryCheckEvent(
+                  line: l,
+                  episode: e,
+                  stage: RecoveryCheckStage.resolve,
+                  error: error,
+                ),
+              );
+            }
+            continue;
+          }
           if (!alive()) return null;
-          final checked = await limited(mediaCheck(resolved));
+          Episode checked;
+          try {
+            checked = await limited(mediaCheck(resolved));
+          } catch (error) {
+            if (alive()) {
+              onCheck?.call(
+                RecoveryCheckEvent(
+                  line: l,
+                  episode: e,
+                  stage: RecoveryCheckStage.mediaCheck,
+                  error: error,
+                ),
+              );
+            }
+            continue;
+          }
           if (!alive()) return null;
           final result = RecoveryMedia(candidate, l, e, checked);
-          if (await limited(tryPlay(result)) && alive()) return result;
+          var accepted = false;
+          Object? error;
+          try {
+            accepted = await limited(tryPlay(result));
+          } catch (caught) {
+            error = caught;
+          }
+          if (!alive()) return null;
+          if (accepted) {
+            onCheck?.call(
+              RecoveryCheckEvent(
+                line: l,
+                episode: e,
+                stage: RecoveryCheckStage.playback,
+                succeeded: true,
+              ),
+            );
+            return result;
+          }
+          onCheck?.call(
+            RecoveryCheckEvent(
+              line: l,
+              episode: e,
+              stage: RecoveryCheckStage.playback,
+              error: error,
+            ),
+          );
         } catch (_) {
           // Each failure advances the bounded search; no alternate film is substituted.
         }

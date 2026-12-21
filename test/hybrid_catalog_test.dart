@@ -261,7 +261,9 @@ void main() {
           episode: 0,
           active: () => true,
           progress: (_) {},
-          tryPlay: (_) async => true,
+          // The current primary line fails; only the remembered direct backup
+          // is playable in this fixture.
+          tryPlay: (candidate) async => candidate.line.name == '量子资源',
         );
     expect(result?.line.name, '量子资源');
   });

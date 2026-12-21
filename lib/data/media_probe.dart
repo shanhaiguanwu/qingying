@@ -8,12 +8,14 @@ import 'hls_ads.dart';
 class CheckedEpisode extends Episode {
   final CleanPlaylist? playlist;
   final Uri? sample;
+  final AdFilterVerdict adVerdict;
   const CheckedEpisode(
     super.name,
     super.url,
     super.headers,
     this.playlist, [
     this.sample,
+    this.adVerdict = AdFilterVerdict.uncertain,
   ]);
 }
 
@@ -49,6 +51,7 @@ class MediaProbe {
         episode.headers,
         result.$2,
         result.$3,
+        result.$4,
       );
     } on HandshakeException {
       throw const FormatException('媒体服务器证书校验失败，请切换线路');
@@ -132,7 +135,7 @@ class MediaProbe {
     return (finalUri, bytes);
   }
 
-  static Future<(Uri, CleanPlaylist?, Uri)> _playlist(
+  static Future<(Uri, CleanPlaylist?, Uri, AdFilterVerdict)> _playlist(
     HttpClient client,
     Uri uri,
     Map<String, String> headers,
@@ -147,7 +150,9 @@ class MediaProbe {
       uri.path.toLowerCase().endsWith('.mp4') ? 4096 : 2 * 1024 * 1024,
     );
     final text = utf8.decode(result.$2, allowMalformed: true).trimLeft();
-    if (!text.startsWith('#EXTM3U')) return (result.$1, null, result.$1);
+    if (!text.startsWith('#EXTM3U')) {
+      return (result.$1, null, result.$1, AdFilterVerdict.uncertain);
+    }
     final rows = text.split(RegExp(r'[\r\n]+')).map((v) => v.trim()).toList();
     final media = rows
         .where((v) => v.isNotEmpty && !v.startsWith('#'))
@@ -164,13 +169,16 @@ class MediaProbe {
             !text.contains('#EXT-X-MEDIA:') &&
             !text.contains('#EXT-X-SESSION-KEY:'),
       );
-      return (result.$1, child.$2, child.$3);
+      return (result.$1, child.$2, child.$3, child.$4);
     }
     if (!text.contains('#EXT-X-ENDLIST')) {
       throw const FormatException('当前版本仅支持点播影片');
     }
     // A successful first segment may only be a bumper. Also sample the middle.
-    final clean = filterAds ? CleanPlaylist.filter(result.$1, text) : null;
+    final analysis = filterAds
+        ? CleanPlaylist.analyze(result.$1, text)
+        : const AdFilterResult(null, AdFilterVerdict.uncertain);
+    final clean = analysis.playlist;
     final samples = clean == null
         ? media
         : const LineSplitter()
@@ -185,7 +193,7 @@ class MediaProbe {
       ),
       eagerError: true,
     );
-    return (result.$1, clean, result.$1.resolve(samples.first));
+    return (result.$1, clean, result.$1.resolve(samples.first), analysis.verdict);
   }
 
   /// Effective sample rate including connection time, excluding URL resolution.

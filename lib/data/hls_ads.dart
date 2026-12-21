@@ -2,6 +2,29 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+final _adPathKeyword = RegExp(
+  r'(?:^|[._/\\-])(?:ad|ads|advert|advertisement|commercial|promo|preroll|midroll|postroll|guanggao|广告|博彩)(?:[._/\\-]|\d|$)',
+  caseSensitive: false,
+);
+
+bool _looksLikeAdUri(Uri uri) {
+  final value = uri.path;
+  try {
+    return _adPathKeyword.hasMatch(Uri.decodeComponent(value));
+  } on FormatException {
+    return _adPathKeyword.hasMatch(value);
+  }
+}
+
+enum AdFilterVerdict { cleaned, noAds, uncertain }
+
+class AdFilterResult {
+  final CleanPlaylist? playlist;
+  final AdFilterVerdict verdict;
+
+  const AdFilterResult(this.playlist, this.verdict);
+}
+
 /// Only rewrite complete, simple VOD playlists. Changing the segment sequence
 /// would otherwise break implicit encryption IVs or byte offsets.
 class CleanPlaylist {
@@ -19,6 +42,27 @@ class CleanPlaylist {
     return result;
   }
 
+  static AdFilterResult analyze(Uri base, String text) {
+    final clean = filter(base, text);
+    if (clean != null) return AdFilterResult(clean, AdFilterVerdict.cleaned);
+    final normalized = text.trimLeft();
+    final simpleVod = normalized.startsWith('#EXTM3U') &&
+        normalized.trimRight().endsWith('#EXT-X-ENDLIST') &&
+        !RegExp(
+          r'#EXT-X-(KEY|MAP|BYTERANGE|STREAM-INF|MEDIA:|START|PART|GAP|SKIP|I-FRAMES-ONLY|DEFINE|SESSION-KEY)',
+        ).hasMatch(normalized);
+    if (!simpleVod) return const AdFilterResult(null, AdFilterVerdict.uncertain);
+    final hasAdSignals = RegExp(
+      r'#EXT-X-(CUE-OUT|CUE-IN|DATERANGE|DISCONTINUITY)|(?:^|[._/\\-])(ad|ads|advert|promo|preroll|midroll|postroll|guanggao|广告|博彩)(?:[._/\\-]|\d|$)',
+      caseSensitive: false,
+      multiLine: true,
+    ).hasMatch(normalized);
+    return AdFilterResult(
+      null,
+      hasAdSignals ? AdFilterVerdict.uncertain : AdFilterVerdict.noAds,
+    );
+  }
+
   static CleanPlaylist? filter(Uri base, String text) {
     // METHOD=NONE resets encryption. Never renumber a truly encrypted stream.
     text = text.replaceAll(
@@ -29,7 +73,7 @@ class CleanPlaylist {
         !text.trimRight().endsWith('#EXT-X-ENDLIST') ||
         text.contains(r'{$') ||
         RegExp(
-          r'#EXT-X-(KEY|MAP|BYTERANGE|STREAM-INF|MEDIA:|START|PART|GAP|SKIP|I-FRAMES-ONLY|DEFINE|DATERANGE|SESSION-KEY)',
+          r'#EXT-X-(KEY|MAP|BYTERANGE|STREAM-INF|MEDIA:|START|PART|GAP|SKIP|I-FRAMES-ONLY|DEFINE|SESSION-KEY)',
         ).hasMatch(text)) {
       return null;
     }
@@ -41,7 +85,10 @@ class CleanPlaylist {
     final times = [0];
     final boundaries = <int>[];
     final marked = <(int, int)>[];
+    final dateRangeRows = <String>{};
     int? cue, duration;
+    int? dateRangeStart;
+    int? dateRangeDuration;
     for (final row in lines) {
       if (row.isEmpty) continue;
       if (row.startsWith('#EXTINF:')) {
@@ -61,6 +108,26 @@ class CleanPlaylist {
         if (cue == null || cue >= clips.length) return null;
         marked.add((cue, clips.length));
         cue = null;
+      } else if (row.startsWith('#EXT-X-DATERANGE:')) {
+        final upper = row.toUpperCase();
+        final isOut = upper.contains('SCTE35-OUT=') ||
+            upper.contains('CLASS="COM.APPLE.HLS.INTERSTITIAL"');
+        final isIn = upper.contains('SCTE35-IN=');
+        if (!isOut && !isIn) continue;
+        if (isOut) {
+          if (dateRangeStart != null) return null;
+          dateRangeStart = clips.length;
+          dateRangeDuration = _dateRangeDuration(row);
+          dateRangeRows.add(row);
+        } else {
+          if (dateRangeStart == null || dateRangeStart >= clips.length) {
+            return null;
+          }
+          marked.add((dateRangeStart, clips.length));
+          dateRangeRows.add(row);
+          dateRangeStart = null;
+          dateRangeDuration = null;
+        }
       } else if (row == '#EXT-X-DISCONTINUITY') {
         boundaries.add(clips.length);
       } else if (!row.startsWith('#')) {
@@ -79,6 +146,16 @@ class CleanPlaylist {
       }
     }
     if (cue != null || duration != null || clips.isEmpty) return null;
+    if (dateRangeStart != null) {
+      final expected = dateRangeDuration;
+      if (expected == null || dateRangeStart >= clips.length) return null;
+      var end = dateRangeStart;
+      while (end < clips.length && times[end] - times[dateRangeStart] < expected) {
+        end++;
+      }
+      if (end <= dateRangeStart) return null;
+      marked.add((dateRangeStart, end));
+    }
     final skip = <int>{};
     void mark(int a, int b) {
       for (var i = a; i < b; i++) {
@@ -108,6 +185,17 @@ class CleanPlaylist {
       final block = clips.sublist(a, b);
       final blockFolder = folder(block.first);
       final returnsToMain = main == folder(clips[b]);
+
+      // Some providers splice short ad reels without any Cue/SCTE marker.
+      // A stable ad-like path is a stronger signal than a discontinuity alone,
+      // but still requires a bounded block and a return to the main stream.
+      if (times.last >= 180000 &&
+          returnsToMain &&
+          block.length >= 2 &&
+          length <= 180000 &&
+          block.any(_looksLikeAdUri)) {
+        mark(a, b);
+      }
 
       // Providers rotate short ad reels, so the URL layout and insertion
       // index are not stable. Score only bounded, cadence-like blocks that
@@ -243,7 +331,8 @@ class CleanPlaylist {
       if (row.isEmpty ||
           row.startsWith('#EXT-X-CUE-') ||
           row.startsWith('#EXT-OATCLS-SCTE35') ||
-          row.startsWith('#EXT-X-ASSET:')) {
+          row.startsWith('#EXT-X-ASSET:') ||
+          dateRangeRows.contains(row)) {
         continue;
       }
       if (row == '#EXT-X-DISCONTINUITY') {
@@ -265,6 +354,18 @@ class CleanPlaylist {
       }
     }
     return CleanPlaylist._(out.toString(), removed, times.last, cuts);
+  }
+
+  static int? _dateRangeDuration(String row) {
+    final match = RegExp(
+      r'(?:PLANNED-DURATION|DURATION)=([0-9]+(?:\.[0-9]+)?)',
+      caseSensitive: false,
+    ).firstMatch(row);
+    final seconds = double.tryParse(match?.group(1) ?? '');
+    if (seconds == null || !seconds.isFinite || seconds <= 0 || seconds > 3600) {
+      return null;
+    }
+    return (seconds * 1000).round();
   }
 }
 

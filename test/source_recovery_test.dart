@@ -85,7 +85,147 @@ class SlowRecoveryProvider extends RecoveryProvider {
   }
 }
 
+class StageRecoveryProvider extends RecoveryProvider {
+  StageRecoveryProvider() : super([]);
+
+  @override
+  Future<Episode> resolveEpisode(
+    Film film,
+    PlayLine line,
+    Episode episode,
+  ) async {
+    if (episode.url == 'bad-resolve') {
+      throw const FormatException('解析失败');
+    }
+    return episode;
+  }
+}
+
+class _OrderProvider extends EmptyProvider {
+  final List<String> calls;
+  _OrderProvider(this.calls);
+
+  @override
+  Future<Film> refreshForRecovery(Film film) async {
+    calls.add('refresh');
+    return film;
+  }
+
+  @override
+  Future<Episode> resolveEpisode(
+    Film film,
+    PlayLine line,
+    Episode episode,
+  ) async {
+    calls.add('resolve:${line.name}');
+    return episode;
+  }
+
+  @override
+  Future<CatalogPage> browse({
+    String category = '',
+    String query = '',
+    int page = 1,
+    Map<String, String> filters = const {},
+  }) async => const CatalogPage([], 1, 1);
+}
+
 void main() {
+  test('候选失败按解析、媒体检查、播放确认分类上报', () async {
+    const stageFilm = Film(
+      id: 'stage',
+      title: '阶段测试',
+      year: '2026',
+      actors: '甲',
+      director: '丙',
+      lines: [
+        PlayLine('原线路', [Episode('第01集', 'bad-resolve')]),
+        PlayLine('媒体坏', [Episode('第01集', 'bad-media')]),
+        PlayLine('播放不前进', [Episode('第01集', 'bad-playback')]),
+        PlayLine('可用', [Episode('第01集', 'good-media')]),
+      ],
+    );
+    final events = <RecoveryCheckEvent>[];
+    final result = await SourceRecovery(
+      StageRecoveryProvider(),
+      mediaCheck: (episode) async {
+        if (episode.url == 'bad-media') {
+          throw const FormatException('HTTP 403');
+        }
+        return episode;
+      },
+    ).run(
+      film: stageFilm,
+      line: 0,
+      episode: 0,
+      active: () => true,
+      progress: (_) {},
+      onCheck: events.add,
+      tryPlay: (candidate) async => candidate.media.url == 'good-media',
+    );
+    expect(result?.line.name, '可用');
+    expect(
+      events.map((event) => (event.line.name, event.stage, event.succeeded)),
+      [
+        ('原线路', RecoveryCheckStage.resolve, false),
+        ('媒体坏', RecoveryCheckStage.mediaCheck, false),
+        ('播放不前进', RecoveryCheckStage.playback, false),
+        ('可用', RecoveryCheckStage.playback, true),
+      ],
+    );
+  });
+
+  test('当前线路在备用线路前尝试，刷新详情后再次重试当前线路', () async {
+    final calls = <String>[];
+    final provider = _OrderProvider(calls);
+    await SourceRecovery(
+      provider,
+      mediaCheck: (episode) async => episode,
+    ).run(
+      film: original.withLines([
+        const PlayLine('当前线路', [Episode('第02集', 'current')]),
+        const PlayLine('备用线路', [Episode('第02集', 'backup')]),
+      ]),
+      line: 0,
+      episode: 0,
+      active: () => true,
+      progress: (_) {},
+      tryPlay: (_) async => false,
+    );
+    // current -> backup -> detail refresh -> current again -> backup again.
+    expect(calls.take(5).toList(), [
+      'resolve:当前线路',
+      'resolve:备用线路',
+      'refresh',
+      'resolve:当前线路',
+      'resolve:备用线路',
+    ]);
+  });
+
+  test('健康冷却可跳过备选线路，但不会跳过当前线路', () async {
+    final calls = <String>[];
+    final provider = _OrderProvider(calls);
+    await SourceRecovery(
+      provider,
+      mediaCheck: (episode) async => episode,
+    ).run(
+      film: original.withLines([
+        const PlayLine('当前线路', [Episode('第02集', 'current')]),
+        const PlayLine('冷却线路', [Episode('第02集', 'cooldown')]),
+      ]),
+      line: 0,
+      episode: 0,
+      active: () => true,
+      progress: (_) {},
+      lineAllowed: (_, line) => line.name != '冷却线路',
+      tryPlay: (_) async => false,
+    );
+    expect(calls.where((call) => call.startsWith('resolve:')), [
+      'resolve:当前线路',
+      'resolve:当前线路',
+    ]);
+  });
+
   test('单次搜索超时后不因迟到结果启动播放', () async {
     final p = SlowRecoveryProvider();
     var opens = 0;
@@ -175,7 +315,9 @@ void main() {
     );
     expect(result?.film.id, '2');
     expect(result?.episode, 1);
-    expect(attempts, ['old2', 'good2']);
+    // The current line is tried before alternatives, then once more after the
+    // film detail refresh before a same-film search result can be accepted.
+    expect(attempts, ['old2', 'old2', 'good2']);
     expect(p.searches, 1);
   });
 
@@ -240,9 +382,8 @@ void main() {
       progress: (_) {},
       tryPlay: (_) async => false,
     );
-    expect(
-      p.resolutions,
-      2,
-    ); // one refreshed original + one same-film candidate
+    // Current line before refresh, the refreshed current line, then one
+    // same-film candidate from search.
+    expect(p.resolutions, 3);
   });
 }

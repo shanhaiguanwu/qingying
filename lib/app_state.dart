@@ -11,6 +11,9 @@ import 'data/original_catalog.dart';
 import 'data/original_update.dart';
 import 'data/library_store.dart';
 import 'data/media_probe.dart';
+import 'data/hls_ads.dart';
+import 'data/ad_source_rules.dart';
+export 'data/ad_source_rules.dart';
 import 'data/source_config_transfer.dart';
 import 'domain/models.dart';
 import 'domain/social.dart';
@@ -29,6 +32,7 @@ class AppState extends ChangeNotifier {
   final SharedPreferences prefs;
   final LibraryStore library;
   final AppUpdater updater;
+  late final AdSourceMarkStore adSourceMarks;
   late CatalogProvider provider;
   SourceConfig? source;
   bool dark = false;
@@ -36,6 +40,24 @@ class AppState extends ChangeNotifier {
   bool danmakuEnabled = false;
   bool get autoUpdateSource => prefs.getBool('autoUpdateSource') ?? true;
   bool get filterAds => prefs.getBool('filterAds') ?? true;
+  SourceAdMark adSourceMark(String sourceKey) {
+    return adSourceMarks.mark(sourceKey);
+  }
+
+  String adSourceLabel(String sourceKey) => adSourceMarks.label(sourceKey);
+
+  Future<void> setAdSourceMark(String sourceKey, SourceAdMark mark) async {
+    await adSourceMarks.setManual(sourceKey, mark);
+    notifyListeners();
+  }
+
+  Future<void> recordAdSourceVerdict(
+    String sourceKey,
+    AdFilterVerdict verdict,
+  ) async {
+    await adSourceMarks.recordAutomatic(sourceKey, verdict);
+    notifyListeners();
+  }
   bool get usePrimary =>
       hasPrimaryConfig && (prefs.getBool('usePrimary') ?? true);
   OriginalProvider? get original => switch (provider) {
@@ -52,6 +74,7 @@ class AppState extends ChangeNotifier {
   int skipIntro = 0, skipOutro = 0;
   AppState(this.prefs, this.library, {AppUpdater? updateService})
     : updater = updateService ?? AppUpdater(prefs) {
+    adSourceMarks = AdSourceMarkStore(prefs);
     dark = prefs.getBool('dark') ?? false;
     autoNext = prefs.getBool('autoNext') ?? true;
     danmakuEnabled = prefs.getBool('danmaku') ?? false;

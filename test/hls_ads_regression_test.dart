@@ -75,4 +75,87 @@ void main() {
 
     expect(CleanPlaylist.filter(_base, raw), isNull);
   });
+
+  test('ad path keywords remove an unmarked inserted reel', () {
+    final block = List.generate(
+      5,
+      (i) =>
+          '#EXTINF:${i == 4 ? 2 : 3},\nhttps://cdn.test/guanggao/reel/ad$i.ts\n',
+    ).join();
+    final raw = '$_start${_main(80)}$_cut$block$_cut${_main(80)}$_end';
+
+    final clean = CleanPlaylist.filter(_base, raw);
+
+    expect(clean, isNotNull);
+    expect(clean!.removedMs, 14000);
+    expect(clean.text, isNot(contains('/guanggao/')));
+  });
+
+  test('a named alternate-content block remains untouched without an ad shape', () {
+    final block = List.generate(
+      5,
+      (i) =>
+          '#EXTINF:${i == 4 ? 2 : 3},\nhttps://cdn.test/backup/reel$i.ts\n',
+    ).join();
+    final raw = '$_start${_main(80)}$_cut$block$_cut${_main(80)}$_end';
+
+    expect(CleanPlaylist.filter(_base, raw), isNull);
+  });
+
+  test('ad filename is enough when the provider keeps the same directory', () {
+    const block =
+        '#EXTINF:4,\nhttps://cdn.test/show/ad0.ts\n'
+        '#EXTINF:4,\nhttps://cdn.test/show/ad1.ts\n';
+    final raw = '$_start${_main(80)}$_cut$block$_cut${_main(80)}$_end';
+
+    final clean = CleanPlaylist.filter(_base, raw);
+
+    expect(clean, isNotNull);
+    expect(clean!.removedMs, 8000);
+    expect(clean.text, isNot(contains('/show/ad')));
+  });
+
+  test('SCTE35 daterange removes a marked ad interval', () {
+    final raw =
+        '$_start${_main(80)}'
+        '#EXT-X-DATERANGE:ID="ad-1",PLANNED-DURATION=8.0,SCTE35-OUT=0x01\n'
+        '#EXTINF:4,\nhttps://cdn.test/ads/one.ts\n'
+        '#EXTINF:4,\nhttps://cdn.test/ads/two.ts\n'
+        '#EXT-X-DATERANGE:ID="ad-1",DURATION=8.0,SCTE35-IN=0x02\n'
+        '${_main(80)}$_end';
+
+    final clean = CleanPlaylist.filter(_base, raw);
+
+    expect(clean, isNotNull);
+    expect(clean!.removedMs, 8000);
+    expect(clean.text, isNot(contains('SCTE35-')));
+    expect(clean.text, isNot(contains('/ads/')));
+  });
+
+  test('unbounded daterange remains untouched', () {
+    final raw =
+        '$_start${_main(80)}'
+        '#EXT-X-DATERANGE:ID="ad-2",SCTE35-OUT=0x01\n'
+        '#EXTINF:4,\nhttps://cdn.test/ads/one.ts\n'
+        '${_main(80)}$_end';
+
+    expect(CleanPlaylist.filter(_base, raw), isNull);
+  });
+
+  test('analysis distinguishes cleaned, no-ad, and uncertain playlists', () {
+    final cleaned = CleanPlaylist.analyze(
+      _base,
+      '$_start${_main(80)}$_cut${_shortReel(count: 15, cadence: "2", tail: "1.28")}$_cut${_main(80)}$_end',
+    );
+    expect(cleaned.verdict, AdFilterVerdict.cleaned);
+    expect(cleaned.playlist, isNotNull);
+
+    final plain = CleanPlaylist.analyze(_base, '$_start${_main(80)}$_end');
+    expect(plain.verdict, AdFilterVerdict.noAds);
+    expect(plain.playlist, isNull);
+
+    final live = CleanPlaylist.analyze(_base, '$_start${_main(80)}');
+    expect(live.verdict, AdFilterVerdict.uncertain);
+    expect(live.playlist, isNull);
+  });
 }

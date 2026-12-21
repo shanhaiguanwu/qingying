@@ -10,6 +10,11 @@ import 'package:qingying/data/library_store.dart';
 import 'package:qingying/domain/models.dart';
 import 'package:qingying/ui/movie_page.dart';
 
+const recoveryTestBase = String.fromEnvironment(
+  'QINGYING_RECOVERY_BASE',
+  defaultValue: 'http://10.0.2.2:18765',
+);
+
 const target = Film(
   id: 'recover-target',
   title: '同片找源验收 第二季',
@@ -31,7 +36,7 @@ class SearchProvider extends MacCmsProvider {
     : super(
         const SourceConfig(
           name: '自动同片找源验收',
-          endpoint: 'http://10.0.2.2:18765/api',
+          endpoint: '$recoveryTestBase/api',
         ),
       );
   @override
@@ -64,17 +69,17 @@ class SearchProvider extends MacCmsProvider {
               Episode('特辑', 'invalid'),
               Episode('第1集', 'invalid'),
               Episode('额外特辑', 'invalid'),
-              Episode('第2集', 'http://10.0.2.2:18765/api'),
+              Episode('第2集', '$recoveryTestBase/api'),
             ]).toJson(),
             PlayLine('新增资源', [
-              const Episode('特辑', 'http://10.0.2.2:18765/bee.mp4?extra=1'),
+              const Episode('特辑', '$recoveryTestBase/bee.mp4?extra=1'),
               const Episode(
                 '第01集',
-                'http://10.0.2.2:18765/bee.mp4?recovered=1',
+                '$recoveryTestBase/bee.mp4?recovered=1',
               ),
               Episode(
                 '第02集',
-                'http://10.0.2.2:18765/${playable ? 'bee.mp4?recovered=2' : 'missing.mp4'}',
+                '$recoveryTestBase/${playable ? 'bee.mp4?recovered=2' : 'missing.mp4'}',
               ),
             ]).toJson(),
           ],
@@ -136,6 +141,7 @@ void main() {
           tester,
           () => find.text('已切换至 新增资源，已保留集数和进度').evaluate().isNotEmpty,
         );
+        expect(find.textContaining('线路：新增资源'), findsOneWidget);
         final player = tester
             .widget<Video>(find.byType(Video).first)
             .controller
@@ -146,7 +152,7 @@ void main() {
         final before = player.state.position;
         await tester.pump(const Duration(seconds: 3));
         expect(player.state.position, greaterThan(before));
-        expect(find.text('自动找源 · 新增资源'), findsOneWidget);
+        expect(find.textContaining('新增资源'), findsWidgets);
         final watch = await app.library.lastWatch(app.sourceId, target);
         expect(watch!.film.id, target.id);
         expect(watch.episode, 2);
@@ -182,13 +188,20 @@ void main() {
       } else {
         await until(
           tester,
-          () => find.text('未找到可播放的同片同集资源，可稍后重试或手动搜索').evaluate().isNotEmpty,
+          () =>
+              find.text('恢复失败').evaluate().isNotEmpty &&
+              find.textContaining('播放确认失败').evaluate().isNotEmpty,
         );
         final count = provider.searches;
         await tester.pump(const Duration(seconds: 4));
         expect(provider.searches, count);
         expect(find.text('自动找源 · 新增资源'), findsNothing);
         expect(find.text(target.title), findsWidgets);
+        final watch = await app.library.lastWatch(app.sourceId, target);
+        expect(watch?.film.id, target.id);
+        expect(watch?.line, 0);
+        expect(watch?.episode, 1);
+        expect(watch?.positionMs, 12000);
         debugPrint('ACCEPT_SEARCH_EXHAUSTED noLoop=true originalFilm=true');
       }
       expect(provider.searches, playable ? 2 : 1);

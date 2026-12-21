@@ -15,6 +15,7 @@ import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
 import '../data/hls_ads.dart';
 import '../data/source_recovery.dart';
+import '../data/playback_recovery_memory.dart';
 import '../data/watch_frames.dart';
 import 'comments_page.dart';
 import 'account_page.dart';
@@ -22,10 +23,19 @@ import 'danmaku_overlay.dart';
 import '../platform/native_bridge.dart';
 import '../platform/video_output.dart';
 import '../platform/playback_health.dart';
+import '../platform/playback_recovery.dart';
 import 'player_controls.dart';
 import 'playback_panels.dart';
+import 'playback_recovery_panel.dart';
 import '../platform/dlna.dart';
 import 'common.dart';
+
+typedef _RecoveryOrigin = ({
+  Film film,
+  int line,
+  int episode,
+  int resumeMs,
+});
 
 class MoviePage extends StatefulWidget {
   final AppState app;
@@ -48,7 +58,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   final subscriptions = <StreamSubscription>[];
   Timer? saveTimer, sleepTimer, healthTimer, recoveryNoticeTimer;
   final health = PlaybackHealth();
+  final recoveryController = PlaybackRecoveryController();
   final presentation = PlaybackPresentation();
+  late final PlaybackRecoveryMemory _recoveryMemory;
+  _RecoveryOrigin? _recoveryOrigin;
+  int? _uiRecoveryAttemptId;
+  Object? _recoveryProvider;
+  bool _recoverySummaryCompact = false;
+  int _playbackEpoch = 0;
   bool suspended = false;
   Episode? currentMedia;
   PlaylistServer? _playlistServer;
@@ -56,6 +73,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       currentMedia is CheckedEpisode && _playlistServer != null
       ? (currentMedia as CheckedEpisode).playlist
       : null;
+  AdFilterVerdict? get _adVerdict =>
+      currentMedia is CheckedEpisode
+          ? (currentMedia as CheckedEpisode).adVerdict
+          : null;
   List<DanmakuItem> danmaku = [];
   int danmakuRequest = 0;
   double brightness = 0.5;
@@ -77,6 +98,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _recoveryMemory = PlaybackRecoveryMemory(widget.app.prefs);
+    widget.app.addListener(_appChangedForRecovery);
     health.addListener(_healthChanged);
     NativeBridge.listenToPictureInPicture();
     NativeBridge.pictureInPicture.addListener(_pipChanged);
@@ -157,6 +180,78 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
   }
 
+  PlayLine? _rememberedLine(Film film) {
+    final source = widget.app.sourceId;
+    final key =
+        _recoveryMemory.preferredLineKey(source, film.id) ??
+        _recoveryMemory.recentLineKey(source, film.id);
+    if (key == null) return null;
+    for (final line in film.lines) {
+      if (playbackLineKey(line) == key) return line;
+    }
+    return null;
+  }
+
+  PlayLine? _preferredLine(Film film) {
+    final key = _recoveryMemory.preferredLineKey(widget.app.sourceId, film.id);
+    if (key == null) return null;
+    for (final line in film.lines) {
+      if (playbackLineKey(line) == key) return line;
+    }
+    return null;
+  }
+
+  bool _isPreferredLine(Film film, int index) {
+    if (index < 0 || index >= film.lines.length) return false;
+    return _recoveryMemory.preferredLineKey(widget.app.sourceId, film.id) ==
+        playbackLineKey(film.lines[index]);
+  }
+
+  RecoveryFailureKind _failureKindFor(RecoveryCheckEvent event) {
+    final error = event.error;
+    final detail = error?.toString() ?? '';
+    if (error is TimeoutException || detail.contains('超时')) {
+      return RecoveryFailureKind.timeout;
+    }
+    if (error is SocketException ||
+        error is HttpException ||
+        detail.contains('无法连接')) {
+      return RecoveryFailureKind.network;
+    }
+    return switch (event.stage) {
+      RecoveryCheckStage.missingEpisode =>
+        RecoveryFailureKind.noMatchingEpisode,
+      RecoveryCheckStage.resolve => RecoveryFailureKind.resolve,
+      RecoveryCheckStage.mediaCheck => RecoveryFailureKind.mediaCheck,
+      RecoveryCheckStage.playback => RecoveryFailureKind.playbackConfirm,
+    };
+  }
+
+  RecoveryFailureKind _recoveryFailureFromAttempts() {
+    final kinds = {
+      for (final attempt in recoveryController.snapshot.attempts)
+        if (attempt.failure != null) attempt.failure!,
+    };
+    for (final kind in [
+      RecoveryFailureKind.playbackConfirm,
+      RecoveryFailureKind.timeout,
+      RecoveryFailureKind.mediaCheck,
+      RecoveryFailureKind.resolve,
+      RecoveryFailureKind.network,
+      RecoveryFailureKind.noMatchingEpisode,
+    ]) {
+      if (kinds.contains(kind)) return kind;
+    }
+    return RecoveryFailureKind.noCandidate;
+  }
+
+  void _appChangedForRecovery() {
+    if (_uiRecoveryAttemptId != null &&
+        !identical(widget.app.provider, _recoveryProvider)) {
+      unawaited(_cancelRecovery(restore: false));
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     suspended =
@@ -167,12 +262,18 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   void _seek(Duration position) {
+    if (recoveryController.isActive) {
+      unawaited(_cancelRecovery(restore: false));
+    }
     health.seeking(position);
     player.seek(position);
   }
 
   Future<void> _retry() async {
     if (findingSource) return;
+    if (recoveryController.isActive) {
+      await _cancelRecovery(restore: false);
+    }
     recoveryAttempts.remove(_recoveryKey);
     setState(() => recoveryStatus = null);
     if (!film.playable) return _recoverPlayback(manual: true);
@@ -197,22 +298,49 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     recoveryNoticeTimer?.cancel();
     var base = film;
     final originalLine = line, originalEpisode = episode;
+    final originalFilm = film;
+    final originalEpisodeName = film.playable
+        ? film.lines[originalLine].episodes[originalEpisode].name
+        : '';
+    final source = widget.app.sourceId;
+    final originalFilmId = film.id;
+    final originalLineKey = film.playable
+        ? playbackLineKey(film.lines[originalLine])
+        : '';
     final resume =
         resumeFrom ??
         (player.state.position > Duration.zero
             ? player.state.position.inMilliseconds
             : lastPlaybackPosition.inMilliseconds);
     final provider = widget.app.provider;
-    var accepting = true;
+    final recovery = recoveryController.begin(
+      resumePositionMs: resume,
+      episodeName: originalEpisodeName.isEmpty ? null : originalEpisodeName,
+    );
+    if (recovery == null) return;
+    _uiRecoveryAttemptId = recovery.attemptId;
+    _recoveryOrigin = (
+      film: originalFilm,
+      line: originalLine,
+      episode: originalEpisode,
+      resumeMs: resume,
+    );
+    _recoveryProvider = provider;
+    _recoverySummaryCompact = false;
     bool active() =>
-        accepting && mounted && identical(widget.app.provider, provider);
-    setState(() {
-      findingSource = true;
-      recoveryStatus = '正在检查其他线路…';
-    });
+        recovery.isActive &&
+        mounted &&
+        _uiRecoveryAttemptId == recovery.attemptId &&
+        identical(widget.app.provider, provider);
+    setState(() => findingSource = true);
     RecoveryMedia? recovered;
-    PlayLine? preferred;
+    PlayLine? preferred = _rememberedLine(base);
     try {
+      recovery.progress(
+        '正在重新解析当前线路…',
+        phase: RecoveryPhase.checkingCurrent,
+        total: 12,
+      );
       if (provider is HybridCatalog && base.playable) {
         final old = base.lines[line];
         provider.invalidate(
@@ -224,26 +352,33 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (pendingSupplement != null) {
         base = supplement(base, await pendingSupplement);
         if (!active()) return;
+        preferred = _rememberedLine(base) ?? preferred;
       }
       if (provider is HybridCatalog && base.playable) {
-        final alternatives = playbackSources(
-          base,
-          originalLine,
-          originalEpisode,
-        ).skip(1).toList();
-        final direct = alternatives.where(
-          (v) => base.lines[v.$1].metadata['siteId'] != null,
+        recovery.phase(
+          RecoveryPhase.checkingAlternatives,
+          message: '正在检查备用线路…',
         );
-        final other = alternatives.where(
-          (v) => base.lines[v.$1].metadata['siteId'] == null,
-        );
-        final best = await provider.fastest(base, [
-          ...direct.take(1),
-          ...other,
-          ...direct.skip(1),
-        ]);
-        if (!active()) return;
-        if (best != null) preferred = base.lines[best.$1];
+        if (preferred == null) {
+          final alternatives = playbackSources(
+            base,
+            originalLine,
+            originalEpisode,
+          ).skip(1).toList();
+          final direct = alternatives.where(
+            (v) => base.lines[v.$1].metadata['siteId'] != null,
+          );
+          final other = alternatives.where(
+            (v) => base.lines[v.$1].metadata['siteId'] == null,
+          );
+          final best = await provider.fastest(base, [
+            ...direct.take(1),
+            ...other,
+            ...direct.skip(1),
+          ]);
+          if (!active()) return;
+          if (best != null) preferred = base.lines[best.$1];
+        }
       }
       recovered =
           await SourceRecovery(
@@ -260,10 +395,52 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             episode: originalEpisode,
             active: active,
             progress: (status) {
-              if (active()) setState(() => recoveryStatus = status);
+              if (!active()) return;
+              final phase = status.contains('搜索同片')
+                  ? RecoveryPhase.searchingSameFilm
+                  : RecoveryPhase.checkingAlternatives;
+              recovery.progress(status, phase: phase);
+            },
+            onCheck: (event) {
+              if (!active()) return;
+              final kind = event.succeeded
+                  ? null
+                  : _failureKindFor(event);
+              recovery.recordAttempt(
+                RecoveryAttempt(
+                  lineName: event.line.name,
+                  episode: originalEpisode,
+                  episodeName: originalEpisodeName,
+                  failure: kind,
+                ),
+                countsProgress: event.stage != RecoveryCheckStage.missingEpisode,
+              );
+              if (kind == null) return;
+              if (event.stage != RecoveryCheckStage.missingEpisode) {
+                unawaited(
+                  _recoveryMemory.recordLineFailure(
+                    source,
+                    originalFilmId,
+                    playbackLineKey(event.line),
+                  ),
+                );
+              }
+            },
+            lineAllowed: (candidate, candidateLine) {
+              final candidateKey = playbackLineKey(candidateLine);
+              if (candidateKey == originalLineKey) return true;
+              return !_recoveryMemory.isCoolingDown(
+                source,
+                originalFilmId,
+                candidateKey,
+              );
             },
             tryPlay: (candidate) async {
               if (!active()) return false;
+              recovery.phase(
+                RecoveryPhase.validatingMedia,
+                message: '正在验证 ${candidate.line.name}…',
+              );
               final added = PlayLine(
                 '自动找源 · ${candidate.line.name}',
                 candidate.line.episodes,
@@ -301,8 +478,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                 allowFallback: false,
                 resolved: candidate.media,
                 stillCurrent: active,
+                saveCurrent: false,
               );
               if (!active() || openedUrl != candidate.media.url) return false;
+              recovery.phase(
+                RecoveryPhase.confirmingPlayback,
+                message: '正在确认播放画面…',
+              );
               final start = player.state.position;
               final end = DateTime.now().add(const Duration(seconds: 7));
               while (active() && DateTime.now().isBefore(end)) {
@@ -322,13 +504,26 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     } catch (_) {
       // Leave an explicit failure state if a provider unexpectedly aborts recovery.
     } finally {
-      accepting = false;
-      if (mounted) {
-        if (recovered == null) {
+      final ownsUi = mounted && _uiRecoveryAttemptId == recovery.attemptId;
+      if (ownsUi) {
+        var canFinalize = true;
+        if (!recovery.isActive ||
+            !identical(widget.app.provider, provider)) {
+          if (recovery.isActive) recovery.cancel();
+          _uiRecoveryAttemptId = null;
+          _recoveryOrigin = null;
+          _recoveryProvider = null;
+          setState(() => findingSource = false);
+          presentation.refresh();
+          canFinalize = false;
+        }
+        if (canFinalize && recovered == null) {
           await player.stop();
           unawaited(_playlistServer?.close());
           _playlistServer = null;
-          if (mounted) {
+          if (!mounted || _uiRecoveryAttemptId != recovery.attemptId) {
+            canFinalize = false;
+          } else {
             setState(() {
               film = base;
               line = originalLine;
@@ -336,32 +531,99 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               currentMedia = null;
               openedUrl = null;
               lastPlaybackPosition = Duration(milliseconds: resume);
-              recoveryStatus = '未找到可播放的同片同集资源，可稍后重试或手动搜索';
             });
             health.openFailed('同片资源暂时均无法播放');
           }
         }
-        if (mounted) {
-          setState(() {
-            findingSource = false;
-            if (recovered != null) {
-              recoveryStatus = '已切换至 ${recovered.line.name}，已保留集数和进度';
-            }
-          });
-          // Fullscreen has its own route. Notify it when the search ends and
-          // when the success notice expires, even if the controls are hidden.
-          presentation.refresh();
+        if (canFinalize && mounted) {
+          _uiRecoveryAttemptId = null;
+          _recoveryProvider = null;
+          _recoveryOrigin = null;
+          setState(() => findingSource = false);
           if (recovered != null) {
-            recoveryNoticeTimer = Timer(const Duration(seconds: 3), () {
-              if (!mounted) return;
-              setState(() => recoveryStatus = null);
+            recovery.succeed(
+              message: '已切换至 ${recovered.line.name}，已保留集数和进度',
+              selectedLineName: recovered.line.name,
+            );
+            unawaited(
+              _recoveryMemory.recordSuccess(
+                source,
+                originalFilmId,
+                playbackLineKey(recovered.line),
+              ),
+            );
+            recoveryNoticeTimer?.cancel();
+            recoveryNoticeTimer = Timer(const Duration(seconds: 4), () {
+              if (!mounted ||
+                  recoveryController.snapshot.attemptId != recovery.attemptId ||
+                  recoveryController.snapshot.phase != RecoveryPhase.succeeded) {
+                return;
+              }
+              setState(() => _recoverySummaryCompact = true);
               presentation.refresh();
             });
             await _save();
+          } else {
+            final kind = _recoveryFailureFromAttempts();
+            recovery.fail(
+              kind: kind,
+              message: switch (kind) {
+                RecoveryFailureKind.timeout => '候选线路检查超时，请稍后重试或手动选择线路',
+                RecoveryFailureKind.noMatchingEpisode => '候选线路中没有匹配当前集数的资源',
+                RecoveryFailureKind.playbackConfirm => '候选媒体未能确认实际播放',
+                RecoveryFailureKind.mediaCheck => '候选媒体未通过可用性检查',
+                RecoveryFailureKind.resolve => '候选线路暂时无法解析',
+                RecoveryFailureKind.network => '候选线路暂时无法连接',
+                _ => '未找到可播放的同片同集资源，可稍后重试或手动搜索',
+              },
+            );
           }
         }
+      } else if (mounted && _uiRecoveryAttemptId == null && findingSource) {
+        // A task cancelled before its callback unwound should leave any newer
+        // recovery state untouched.
+        setState(() => findingSource = false);
       }
     }
+  }
+
+  Future<void> _cancelRecovery({bool restore = true}) async {
+    final origin = _recoveryOrigin;
+    if (!recoveryController.isActive && _uiRecoveryAttemptId == null) return;
+    _uiRecoveryAttemptId = null;
+    _recoveryOrigin = null;
+    _recoveryProvider = null;
+    final token = ++_playbackEpoch;
+    recoveryNoticeTimer?.cancel();
+    recoveryController.cancel();
+    if (!mounted) return;
+    if (findingSource) setState(() => findingSource = false);
+    presentation.refresh();
+    if (!restore || origin == null) return;
+    final oldKey = origin.film.playable
+        ? playbackLineKey(origin.film.lines[origin.line])
+        : '';
+    final currentKey = film.playable ? playbackLineKey(film.lines[line]) : '';
+    final moved =
+        film.id != origin.film.id ||
+        line != origin.line ||
+        episode != origin.episode ||
+        currentKey != oldKey;
+    if (!moved) return;
+    await player.stop();
+    unawaited(_playlistServer?.close());
+    _playlistServer = null;
+    if (!mounted || token != _playbackEpoch) return;
+    setState(() {
+      film = origin.film;
+      line = origin.line;
+      episode = origin.episode;
+      currentMedia = null;
+      openedUrl = null;
+      lastPlaybackPosition = Duration(milliseconds: origin.resumeMs);
+    });
+    health.openFailed('已取消自动恢复，请重试或手动选择线路');
+    presentation.refresh();
   }
 
   // Player controls rebuild often. Match long episode lists once per selection.
@@ -486,9 +748,25 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           }
         }
         if (e < 0 || e >= film.lines[l].episodes.length) e = 0;
+        final rememberedPreferred = _preferredLine(film);
+        if (rememberedPreferred != null) {
+          final index = film.lines.indexWhere(
+            (candidate) => identical(candidate, rememberedPreferred),
+          );
+          if (index >= 0 && film.lines[index].episodes.isNotEmpty) {
+            final mapped = watch == null
+                ? 0
+                : recoveryEpisode(film.lines[l], e, rememberedPreferred);
+            if (mapped >= 0) {
+              l = index;
+              e = mapped;
+            }
+          }
+        }
         if (provider is HybridCatalog &&
             !widget.local &&
             watch == null &&
+            rememberedPreferred == null &&
             film.lines.length > 1) {
           setState(() => changing = true);
           try {
@@ -589,6 +867,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     bool allowFallback = true,
     Episode? resolved,
     bool Function()? stillCurrent,
+    bool saveCurrent = true,
   }) async {
     if ((findingSource && allowFallback) ||
         changing ||
@@ -598,11 +877,12 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         e >= film.lines[l].episodes.length) {
       return;
     }
+    ++_playbackEpoch;
     final previous = (line, episode, currentMedia, openedUrl, health.failure);
     var handedToPlayer = false;
     var needsRecovery = false;
     changing = true;
-    await _save();
+    if (saveCurrent) await _save();
     if (!mounted || (stillCurrent != null && !stillCurrent())) {
       changing = false;
       return;
@@ -655,6 +935,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       _playlistServer = nextServer;
       currentMedia = media;
       openedUrl = media.url;
+      if (media is CheckedEpisode) {
+        final sourceKey = l >= 0 && l < film.lines.length
+            ? (film.lines[l].metadata['code'] ?? widget.app.sourceId).toString()
+            : widget.app.sourceId;
+        unawaited(
+          widget.app.recordAdSourceVerdict(sourceKey, media.adVerdict),
+        );
+      }
       var start = resume > 0 ? resume : widget.app.skipIntro * 1000;
       if (clean != null &&
           nextServer != null &&
@@ -681,6 +969,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (!mounted || (stillCurrent != null && !stillCurrent())) return;
       await player.setRate(rate);
       await player.play();
+      if (!recoveryController.isActive) {
+        recoveryController.dismissTerminal();
+      }
       if (widget.app.danmakuEnabled) unawaited(_loadDanmaku());
     } catch (err) {
       if (mounted) {
@@ -739,6 +1030,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   Future<void> _next() async {
+    if (recoveryController.isActive) {
+      await _cancelRecovery();
+      if (!mounted) return;
+    }
     if (findingSource) return;
     final next = nextChoice;
     if (next != null) await _open(next.$1, next.$2);
@@ -798,6 +1093,11 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.app.removeListener(_appChangedForRecovery);
+    _uiRecoveryAttemptId = null;
+    _recoveryOrigin = null;
+    _recoveryProvider = null;
+    recoveryController.cancel();
     NativeBridge.pictureInPicture.removeListener(_pipChanged);
     saveTimer?.cancel();
     sleepTimer?.cancel();
@@ -810,6 +1110,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     unawaited(_captureLastFrame().whenComplete(player.dispose));
     unawaited(_playlistServer?.close());
     health.dispose();
+    recoveryController.dispose();
     presentation.dispose();
     NativeBridge.invoke<void>('brightnessReset').catchError((Object _) {});
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -865,8 +1166,11 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   Completer<void>? _fullscreenClosed;
 
   Future<void> _choosePlayback({bool chooseSource = false}) async {
-    if (findingSource) return;
     if (presentation.locked || changing || !film.playable) return;
+    if (recoveryController.isActive) {
+      await _cancelRecovery();
+      if (!mounted) return;
+    }
     final before = (film, line, episode);
     final selected = await showPlaybackPicker(
       context: context,
@@ -893,8 +1197,76 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   bool get supportsSocial => !widget.local && widget.app.social != null;
+
+  Future<void> _preferCurrentLine() async {
+    if (!film.playable) return;
+    await _recoveryMemory.preferLine(
+      widget.app.sourceId,
+      film.id,
+      playbackLineKey(film.lines[line]),
+    );
+    if (!mounted) return;
+    setState(() {});
+    presentation.refresh();
+    message(context, '已设为本片优先线路');
+  }
+
+  void _collapseRecoverySummary() {
+    if (!mounted) return;
+    setState(() => _recoverySummaryCompact = true);
+    presentation.refresh();
+  }
+
+  Widget? _recoveryPanel({required bool fullscreen}) {
+    final snapshot = recoveryController.snapshot;
+    if (snapshot.phase == RecoveryPhase.idle) return null;
+    if (snapshot.phase == RecoveryPhase.succeeded &&
+        _recoverySummaryCompact) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          key: const ValueKey('recovery-summary'),
+          onPressed: () {
+            if (!mounted) return;
+            setState(() => _recoverySummaryCompact = false);
+            presentation.refresh();
+          },
+          icon: const Icon(Icons.history_rounded, size: 18),
+          label: Text(
+            '恢复详情 · ${snapshot.selectedLineName ?? '当前线路'}',
+          ),
+        ),
+      );
+    }
+    return PlaybackRecoveryPanel(
+      snapshot: snapshot,
+      fullscreen: fullscreen,
+      preferredLine: _isPreferredLine(film, line),
+      onCancel: () => unawaited(_cancelRecovery()),
+      onRetry: () => unawaited(_retry()),
+      onContinueSearch: widget.local
+          ? null
+          : () => unawaited(_recoverPlayback(manual: true)),
+      // A failed recovery still needs a manual way back to any existing line,
+      // even if the automatic alternative list is empty.
+      onChooseLine: film.lines.isNotEmpty
+          ? () => unawaited(_choosePlayback(chooseSource: true))
+          : null,
+      onChooseEpisode: () => unawaited(_choosePlayback()),
+      onPreferLine: snapshot.selectedLineName == null
+          ? null
+          : () => unawaited(_preferCurrentLine()),
+      onDismiss: _collapseRecoverySummary,
+    );
+  }
+
   Widget _videoView() => AnimatedBuilder(
-    animation: Listenable.merge([presentation, health, widget.app]),
+    animation: Listenable.merge([
+      presentation,
+      health,
+      widget.app,
+      recoveryController,
+    ]),
     builder: (context, _) => Stack(
       fit: StackFit.expand,
       children: [
@@ -947,58 +1319,21 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             onSendDanmaku: supportsSocial ? _sendDanmaku : null,
             onNext: nextChoice != null ? _next : null,
             onSeek: _seek,
-            onPlaying: (value) => health.pause(!value),
+            onPlaying: (value) {
+              health.pause(!value);
+              if (!value && recoveryController.isActive) {
+                unawaited(_cancelRecovery(restore: false));
+              }
+            },
           ),
-        if (fullscreen && recoveryStatus != null && !presentation.locked)
+        if (fullscreen &&
+            !presentation.locked &&
+            recoveryController.snapshot.phase != RecoveryPhase.idle)
           Positioned(
             left: 16,
             right: 16,
             top: 64,
-            child: IgnorePointer(
-              child: Center(
-                child: Card(
-                  color: Colors.black87,
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(
-                      recoveryStatus!,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (fullscreen &&
-            health.failure != null &&
-            !presentation.locked &&
-            !findingSource)
-          Positioned(
-            left: 16,
-            right: 16,
-            top: recoveryStatus == null ? 64 : 124,
-            child: Card(
-              color: Colors.black87,
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        '视频连接中断',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ),
-                    TextButton(onPressed: _retry, child: const Text('重试续播')),
-                    if (_hasAlternatives)
-                      TextButton(
-                        onPressed: () => _choosePlayback(chooseSource: true),
-                        child: const Text('切换线路'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            child: Center(child: _recoveryPanel(fullscreen: true)),
           ),
       ],
     ),
@@ -1418,12 +1753,30 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                     text:
                         '已过滤 ${clean.cuts.length} 段疑似广告，约 ${(clean.removedMs / 1000).round()} 秒',
                   ),
+                if (_clean == null && _adVerdict == AdFilterVerdict.noAds)
+                  const _Notice(text: '当前片源未发现可识别的插播广告'),
+                if (_clean == null && _adVerdict == AdFilterVerdict.uncertain)
+                  const _Notice(text: '当前片源无法确认广告，已保守保留原始播放'),
+                if (!fullscreen)
+                  ListenableBuilder(
+                    listenable: recoveryController,
+                    builder: (context, _) {
+                      final panel = _recoveryPanel(fullscreen: false);
+                      if (panel == null) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                        child: panel,
+                      );
+                    },
+                  ),
                 if (recoveryStatus != null)
                   _Notice(
                     key: const ValueKey('source-recovery-status'),
                     text: recoveryStatus!,
                   ),
-                if (playError != null && !findingSource)
+                if (playError != null &&
+                    !findingSource &&
+                    recoveryController.snapshot.phase == RecoveryPhase.idle)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                     child: Container(
