@@ -324,9 +324,10 @@ void main() {
     expect(recovered?.episode, 1);
     expect(recovered?.line.name, '暴风资源');
     expect((recovered?.media as CheckedEpisode).playlist?.removedMs, 5000);
-    // The current line is attempted before and after refreshing film details.
-    expect(requests.take(3), ['/down.m3u8', '/down.m3u8', '/2.m3u8']);
-    expect(requests.skip(3), unorderedEquals(['/a.ts', '/b.ts']));
+    // Current-line failure is not repeated when detail refresh keeps the same
+    // URL; the newly revealed backup line is then verified.
+    expect(requests.take(2), ['/down.m3u8', '/2.m3u8']);
+    expect(requests.skip(2), unorderedEquals(['/a.ts', '/b.ts']));
     expect(
       recoveryEpisode(
         f.lines.single,

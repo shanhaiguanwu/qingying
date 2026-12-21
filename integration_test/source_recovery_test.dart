@@ -63,6 +63,15 @@ class SearchProvider extends MacCmsProvider {
         }),
         Film.fromJson({
           ...target.toJson(),
+          'id': 'missing-current-episode',
+          'lines': [
+            PlayLine('缺当前集候选', [
+              Episode('第1集', '$recoveryTestBase/bee.mp4?missing-current=1'),
+            ]).toJson(),
+          ],
+        }),
+        Film.fromJson({
+          ...target.toJson(),
           'id': 'replacement',
           'lines': [
             const PlayLine('HTTP成功但不是视频', [
@@ -208,6 +217,10 @@ void main() {
       expect(provider.queries.every((v) => v == target.title), isTrue);
       expect(find.text('自动找源 · HTTP成功但不是视频'), findsNothing);
       expect(provider.resolved.any((v) => v.startsWith('wrong-')), isFalse);
+      expect(
+        provider.resolved.any((v) => v.startsWith('missing-current-episode')),
+        isFalse,
+      );
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
       await tester.pump(const Duration(milliseconds: 500));
     }, timeout: const Timeout(Duration(minutes: 2)));

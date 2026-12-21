@@ -291,9 +291,9 @@ class SourceRecovery {
     try {
       final refreshed = await limited(provider.refreshForRecovery(film));
       if (sameRecoveryFilm(film, refreshed)) {
-        // A fresh parser request can renew an expired media URL even when the
-        // catalog token is unchanged. Retry each identity once after refresh.
-        visited.clear();
+        // Keep identities already attempted: a refreshed detail may renew an
+        // expired media URL, but repeating an unchanged restricted URL only
+        // multiplies the failure (for example persistent HTTP 403).
         final result = await check(refreshed);
         if (result != null) return result;
       }

@@ -175,7 +175,7 @@ void main() {
     );
   });
 
-  test('当前线路在备用线路前尝试，刷新详情后再次重试当前线路', () async {
+  test('当前线路在备用线路前尝试，相同候选刷新后不重复请求', () async {
     final calls = <String>[];
     final provider = _OrderProvider(calls);
     await SourceRecovery(
@@ -192,11 +192,14 @@ void main() {
       progress: (_) {},
       tryPlay: (_) async => false,
     );
-    // current -> backup -> detail refresh -> current again -> backup again.
+    // Current line first, then the backup once. Detail refresh returning the
+    // same line identities must not repeat the restricted request.
     expect(calls.take(5).toList(), [
       'resolve:当前线路',
       'resolve:备用线路',
       'refresh',
+    ]);
+    expect(calls.where((call) => call.startsWith('resolve:')).toList(), [
       'resolve:当前线路',
       'resolve:备用线路',
     ]);
@@ -221,7 +224,6 @@ void main() {
       tryPlay: (_) async => false,
     );
     expect(calls.where((call) => call.startsWith('resolve:')), [
-      'resolve:当前线路',
       'resolve:当前线路',
     ]);
   });
@@ -315,9 +317,9 @@ void main() {
     );
     expect(result?.film.id, '2');
     expect(result?.episode, 1);
-    // The current line is tried before alternatives, then once more after the
-    // film detail refresh before a same-film search result can be accepted.
-    expect(attempts, ['old2', 'old2', 'good2']);
+    // The current line is tried before alternatives and is not requested
+    // again when refreshing the same identities.
+    expect(attempts, ['old2', 'good2']);
     expect(p.searches, 1);
   });
 
@@ -382,8 +384,6 @@ void main() {
       progress: (_) {},
       tryPlay: (_) async => false,
     );
-    // Current line before refresh, the refreshed current line, then one
-    // same-film candidate from search.
-    expect(p.resolutions, 3);
+    expect(p.resolutions, 2); // current line + one same-film search candidate
   });
 }

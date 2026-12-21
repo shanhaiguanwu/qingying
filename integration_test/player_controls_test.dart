@@ -351,6 +351,14 @@ void main() {
       tester,
       () => find.text('已切换至 可用线路，已保留集数和进度').evaluate().isNotEmpty,
     );
+    expect(find.textContaining('线路：可用线路'), findsOneWidget);
+    // Wait for the larger recovery card to collapse to its persistent
+    // detail chip so the line selector is back in the viewport.
+    await tester.pump(const Duration(seconds: 5));
+    await until(
+      tester,
+      () => find.widgetWithText(TextButton, '可用线路').evaluate().isNotEmpty,
+    );
     await until(tester, () => find.byType(Video).evaluate().isNotEmpty);
     final player = tester
         .widget<Video>(find.byType(Video).first)
