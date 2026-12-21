@@ -1,5 +1,7 @@
 # Android 1.1.0.35 与 Windows 1.1.0.30 发布与验证记录（2026-12-21）
 
+> **后续（2026-12-21 夜）：** 发现旧数据库若 `user_version=3` 且 `ad_markers` 表已存在，v4 迁移会重复建表并启动失败。已由 [RELEASE-36-31.md](RELEASE-36-31.md) 的 Android 1.1.0.36 / Windows 1.1.0.31 修复。Windows 30 无法启动时直接运行 31 安装程序覆盖即可，无需删除数据库。
+
 ## 结果
 
 - 发布基线：`main` 的 `c9c8f5f`（检查更新入口、Android 提前验签及手机排查记录）；发布提交 `64a39a862da5219cdb672393058a62df32ab36eb` 只提升构建号（`pubspec.yaml` 的 `1.1.0+29 → +30`、`lib/app_version.dart` 的 29→30 与 34→35、`android/version.properties` 的 34→35）。两个正式 tag 都指向该提交。
