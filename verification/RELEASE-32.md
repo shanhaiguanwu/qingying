@@ -6,7 +6,7 @@
 - 本版内容：包含最新 `main` 的播放页“标记广告”本地记录、HLS 广告过滤规则更新（编号短卷与独立短广告卷隔离）等全部改动。Android 为默认公开构建（多源直连），未传 `--dart-define-from-file` 或 `PUBLIC_BUILD`。
 - APK：`dist/release-32-28/qingying-1.1.0-32-release.apk`，107,732,377 字节，SHA-256 `d58b43ba1603517e9c9b28e6caed8510486ac0a6f99bc8302352628667181696`；同名 `.sha256` 97 字节。
 - 构建命令：`flutter build apk --release`。
-- GitHub Release：[`qingying-v1.1.0-32`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32)，标题「清影 Android 1.1.0.32」，非草稿、非预发布，设为 Latest。
+- GitHub Release：[`qingying-v1.1.0-32`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32)，id `490670776`，标题「清影 Android 1.1.0.32」，tag 指向 `df78ef3970a59bcc419b3321391562a3086176d7`，非草稿、非预发布，设为 Latest。发布后从 GitHub 重新下载 APK 与 `.sha256`：APK 字节与本地一致，摘要与 `.sha256` 及 API `digest` 一致。
 
 ## 验证
 
