@@ -1,5 +1,12 @@
 # 清影应用内更新与发布记录
 
+## 当前正式发布
+
+- Android [1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 Windows [1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 均基于提交 `171fb0a`。
+- 本轮新增播放中“标记广告”功能。用户点击播放器控制栏按钮后，本地记录来源、影片、线路、集数、当前时间和视频总时长。记录不会上传，也不会自动修改播放清单。
+- 最新构建完整测试为 **228 项通过、2 项跳过**。Android APK 签名和 16 KB 对齐检查通过，Windows 安装程序未代码签名。
+- Android APK SHA-256：`41f0fe5524cb1bf8831f6172f19cfcd3dc129a50819aab55802e29a4d757b5b4`。Windows 安装程序 SHA-256：`508abfc1d24d06bd2a6abf671135c5e5c4ecda8155dd54372d5113a0b0129657`。
+
 日期：2026-12-16（Asia/Shanghai）完成 Android 实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布 Android v21。同日发布 Windows 第 21 版，2026-12-18 发布 Android 第 26 版，2026-12-20 用最新 `main` 重建并替换 Android 第 26 版附件，并发布 Windows 第 22 版、Android 第 27 版、Android 1.1.0.28、Windows 1.1.0.24、Android 1.1.0.29、Windows 1.1.0.25、Android 1.1.0.30 与 Windows 1.1.0.26。Android 更新器最初的开发记录来自独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
 
 ## 结论与发布状态

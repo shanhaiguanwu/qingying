@@ -24,7 +24,7 @@
 
 ### 当前状态
 
-当前正式版为 [Android 1.1.0.30](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30) 和 [Windows 1.1.0.26](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-26)。两个平台独立编号。本版清理了已失效的直连资源站入口，并调整连接超时、并发探测与失败重试退避。
+当前正式版为 [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 和 [Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27)。两个平台独立编号。播放页控制栏新增“标记广告”，会把当前时间点和播放上下文保存到本地数据库，供后续复核和样本整理。本版清理了已失效的直连资源站入口，并调整连接超时、并发探测与失败重试退避。
 
 第 21 版起支持应用内检查 GitHub Release 更新，默认使用国内镜像，失败后可回退官方直连。Android 默认使用多源直连并保留已配置的 MacCMS 接口。可在“我的 → 管理资源站”启停已核实的直连站（量子、暴风、金鹰、森林、闪电、最大），或选择自定义片源。搜索词及用于匹配的片名会发送到启用的站点。下方原片源账号、互动和云同步功能属于历史开发版。
 
@@ -61,9 +61,9 @@
 
 | 平台 | 下载与安装 | 功能范围 |
 | --- | --- | --- |
-| Android 7.0 及以上 | [Android 1.1.0.30 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-30/qingying-1.1.0-30-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
+| Android 7.0 及以上 | [Android 1.1.0.31 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-31/qingying-1.1.0-31-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) | 支持多源直连、自配 MacCMS、视频直链、本地文件、离线缓存和应用内更新。 |
 | Android 第 20 版（旧版） | [Android 第 20 版 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.0.0-20/qingying-1.0.0-20-release.apk) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.0.0-20) | 支持多源直连、自配 MacCMS、视频直链、本地文件和离线缓存；没有应用内更新入口。更早的 public.10 可参见 [public.10](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-v1.0.0-public.10)。 |
-| Windows 10/11 x64 | [Windows 1.1.0.26 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-26/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-26) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
+| Windows 10/11 x64 | [Windows 1.1.0.27 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-27/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明与校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) | 支持自配 MacCMS、视频直链、本地文件、收藏、观看历史、倍速、全屏和应用内更新。后台缓存、画中画和屏幕亮度控制由 Android 端提供。旧版 [Windows 1.0.0](https://github.com/shanhaiguanwu/shanhaiguanwu.github.io/releases/tag/qingying-windows-v1.0.0) 仍可在原项目发行页取得。 |
 
 - **Android** 已安装第 21 至 29 版的用户可在“我的 → 更新”中检查更新。第 20 版及更早版本请手动下载 1.1.0.30 APK。覆盖安装要求包名和签名一致，请勿先卸载。
 - **Windows** 请安装到原目录。安装完成后会重新打开应用。当前 Windows 安装包为本地混合版，包含「大师兄」片源。历史和收藏按片源区分。
@@ -139,6 +139,8 @@ flutter test --no-pub -d windows --dart-define=PUBLIC_BUILD=true "--dart-define=
 2026-12-18 在提交 `ef3786a` 上运行 `flutter analyze`，未发现问题。常规测试 184 项通过，跳过的 1 项在启用 `PUBLIC_BUILD=true` 后单独通过。Android 第 26 版 APK 通过签名及 16 KB 对齐检查，Windows 第 21 版安装程序重建成功。本轮未在设备上验证覆盖升级。
 
 2026-12-20 在合并 PR #3 后的 `76788bc` 上重新验证：`flutter analyze` 无问题，`flutter test` 206 项通过、2 项跳过。重建的 Android 第 26 版 APK 通过签名及 16 KB 对齐检查并已上传 GitHub Release，摘要见[应用内更新与发布记录](verification/RELEASE-UPDATES.md)。
+
+2026-12-21 发布 Android 第 31 版与 Windows 第 27 版，新增播放中“标记广告”本地记录；完整测试 228 项通过、2 项跳过，Android 签名与 16 KB 对齐检查通过。
 
 2026-12-20 将 Windows 构建号升为 22 并重建安装程序：`flutter analyze` 无问题，`flutter test` 206 项通过、2 项跳过；安装程序离线静默安装与卸载通过，摘要见 [Windows 第 22 版发布验证](verification/WINDOWS-RELEASE-22.md)。
 

@@ -1,5 +1,14 @@
 # 验证记录
 
+## Android 1.1.0.31 与 Windows 1.1.0.27 发布验证（2026-12-21）
+
+- 源码提交：`171fb0a`。新增播放页“标记广告”按钮，记录当前播放时间、片源、影片、线路、集数和视频总时长到本地 SQLite。
+- Android Release：[第 31 版](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31)，APK SHA-256 `41f0fe5524cb1bf8831f6172f19cfcd3dc129a50819aab55802e29a4d757b5b4`。
+- Windows Release：[第 27 版](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27)，安装程序 SHA-256 `508abfc1d24d06bd2a6abf671135c5e5c4ecda8155dd54372d5113a0b0129657`。
+- `flutter analyze` 相关文件无问题。完整 `flutter test` 为 **228 项通过、2 项跳过**。标记广告数据库迁移、播放器控件和持久化测试通过。
+- Android 签名证书与既有版本一致，16 KB 对齐检查通过。Windows 安装程序未代码签名。
+
+
 ## 直连源低延迟候选筛选（2026-12-20）
 
 - 从公开 LibreTV 点播源（81 条）和 MacCMS 列表中粗筛 42 个 `code:1` 候选；详情页 5 轮中位：金鹰 0.16s、森林 0.50s、最大 0.57s、闪电 0.82s（当前量子 1.38s、暴风 1.21s），均 5/5 成功。
