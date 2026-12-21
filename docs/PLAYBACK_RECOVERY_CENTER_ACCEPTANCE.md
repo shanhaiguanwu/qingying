@@ -318,12 +318,12 @@ Widget 测试：通过 / 不适用 / 不通过
 以下内容已经实现并有自动化测试：
 
 - `lib/platform/playback_recovery.dart` 提供状态模型、稳定失败分类、任务代次保护、成功终态、取消终态和可复制诊断。
-- `lib/data/source_recovery.dart` 按“当前线路 → 偏好线路 → 其他线路 → 刷新详情 → 搜索同片”的顺序执行，并通过结构化事件上报解析、媒体检查、播放确认与缺集失败。当前线路在刷新详情后允许再次验证。
+- `lib/data/source_recovery.dart` 按“当前线路 → 偏好线路 → 其他线路 → 刷新详情 → 搜索同片”的顺序执行，并通过结构化事件上报解析、媒体检查、播放确认与缺集失败。首次即检查当前线路；刷新详情后只重试身份/地址发生变化的候选，持久 403 的相同地址不重复请求。
 - `lib/ui/movie_page.dart` 使用同一个 `PlaybackRecoveryController` 驱动普通播放页和全屏路由；候选确认前不写入观看历史，取消、切换选集/线路、切源、退出页面和疑似过期回调不能回写新状态。
 - `lib/ui/playback_recovery_panel.dart` 提供恢复中进度、成功摘要与详情、失败分类与候选列表、取消、重试、继续搜索、选择线路、重新选集、复制诊断、设为优先线路。成功提示自动收起后仍保留恢复详情入口。
 - `lib/data/playback_recovery_memory.dart` 保存本片线路偏好、最近成功线路，以及连续失败两次后 10 分钟冷却的线路健康缓存。
 - `test/playback_recovery_test.dart`、`test/playback_recovery_panel_test.dart`、`test/playback_recovery_memory_test.dart` 与既有 `playback_health` / `source_recovery` 测试覆盖上述状态与界面组件。
 
-已执行：Windows 上 `flutter analyze lib test integration_test` 无问题；全量 `flutter test` 通过；Android 16/API 36 模拟器上真实解码的 `integration_test/source_recovery_test.dart` 两条场景通过（同片同集成功续播，以及全失败后保留原片且历史仍为原线路/原集/12 秒）。
+已执行（2026-12-22 最终验收）：干净发布提交 `72d31ff` 上 `flutter test` 270 项通过/2 项跳过，`flutter analyze lib test integration_test` 无 issue。Android 16/API 36 模拟器上恢复专项和相关回归 14 项通过，覆盖第 10.1 节全部十类场景（后台为 Flutter 生命周期注入）；成功提示实测 1377ms。Android 正式 1.1.0.37 APK 已在模拟器安装冷启动；Windows 1.1.0.32 已本机从 31 原地升级并启动，数据库完整。
 
-完整验收仍未完成：验收第 10.1 节的 10 个必测场景未全部执行；本轮通过的是同片搜索成功/重入映射与全失败停止两个集成用例（全失败用例覆盖第 7 条），其余 8 个故障注入场景、播放器真实 UI 的读屏/录像证据以及第 12 节全部人工回归未在本轮执行。因此目前只能判为**第一阶段与恢复面板组件通过、完整验收未通过**。详细记录见 `verification/PLAYBACK-RECOVERY-ACCEPTANCE-20261222.md`。
+**最终状态：播放恢复中心专项通过，整体发布验收为有条件通过。** 第 12 节核心播放、控制、全屏、倍速、自动下一集、画中画、离线缓存、HLS/AES、DLNA、首页/收藏历史回归通过；但两个旧账号互动集成用例未通过、Windows Debug 集成测试未跑到结束；未做实体手机/电视验收，后台场景非系统级录屏。上述未闭合项不计为通过。详细矩阵、场景证据与限制见 `verification/PLAYBACK-RECOVERY-ACCEPTANCE-20261222.md` 与 `verification/RELEASE-37-32.md`。

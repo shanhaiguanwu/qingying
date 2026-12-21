@@ -1,0 +1,161 @@
+Resolving dependencies...
+Downloading packages...
+  archive 4.5.2 (4.7.1 available)
+  asn1lib 1.6.5 (1.6.9 available)
+  code_assets 2.1.0 (2.2.0 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dbus 0.8.0 (0.8.1 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.12.0 (4.13.1 available)
+  jni 1.1.0 (1.3.0 available)
+  jni_flutter 1.0.4+1 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+! media_kit_libs_windows_video 1.0.11 from path windows_dependencies\media_kit_libs_windows_video (overridden)
+  native_toolchain_c 0.19.5 (0.19.7 available)
+  objective_c 9.6.2 (9.6.4 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.1.0 (7.3.0 available)
+  pointycastle 3.9.1 (4.0.0 available)
+  posix 6.5.2 (6.5.4 available)
+  safe_local_storage 2.0.6 (2.0.8 available)
+  shared_preferences_android 2.5.3 (2.5.5 available)
+  shared_preferences_foundation 2.6.0 (2.6.2 available)
+  sqflite 2.4.5 (2.4.8 available)
+  sqflite_android 2.4.5 (2.4.8 available)
+  sqflite_common 2.5.14 (2.5.19 available)
+  sqflite_common_ffi 2.4.5 (2.4.8 available)
+  sqflite_darwin 2.4.4+1 (2.4.6 available)
+  sqflite_platform_interface 2.4.3 (2.4.4+1 available)
+  sqlite3 3.8.0 (3.9.3 available)
+  sync_http 0.3.1 (0.3.2 available)
+  synchronized 3.5.0 (3.6.1+3 available)
+  test_api 0.7.12 (0.7.16 available)
+  uuid 4.6.0 (4.7.0 available)
+  vector_math 2.4.0 (2.4.4 available)
+  xml 7.1.0 (7.2.0 available)
+Got dependencies!
+39 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading D:/Projects/OpenSource/qingying/qingying/integration_test/source_recovery_test.dart
+Running Gradle task 'assembleDebug'...                             20.7s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          953ms
+00:00 +0: D:/Projects/OpenSource/qingying/qingying/integration_test/source_recovery_test.dart: 全部原线路失败后搜索同片同集并实际续播
+media_kit: NativeReferenceHolder: Allocated 135107068268752
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 13990, handle: 135103847258880, id: 0}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103847258880, id: 0}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 14602, handle: 135103847647232, id: 1}
+ACCEPT_SEARCH_RECOVERY sameFilm=true sameEpisode=2 resume=12 actualDecode=true
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103847647232, id: 1}
+00:18 +1: D:/Projects/OpenSource/qingying/qingying/integration_test/source_recovery_test.dart: 同片资源全失败后停止自动搜索且保留原影片
+ACCEPT_SEARCH_EXHAUSTED noLoop=true originalFilm=true
+00:29 +1: D:/Projects/OpenSource/qingying/qingying/integration_test/source_recovery_test.dart: 全部原线路失败后搜索同片同集并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1, height: 1}, wid: 0, handle: 135103848983968, id: 0}
+00:29 +2: D:/Projects/OpenSource/qingying/qingying/integration_test/source_recovery_test.dart: (tearDownAll)
+00:29 +2: loading D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart
+Running Gradle task 'assembleDebug'...                             20.9s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          737ms
+00:55 +2: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+media_kit: NativeReferenceHolder: Allocated 135107068474352
+ACCEPT_RECOVERY_PROMPT visible_ms=1377
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 13990, handle: 135103847428192, id: 0}
+ACCEPT_TIMEOUT_REFRESH stage=timeout->refresh->playback->succeeded oldAttempts=2 refreshCalls=1 positionMs=12579
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103847428192, id: 0}
+01:08 +3: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路媒体检查失败后跳过候选并尝试下一线路
+01:09 +3: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 13962, handle: 135103847155280, id: 1}
+01:09 +3: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路媒体检查失败后跳过候选并尝试下一线路
+ACCEPT_MEDIA_CHECK_SKIP current=坏媒体线路 result=mediaCheck next=好线路 positionMs=12000
+01:10 +3: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103847155280, id: 1}
+01:10 +4: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 恢复期间下一集会取消旧任务且迟到结果不回写
+01:12 +4: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 13898, handle: 135103848366512, id: 2}
+01:20 +4: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 恢复期间下一集会取消旧任务且迟到结果不回写
+ACCEPT_SWITCH_DURING_RECOVERY oldTask=ignored episode=2 positionMs=7874
+01:20 +4: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103848366512, id: 2}
+01:20 +5: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 恢复期间退出页面后迟到请求不触发异常
+01:21 +5: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1, height: 1}, wid: 0, handle: 135103847135744, id: 0}
+01:28 +5: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 恢复期间退出页面后迟到请求不触发异常
+ACCEPT_EXIT_DURING_RECOVERY disposed=true lateExceptions=0
+01:28 +6: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 恢复期间应用进入后台不启动额外恢复任务
+ACCEPT_BACKGROUND_DURING_RECOVERY suspended=true extraAttempts=0
+01:36 +6: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1, height: 1}, wid: 0, handle: 135103847115616, id: 0}
+01:36 +7: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 恢复期间切换片源后旧任务不能提交候选
+ACCEPT_PROVIDER_CHANGE_DURING_RECOVERY oldCalls=2 cancelled=true
+01:44 +7: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: 当前线路连接超时后刷新新媒体地址并实际续播
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1, height: 1}, wid: 0, handle: 135103847940864, id: 0}
+01:44 +8: D:/Projects/OpenSource/qingying/qingying/integration_test/playback_recovery_center_test.dart: (tearDownAll)
+01:45 +8: loading D:/Projects/OpenSource/qingying/qingying/integration_test/regional_fallback_test.dart
+Running Gradle task 'assembleDebug'...                             20.1s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          690ms
+02:09 +8: D:/Projects/OpenSource/qingying/qingying/integration_test/regional_fallback_test.dart: 真实 HTTP 地区拒绝后，同影片自动换线并保留 12 秒进度；手动切回保留播放
+media_kit: NativeReferenceHolder: Allocated 135107068437344
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 13990, handle: 135103847260064, id: 0}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103847260064, id: 0}
+02:19 +9: D:/Projects/OpenSource/qingying/qingying/integration_test/regional_fallback_test.dart: (tearDownAll)
+02:19 +9: loading D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart
+Running Gradle task 'assembleDebug'...                             20.1s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          842ms
+02:44 +9: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: TCP 告警不误报，手势/锁定/比例/全屏选集切线及原位重试
+media_kit: NativeReferenceHolder: Allocated 135107068371552
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 13990, handle: 135103847464896, id: 0}
+ACCEPT_ASPECTS count=5
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103847464896, id: 0}
+03:25 +10: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: 新线路解析失败时保留原线路与实际播放
+03:26 +10: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: TCP 告警不误报，手势/锁定/比例/全屏选集切线及原位重试
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 14554, handle: 135103849717456, id: 1}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103849717456, id: 1}
+03:29 +11: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: 初始线路媒体 403 时自动找到可用线路实际播放
+03:29 +11: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: TCP 告警不误报，手势/锁定/比例/全屏选集切线及原位重试
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 14502, handle: 135103849368768, id: 2}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103849368768, id: 2}
+03:36 +12: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: 片头起播与片尾跳过后下一集仍从片头设置起播
+03:37 +12: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: TCP 告警不误报，手势/锁定/比例/全屏选集切线及原位重试
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 14530, handle: 135103849734624, id: 3}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103849734624, id: 3}
+03:38 +13: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: 正常播毕即使有已恢复告警仍自动播放下一集
+03:40 +13: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: TCP 告警不误报，手势/锁定/比例/全屏选集切线及原位重试
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 14106, handle: 135103849384160, id: 4}
+VideoOutput.Resize
+{rect: {top: 0, left: 0, width: 1280, height: 720}, wid: 0, handle: 135103849384160, id: 4}
+03:47 +14: D:/Projects/OpenSource/qingying/qingying/integration_test/player_controls_test.dart: (tearDownAll)
+03:47 +14: All tests passed!

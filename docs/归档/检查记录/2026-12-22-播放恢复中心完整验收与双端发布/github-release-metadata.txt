@@ -1,0 +1,53 @@
+Verified from GitHub API after publication
+
+Source/main commit: 72d31ff211be60c6ef22214e3f3b70fe1514f3c0
+
+Android release
+tag: qingying-v1.1.0-37
+id: 491538821
+published_at: 2026-12-21T16:54:24Z
+draft: false
+prerelease: false
+target_commitish: 72d31ff211be60c6ef22214e3f3b70fe1514f3c0
+asset: qingying-1.1.0-37-release.apk
+  size: 108306229
+  digest: sha256:11a5040bfb8fce7279b3022003d2b7944e768ffb22a1146e76686846d6948418
+  state: uploaded
+asset: qingying-1.1.0-37-release.apk.sha256
+  size: 97
+  digest: sha256:6ff204493abc305c05da73f3a84e84ff810d75b1dfa34838116ea26d6a3acea4
+  state: uploaded
+
+Windows release
+tag: qingying-windows-v1.1.0-32
+id: 491539973
+published_at: 2026-12-21T16:54:40Z
+draft: false
+prerelease: false
+latest: true
+target_commitish: 72d31ff211be60c6ef22214e3f3b70fe1514f3c0
+asset: Qingying-1.1.0-windows-x64-setup.exe
+  size: 28990213
+  digest: sha256:8b13a23e6b40210f3a307d30243d8b6fbb306526220463a1cea4bccb703d0564
+  state: uploaded
+asset: SHA256SUMS.txt
+  size: 104
+  digest: sha256:3d653f053a9eafaa29e27f85f671054981abd7a41c67988fb4e8056e8cb0384f
+  state: uploaded
+asset: THIRD-PARTY-NOTICES.txt
+  size: 1384
+  digest: sha256:56611b85f211c68ccd2c7ed3050f817385351938a5cde8f3a957e3f1dfd8ec7e
+  state: uploaded
+
+Local verification
+Android APK versionCode 37, versionName 1.1.0, package app.qingying.qingying, minSdk 24, targetSdk 36
+ABIs: arm64-v8a armeabi-v7a x86_64
+APK signer cert SHA-256: 9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd
+APK zipalign -P 16: passed
+Windows installer/exe ProductVersion: 1.1.0+32
+Windows installer/exe Authenticode: NotSigned
+Windows upgrade: 1.1.0+31 -> 1.1.0+32, exit code 0
+Windows installed exe SHA-256: 65a511f123f57866f4349cb5bb6e16d4b2d582a6ba048a876f5f81e213f09c2b
+Windows launch: process alive, main window title "清影", Responding; logcat/FATAL not applicable on Windows
+Windows database after upgrade: user_version=4, integrity_check=ok, favorites/history/ad_markers=0
+Android release launch on emulator-5584: versionCode 37, topResumedActivity app.qingying.qingying/.MainActivity, pid 10460, no FATAL EXCEPTION

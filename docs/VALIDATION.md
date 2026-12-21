@@ -2,6 +2,14 @@
 
 > 本文是按时间倒序整理的发布与验收历史。当前发布版本、构建命令和限制以根目录 README 为准。Android 1.1.0.31–33 的签名连续性问题见 [`verification/ANDROID-SIGNING-INCIDENT-20261221.md`](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
 
+## Android 1.1.0.37 与 Windows 1.1.0.32 发布验证（2026-12-22）
+
+- 干净发布提交 `72d31ff211be60c6ef22214e3f3b70fe1514f3c0`；功能收尾提交 `12d70e5`。两端 tag 均指向发布提交，Android Release id `491538821`、Windows Release id `491539973`（Windows 为 Latest）。GitHub API 回读五个资产 size 与 SHA-256 digest 均与本地一致。
+- Android 正式包：`qingying-1.1.0-37-release.apk`，108,306,229 字节，SHA-256 `11a5040bfb8fce7279b3022003d2b7944e768ffb22a1146e76686846d6948418`。包名 `app.qingying.qingying`、versionCode `37`、versionName `1.1.0`、minSdk 24、targetSdk 36，universal 三 ABI。v2 签名证书固定指纹 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`，`zipalign -c -P 16` 通过，三个 ABI 的 `libapp.so` 内嵌本地源参数校验通过。正式 APK 已在 Android 16/API 36 模拟器安装冷启动，真实片源首页可见、无 FATAL。
+- Windows 正式包：`Qingying-1.1.0-windows-x64-setup.exe`，28,990,213 字节，SHA-256 `8b13a23e6b40210f3a307d30243d8b6fbb306526220463a1cea4bccb703d0564`；主程序与安装程序 ProductVersion `1.1.0+32`、未代码签名。本机从 1.1.0.31 静默覆盖升级成功；安装后 exe 与构建产物同摘要，主窗口「清影」响应正常；数据库 `user_version=4`、`integrity_check=ok`，业务计数保持（原库为 0）。
+- 干净发布提交 `flutter analyze lib test integration_test` 无 issue，`flutter test` 270 项通过/2 项跳过。Android 16/API 36 模拟器恢复专项与相关回归 14 项通过。正式包在线/异常场景测试使用 Debug 集成构建；未做实体手机覆盖升级或实体电视测试。
+- 未闭合：两个旧账号互动集成用例失败；Windows Debug 集成测试提前结束。详见 [RELEASE-37-32.md](../verification/RELEASE-37-32.md)、[最终验收报告](../verification/PLAYBACK-RECOVERY-ACCEPTANCE-20261222.md)及[检查记录](../docs/归档/检查记录/2026-12-22-播放恢复中心完整验收与双端发布/)。
+
 ## Android 1.1.0.34 与 Windows 1.1.0.29 发布验证（2026-12-21）
 
 - 源代码基于 `main` = `045f8bbb45750aca611fa4958b6c669c397c3002`，发布提交 `bbfd18a6bf5aa9e011f60961c9e03b844cb3fd46` 已推送至 GitHub `main`。本轮只提升双端构建号并更新记录/发布说明，未改应用逻辑。Android [Release `491187585`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34) 与 Windows [Release `491188823`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29) 的 tag 都指向发布提交，非草稿、非预发布；随后发布的 Windows 29 是仓库当前 Latest，Android 平台最新为 34。
