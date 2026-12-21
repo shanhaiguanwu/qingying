@@ -61,7 +61,11 @@ class PlayerControls extends StatefulWidget {
   final bool fullscreen, allowSeeking;
   final VoidCallback onFullscreen, onChoose;
   final VoidCallback? onNext;
-  final VoidCallback? onPictureInPicture, onSleep, onCast, onSkipSegments;
+  final VoidCallback? onPictureInPicture,
+      onSleep,
+      onCast,
+      onSkipSegments,
+      onMarkAd;
   final VoidCallback? onChooseSource, onToggleDanmaku, onDanmakuSettings;
   final VoidCallback? onSendDanmaku;
   final bool danmakuEnabled;
@@ -82,6 +86,7 @@ class PlayerControls extends StatefulWidget {
     this.onSleep,
     this.onCast,
     this.onSkipSegments,
+    this.onMarkAd,
     this.onChooseSource,
     this.onToggleDanmaku,
     this.onDanmakuSettings,
@@ -680,37 +685,44 @@ class _PlayerControlsState extends State<PlayerControls> {
                     thumbShape: SliderComponentShape.noThumb,
                   ),
                   child: Slider(
-            key: const ValueKey('player-progress'),
-            padding: EdgeInsets.zero,
-            min: 0,
-            max: duration.inMilliseconds > 0
-                ? duration.inMilliseconds.toDouble()
-                : 1,
-            value: (preview ?? position).inMilliseconds.toDouble().clamp(
-              0,
-              duration.inMilliseconds > 0
-                  ? duration.inMilliseconds.toDouble()
-                  : 1,
-            ),
-            onChangeStart: !widget.allowSeeking || duration == Duration.zero
-                ? null
-                : (_) {
-                    setState(() => sliderActive = true);
-                    hideTimer?.cancel();
-                  },
-            onChanged: !widget.allowSeeking || duration == Duration.zero
-                ? null
-                : (value) => setState(
-                    () => preview = Duration(milliseconds: value.round()),
-                  ),
-            onChangeEnd: !widget.allowSeeking || duration == Duration.zero
-                ? null
-                : (value) {
-                    sliderActive = false;
-                    widget.onSeek(Duration(milliseconds: value.round()));
-                    setState(() => preview = null);
-                    _hideLater();
-                  },
+                    key: const ValueKey('player-progress'),
+                    padding: EdgeInsets.zero,
+                    min: 0,
+                    max: duration.inMilliseconds > 0
+                        ? duration.inMilliseconds.toDouble()
+                        : 1,
+                    value: (preview ?? position).inMilliseconds
+                        .toDouble()
+                        .clamp(
+                          0,
+                          duration.inMilliseconds > 0
+                              ? duration.inMilliseconds.toDouble()
+                              : 1,
+                        ),
+                    onChangeStart:
+                        !widget.allowSeeking || duration == Duration.zero
+                        ? null
+                        : (_) {
+                            setState(() => sliderActive = true);
+                            hideTimer?.cancel();
+                          },
+                    onChanged: !widget.allowSeeking || duration == Duration.zero
+                        ? null
+                        : (value) => setState(
+                            () =>
+                                preview = Duration(milliseconds: value.round()),
+                          ),
+                    onChangeEnd:
+                        !widget.allowSeeking || duration == Duration.zero
+                        ? null
+                        : (value) {
+                            sliderActive = false;
+                            widget.onSeek(
+                              Duration(milliseconds: value.round()),
+                            );
+                            setState(() => preview = null);
+                            _hideLater();
+                          },
                   ),
                 ),
               ],
@@ -737,6 +749,7 @@ class _PlayerControlsState extends State<PlayerControls> {
       children: [
         _playButton(),
         Expanded(child: _progress()),
+        _icon('标记广告', Icons.flag_rounded, widget.onMarkAd),
         _icon('全屏播放', Icons.fullscreen_rounded, widget.onFullscreen),
       ],
     ),
@@ -808,6 +821,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                 else
                   const Spacer(),
                 _label('片头/尾', '跳过片头片尾', widget.onSkipSegments),
+                _label('标记广告', '记录当前时间为广告', widget.onMarkAd),
                 _speedButton(),
                 if (widget.onChooseSource != null)
                   _label('播放源', '切换播放源', widget.onChooseSource),

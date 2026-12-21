@@ -548,6 +548,21 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  Future<void> _markAd() async {
+    if (openedUrl == null || findingSource || changing) return;
+    final position = player.state.position.inMilliseconds;
+    if (position <= 0) return;
+    await widget.app.library.markAd(
+      widget.app.sourceId,
+      film,
+      line,
+      episode,
+      position,
+      player.state.duration.inMilliseconds,
+    );
+    if (mounted) message(context, '已标记广告 · ${clock(player.state.position)}');
+  }
+
   /// 退出播放页时留一张最后一帧，继续观看卡片用它当封面。
   /// 播放器要等抓帧返回才释放，所以只能在 dispose 里发起，不能同步关闭。
   Future<void> _captureLastFrame() async {
@@ -925,6 +940,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             onSleep: _sleep,
             onCast: _cast,
             onSkipSegments: _skipSegments,
+            onMarkAd: _markAd,
             danmakuEnabled: widget.app.danmakuEnabled,
             onToggleDanmaku: supportsSocial ? _toggleDanmaku : null,
             onDanmakuSettings: supportsSocial ? _danmakuSettings : null,
@@ -1021,9 +1037,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: SwitchListTile(
                 shape: const StadiumBorder(),
-                tileColor: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: .06),
+                tileColor: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: .06),
                 title: const Text('显示弹幕'),
                 value: widget.app.danmakuEnabled,
                 onChanged: (_) => _toggleDanmaku(),
@@ -1064,9 +1079,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           TextButton(
             style: TextButton.styleFrom(
               shape: const StadiumBorder(),
-              backgroundColor: Theme.of(
-                context,
-              ).colorScheme.onSurface.withValues(alpha: .06),
+              backgroundColor: Theme.of(context).colorScheme.onSurface
+                  .withValues(alpha: .06),
             ),
             onPressed: () => Navigator.pop(context),
             child: const Text('取消'),
@@ -1640,7 +1654,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                   ),
                                   onPressed: () =>
                                       setState(() => reversed = !reversed),
-                                  icon: const Icon(Icons.sort_rounded, size: 18),
+                                  icon: const Icon(
+                                    Icons.sort_rounded,
+                                    size: 18,
+                                  ),
                                   label: Text(reversed ? '倒序' : '正序'),
                                 ),
                               ],
@@ -1883,9 +1900,8 @@ class _SynopsisState extends State<_Synopsis> {
         TextButton(
           style: TextButton.styleFrom(
             shape: const StadiumBorder(),
-            backgroundColor: Theme.of(
-              context,
-            ).colorScheme.onSurface.withValues(alpha: .06),
+            backgroundColor: Theme.of(context).colorScheme.onSurface
+                .withValues(alpha: .06),
           ),
           onPressed: () => setState(() => expanded = !expanded),
           child: Text(expanded ? '收起' : '展开'),
@@ -2151,9 +2167,8 @@ class _CastSheetState extends State<_CastSheet> {
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 shape: const StadiumBorder(),
-                backgroundColor: Theme.of(
-                  context,
-                ).colorScheme.onSurface.withValues(alpha: .06),
+                backgroundColor: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: .06),
               ),
               onPressed: busy
                   ? null
@@ -2190,9 +2205,8 @@ Widget _sheetHeader(BuildContext context, String title) => Padding(
   padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
   child: Text(
     title,
-    style: Theme.of(
-      context,
-    ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    style: Theme.of(context).textTheme.titleLarge
+        ?.copyWith(fontWeight: FontWeight.w700),
   ),
 );
 

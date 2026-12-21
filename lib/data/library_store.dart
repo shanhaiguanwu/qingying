@@ -28,13 +28,16 @@ class LibraryStore extends ChangeNotifier {
                 : await getDatabasesPath(),
             'qingying.db',
           ),
-      version: 3,
+      version: 4,
       onCreate: (db, v) async {
         await db.execute(
           'CREATE TABLE favorites (key TEXT PRIMARY KEY, source TEXT NOT NULL, film TEXT NOT NULL, updated INTEGER NOT NULL)',
         );
         await db.execute(
           'CREATE TABLE history (key TEXT PRIMARY KEY, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, updated INTEGER NOT NULL)',
+        );
+        await db.execute(
+          'CREATE TABLE ad_markers (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, created INTEGER NOT NULL)',
         );
       },
       onUpgrade: (db, from, _) async {
@@ -108,6 +111,11 @@ class LibraryStore extends ChangeNotifier {
               }, conflictAlgorithm: ConflictAlgorithm.ignore);
             }
           }
+        }
+        if (from < 4) {
+          await db.execute(
+            'CREATE TABLE ad_markers (id INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT NOT NULL, film TEXT NOT NULL, line INTEGER NOT NULL, episode INTEGER NOT NULL, position INTEGER NOT NULL, duration INTEGER NOT NULL, created INTEGER NOT NULL)',
+          );
         }
       },
     );
@@ -187,6 +195,46 @@ class LibraryStore extends ChangeNotifier {
     );
     return rows.isEmpty ? null : _watch(rows.first);
   }
+
+  Future<void> markAd(
+    String source,
+    Film f,
+    int line,
+    int episode,
+    int position,
+    int duration,
+  ) async {
+    await db.insert('ad_markers', {
+      'source': source,
+      'film': f.encode(),
+      'line': line,
+      'episode': episode,
+      'position': position,
+      'duration': duration,
+      'created': DateTime.now().millisecondsSinceEpoch,
+    });
+    notifyListeners();
+  }
+
+  Future<List<AdMarker>> adMarkers(String source, {int limit = 500}) async =>
+      (await db.query(
+            'ad_markers',
+            where: 'source=?',
+            whereArgs: [source],
+            orderBy: 'created DESC',
+            limit: limit,
+          ))
+          .map(
+            (r) => AdMarker(
+              Film.fromJson(jsonDecode(r['film'] as String)),
+              r['line'] as int,
+              r['episode'] as int,
+              r['position'] as int,
+              r['duration'] as int,
+              r['created'] as int,
+            ),
+          )
+          .toList();
 
   Future<void> clearHistory() async {
     await db.delete('history');

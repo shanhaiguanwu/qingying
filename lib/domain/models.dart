@@ -134,6 +134,19 @@ class WatchEntry {
   );
 }
 
+class AdMarker {
+  final Film film;
+  final int line, episode, positionMs, durationMs, createdAt;
+  const AdMarker(
+    this.film,
+    this.line,
+    this.episode,
+    this.positionMs,
+    this.durationMs,
+    this.createdAt,
+  );
+}
+
 /// Resolve saved lines by stable identity because removed/reordered lines shift indices.
 int resumeLineIndex(Film film, WatchEntry? watch) {
   final first = film.lines.indexWhere((l) => l.episodes.isNotEmpty);
