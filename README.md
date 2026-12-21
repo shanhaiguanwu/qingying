@@ -8,12 +8,12 @@
 
 | 平台 | 当前发布版本 | 发布页 |
 | --- | --- | --- |
-| Android 7.0+ | 1.1.0（构建 34） | [qingying-v1.1.0-34](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34) |
-| Windows 10/11 x64 | 1.1.0（构建 29） | [qingying-windows-v1.1.0-29](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29) |
+| Android 7.0+ | 1.1.0（构建 35） | [qingying-v1.1.0-35](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-35) |
+| Windows 10/11 x64 | 1.1.0（构建 30） | [qingying-windows-v1.1.0-30](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-30) |
 
-Android 1.1.0.31–33 使用了与 1.1.0.26–30 不同的旧签名证书，1.1.0.34 已恢复使用 2026-10-23 固定正式证书。已安装 26–30 版本的设备可直接覆盖升级到 1.1.0.34 并保留数据；已安装 31–33 旧证书版本的设备需要先卸载一次再安装 1.1.0.34（卸载会清除应用本地数据，请先导出需要保留的片源配置等数据）。详情见[签名事故记录](verification/ANDROID-SIGNING-INCIDENT-20261221.md)和 [Android 1.1.0.34 发布记录](verification/ANDROID-BUILD-34.md)。
+Android 1.1.0.31–33 使用了与 1.1.0.26–30 不同的旧签名证书，1.1.0.34 已恢复使用 2026-10-23 固定正式证书，当前 1.1.0.35 继续沿用。已安装 1.1.0.26–30 或 1.1.0.34 的设备可直接覆盖升级到 1.1.0.35 并保留数据；已安装 1.1.0.31–33 旧证书版本的设备需要先备份并导出需要保留的数据，卸载一次后再安装（卸载会清除应用本地数据）。详情见[签名事故记录](verification/ANDROID-SIGNING-INCIDENT-20261221.md)和 [1.1.0.35 / 1.1.0.30 发布记录](verification/RELEASE-35-30.md)。
 
-本地还有**尚未发布**的更新入口与签名校验增强：将“应用更新”移到“我的”页顶部并显示醒目的“检查更新”按钮；Android 在检查前核对当前正式证书，下载和打开安装器前再核对更新包证书、包名与构建号。上面的正式发布包尚未包含这些改动，详见[应用内更新说明](verification/RELEASE-UPDATES.md)。
+本版已将“应用更新”入口移到“我的”页顶部并显示醒目的“检查更新”按钮；Android 在检查前核对当前正式证书，下载和打开安装器前再核对更新包证书、包名与构建号。详见[应用内更新说明](verification/RELEASE-UPDATES.md)。
 
 当前版本包含以下已落地能力：
 
@@ -22,7 +22,7 @@ Android 1.1.0.31–33 使用了与 1.1.0.26–30 不同的旧签名证书，1.1.
 - MediaKit 播放器、倍速、全屏、画面比例、手势控制、触控锁定和睡眠定时。
 - 本地收藏、观看历史、继续观看帧补抓和离线缓存。
 - Android 后台下载、HLS/AES-128 HLS 缓存、画中画和 DLNA 控制。
-- 片源测速、线路测速、片源配置导入导出和应用内更新。
+- 片源测速、线路测速、片源配置导入导出，以及“我的”页顶部的应用内检查更新。
 - 可选的原片源账号、评论、弹幕、云收藏和云历史功能。
 - 普通 HLS 点播广告段过滤，以及播放中的广告标记记录。
 
@@ -30,8 +30,8 @@ Android 1.1.0.31–33 使用了与 1.1.0.26–30 不同的旧签名证书，1.1.
 
 ## 下载
 
-- Android：[1.1.0-34 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-34/qingying-1.1.0-34-release.apk) · [发布说明和校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-34)
-- Windows：[1.1.0-29 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-29/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明和校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-29)
+- Android：[1.1.0-35 APK](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-v1.1.0-35/qingying-1.1.0-35-release.apk) · [发布说明和校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-35)
+- Windows：[1.1.0-30 安装程序](https://github.com/shanhaiguanwu/qingying/releases/download/qingying-windows-v1.1.0-30/Qingying-1.1.0-windows-x64-setup.exe) · [发布说明和校验文件](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-30)
 
 覆盖安装要求包名和签名一致。Windows 安装程序按当前用户安装，历史和收藏按片源分别保存。
 
