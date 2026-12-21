@@ -2,10 +2,10 @@
 
 ## 当前正式发布
 
-- Android [1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 Windows [1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 均基于提交 `171fb0a`。
-- 本轮新增播放中“标记广告”功能。用户点击播放器控制栏按钮后，本地记录来源、影片、线路、集数、当前时间和视频总时长。记录不会上传，也不会自动修改播放清单。
-- 最新构建完整测试为 **228 项通过、2 项跳过**。Android APK 签名和 16 KB 对齐检查通过，Windows 安装程序未代码签名。
-- Android APK SHA-256：`41f0fe5524cb1bf8831f6172f19cfcd3dc129a50819aab55802e29a4d757b5b4`。Windows 安装程序 SHA-256：`508abfc1d24d06bd2a6abf671135c5e5c4ecda8155dd54372d5113a0b0129657`。
+- Android [1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 与 Windows [1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 基于最新 `main`（`c1deaf2`），包含播放中“标记广告”本地记录与 HLS 广告过滤规则更新。
+- 最新构建完整测试为 **228 项通过、2 项跳过**；Android 集成测试 2 项通过；Android APK 签名和 16 KB 对齐检查通过，Windows 安装程序未代码签名。
+- Android APK SHA-256：`d58b43ba1603517e9c9b28e6caed8510486ac0a6f99bc8302352628667181696`。Windows 安装程序 SHA-256：`8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`。
+- 上一版：[Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 与 [Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 均基于提交 `171fb0a`，本轮未改动其 Release。
 
 日期：2026-12-16（Asia/Shanghai）完成 Android 实现、复审与合并；2026-12-17 从 `main` 合并提交 `33465ef281bcd1e48e18609750b51852bd756840` 正式发布 Android v21。同日发布 Windows 第 21 版，2026-12-18 发布 Android 第 26 版，2026-12-20 用最新 `main` 重建并替换 Android 第 26 版附件，并发布 Windows 第 22 版、Android 第 27 版、Android 1.1.0.28、Windows 1.1.0.24、Android 1.1.0.29、Windows 1.1.0.25、Android 1.1.0.30 与 Windows 1.1.0.26。Android 更新器最初的开发记录来自独立仓库 `shanhaiguanwu/qingying` 的 PR 分支 `feat/android-in-app-update`、PR `#1`；初轮实现提交 `64846c498a7cd2309aadb329ed31c69187acfa57`，首轮修复提交 `cffd51143031771200120bd117413c517b364e6e`，基线 `625fb4f63ad4456a5ee5fdfce1efdab58cf3c99b`。本文件描述当前行为，首轮实现记录单独标为历史。
 
@@ -13,8 +13,8 @@
 
 - 在 Android 和 Windows 的“我的 → 更新”加入 **应用更新** 和 **更新通道**。应用启动后静默检查一次 GitHub Release；手动检查在可下载、已是最新或上次失败时都会重新请求，检查中则共用当前请求。默认先走国内镜像 `gh-proxy.com`，失败时自动回退 GitHub 官方直连；可切换官方直连或自定义 http(s) 镜像前缀。
 - 发现更高版本时，在应用内查看版本说明、下载安装包、显示进度、取消或关闭弹窗继续当前进程内的下载。网络中断或进程重启后可重试续传（取决于更新源是否支持 Range）；下载完成后核对 SHA-256，校验通过的待安装包重启后仍可恢复。Android 安装前由系统验证应用签名；Windows 运行 Inno Setup 安装程序，关闭占用文件的旧进程，安装后重新打开新版本。
-- [Android 1.1.0.30](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-30) 提供通用 APK 和同名 `.sha256`；上一版 [Android 1.1.0.29](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-29) 仍可下载。第 20 版及更早版本需手动升级。覆盖安装仍要求包名、签名一致。
-- [Windows 1.1.0.26](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-26) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明；上一版 [Windows 1.1.0.25](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-25) 仍可下载。
+- [Android 1.1.0.32](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32) 提供通用 APK 和同名 `.sha256`；上一版 [Android 1.1.0.31](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-31) 仍可下载。第 20 版及更早版本需手动升级。覆盖安装仍要求包名、签名一致。
+- [Windows 1.1.0.28](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28) 提供 x64 安装程序、`SHA256SUMS.txt` 和第三方许可说明；上一版 [Windows 1.1.0.27](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-27) 仍可下载。
 - 本功能是**应用启动时的主动检查 + 设置内手动检查**，不是 GitHub webhook、服务端推送或后台常驻轮询。**没有 Android 前台服务、WorkManager 或系统通知续传**：关闭弹窗只保持当前应用进程内的下载；退出应用或系统回收进程会中断，之后只有用户再次点击下载才会重试。
 
 ## 行为与实现
@@ -25,7 +25,7 @@
 - 读取 GitHub Releases API `https://api.github.com/repos/shanhaiguanwu/qingying/releases?per_page=100`；每次请求附加 `qingying=<毫秒时间戳>` 避免缓存。解析时过滤 `draft`、`prerelease`、标签无效或缺少本平台安装包与校验文件的 Release，并按版本号（构建号优先）选最高版本，而不是相信返回顺序。GitHub 返回的 asset `digest`（`sha256:`）与 `size` 会保留，并在取得 `.sha256` 校验文件时和下载完成后分别比对，不一致拒绝更新。非 JSON 响应仍可按旧 Atom 文本格式解析。标题和正文用于界面说明（正文转为纯文本并限制 2000 字）。没有适用于当前平台的 Release 时，错误明确写“还没有可用的 Android/Windows 发布版本”。
 - `versionCode`/构建号优先比较，避免版本名更高而构建号更低时错误升级。Android 启动时及每次检查更新前都通过原生通道读取已安装 APK 的 `PackageManager` 版本名和 `versionCode`，实际设备版本优先于编译常量并立即刷新“当前版本”显示。Windows 使用 Flutter 编译期 `appBuildName`/`appBuildNumber`，构建脚本传入 `pubspec.yaml` 的版本名和构建号；`lib/app_version.dart` 的 Android 回退常量须与 `android/version.properties` 对齐，Windows 默认常量与 `pubspec.yaml` 对齐，测试会检查两套值。
 - **版本显示规则（2026-12-20 起）**：对外统一写 `<主>.<次>.<修订>.<构建号>` 这样的点分纯数字（如 `1.1.0.28`），不使用「（第 N 版）」等括号说明；每次发布把最后一段按构建号加一。发布标题也按此规则（如「清影 Android 1.1.0.28」）。更新公告只写用户可感知的改动和必要安装说明，不写测试、排查或过程细节。
-- `android/app/build.gradle.kts` 直接读取 `android/version.properties` 设置 Android 的 `versionName`/`versionCode`，不再从共享 `pubspec.yaml` 取 Android 版本。`pubspec.yaml` 的版本属于 Windows；当前 Android 为 `1.1.0+30`，Windows 为 `1.1.0+26`。Windows 安装程序将 `AppVersion` 写成 `<版本名>+<构建号>`，可执行文件 `FileVersion`/`ProductVersion` 也为 `1.1.0+26`。
+- `android/app/build.gradle.kts` 直接读取 `android/version.properties` 设置 Android 的 `versionName`/`versionCode`，不再从共享 `pubspec.yaml` 取 Android 版本。`pubspec.yaml` 的版本属于 Windows；当前 Android 为 `1.1.0+32`，Windows 为 `1.1.0+28`。Windows 安装程序将 `AppVersion` 写成 `<版本名>+<构建号>`，可执行文件 `FileVersion`/`ProductVersion` 也为 `1.1.0+28`。
 - **只发布 universal APK。** Flutter 的 `--split-per-abi` 会给各 ABI 的 `versionCode` 加 `1000 × ABI 偏移`，与 Release 标签中的通用构建号不一致，设备会把自己判断为比更新源更新。Gradle 配置阶段检测到 `split-per-abi=true` 就拒绝构建并提示改用 `flutter build apk --release`。本地 Release 夹具可用 Gradle 属性 `qingyingVersionName`/`qingyingVersionCode` 临时覆盖版本，例如 `flutter build apk --release --android-project-arg=qingyingVersionName=1.2.0 --android-project-arg=qingyingVersionCode=220`；这只用于夹具，不要归档为发行包。
 - 发布前必须保证标签、资产名、安装包内版本名/构建号和更新源一致。Android `.sha256` 是 `<64位十六进制>  <资产文件名>`，也接受大小写十六进制和可选的 `*`。Windows `SHA256SUMS.txt` 可包含多行；Windows 更新器会校验所有行格式，并只选择文件名与当前 setup 完全相同的条目，不会误拿其他资产的哈希。
 
@@ -69,6 +69,22 @@
 6. Windows 发行使用 `pwsh -NoProfile -File .\windows\release\build.ps1`（可带 `-Flutter`、`-InnoSetup`、`-VcRuntimeDirectory`）构建 `build/windows/installer/<版本>/Qingying-<版本>-windows-x64-setup.exe` 及 `SHA256SUMS.txt`。在 `shanhaiguanwu/qingying` 创建正式 Release，标签严格为 `qingying-windows-vX.Y.Z-B`，上传安装程序 exe 和多行 `SHA256SUMS.txt`（可同时附 `THIRD-PARTY-NOTICES.txt`）。旧 Windows 1.0.0 没有更新入口，需要用户先手动安装一次带本功能的 1.1.0 或更高版本。
 
 ## 正式发布与校验记录
+
+### Android 1.1.0.32（2026-12-21）
+
+- 基于最新 `main` 提交 `c1deaf24f4f23238b5084da66dc5865f01abedea`，仅提升构建号并同步文档；versionName `1.1.0`，versionCode `32`，对外显示 `1.1.0.32`。
+- 标签 [`qingying-v1.1.0-32`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-v1.1.0-32)，Release 标题「清影 Android 1.1.0.32」，设为 Latest。
+- `dist/release-32-28/qingying-1.1.0-32-release.apk`：107,732,377 字节，SHA-256 `d58b43ba1603517e9c9b28e6caed8510486ac0a6f99bc8302352628667181696`，`.sha256` 97 字节。`flutter test` 228 项通过、2 项跳过；Android 集成测试 2 项通过；签名 v2 固定指纹通过，`zipalign` 16 KB 通过。详见 [RELEASE-32.md](RELEASE-32.md)。
+
+### Windows 1.1.0.28（2026-12-21）
+
+- 基于同一 `main` 提交 `c1deaf2`；versionName `1.1.0`，构建号 `28`，对外显示 `1.1.0.28`。
+- 标签 [`qingying-windows-v1.1.0-28`](https://github.com/shanhaiguanwu/qingying/releases/tag/qingying-windows-v1.1.0-28)，Release 标题「清影 Windows 1.1.0.28」。
+- `dist/release-32-28/Qingying-1.1.0-windows-x64-setup.exe`：28,966,549 字节，SHA-256 `8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`；`SHA256SUMS.txt` 104 字节，`THIRD-PARTY-NOTICES.txt` 1384 字节。静默安装/启动/卸载通过，`FileVersion`/`ProductVersion` 为 `1.1.0+28`。详见 [WINDOWS-RELEASE-28.md](WINDOWS-RELEASE-28.md)。
+
+### Android 1.1.0.31 与 Windows 1.1.0.27（2026-12-21）
+
+- 基于提交 `171fb0a`，包含播放中“标记广告”功能；Android `qingying-v1.1.0-31`，APK 107,732,377 字节，SHA-256 `41f0fe5524cb1bf8831f6172f19cfcd3dc129a50819aab55802e29a4d757b5b4`；Windows `qingying-windows-v1.1.0-27`，安装程序 28,967,563 字节，SHA-256 `508abfc1d24d06bd2a6abf671135c5e5c4ecda8155dd54372d5113a0b0129657`。
 
 ### Android 1.1.0.30（2026-12-20）
 

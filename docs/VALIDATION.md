@@ -1,5 +1,14 @@
 # 验证记录
 
+## Android 1.1.0.32 与 Windows 1.1.0.28 发布验证（2026-12-21）
+
+- 源码：`main` 最新提交 `c1deaf2`（在 `171fb0a` 的标记广告提交之上仅改文档）。本轮仅提升构建号：Android 31→32、Windows 27→28，并同步发布文档，未改应用逻辑。
+- `flutter test --reporter expanded`（升版前后各一次）：**228 项通过、2 项跳过**；`flutter test --dart-define=PUBLIC_BUILD=true test/public_build_test.dart` 通过；`flutter analyze lib test integration_test` 无问题。全量 `flutter analyze` 仅对 `docs/归档/检查记录/` 下 5 个历史 Dart 抽检脚本报 29 条既有 warning/info，非应用源码。
+- Android 集成测试 `integration_test/app_test.dart` 在 Medium_Phone（Android 17 / API 37，x86_64）2 项全部通过。
+- Android `qingying-1.1.0-32-release.apk`：107,732,377 字节，SHA-256 `d58b43ba1603517e9c9b28e6caed8510486ac0a6f99bc8302352628667181696`；`flutter build apk --release` 默认公开多源直连构建；versionCode 32、versionName 1.1.0；v2 签名证书指纹与既有版本一致，`zipalign -c -P 16` 通过；模拟器安装、冷启动（TotalTime 2065 ms）正常，“我的 → 更新”显示“已是最新版本 1.1.0.32”。
+- Windows `Qingying-1.1.0-windows-x64-setup.exe`：28,966,549 字节，SHA-256 `8de4543522e940372ed64e92821b93636743b46f7244fdb3ab508ac0df34edc8`；`SHA256SUMS.txt` 104 字节；`FileVersion`/`ProductVersion` 为 `1.1.0+28`；含 original-defines；未代码签名；静默安装/启动/卸载通过。
+- 详见 [RELEASE-32.md](../verification/RELEASE-32.md) 与 [WINDOWS-RELEASE-28.md](../verification/WINDOWS-RELEASE-28.md)。
+
 ## Android 1.1.0.31 与 Windows 1.1.0.27 发布验证（2026-12-21）
 
 - 源码提交：`171fb0a`。新增播放页“标记广告”按钮，记录当前播放时间、片源、影片、线路、集数和视频总时长到本地 SQLite。
