@@ -29,6 +29,7 @@ class Bootstrap extends StatefulWidget {
 
 class _BootstrapState extends State<Bootstrap> {
   late Future<AppState> future;
+  AppState? _state;
   @override
   void initState() {
     super.initState();
@@ -42,10 +43,16 @@ class _BootstrapState extends State<Bootstrap> {
       await SharedPreferences.getInstance(),
       await LibraryStore.open(),
     );
+    _state = state;
     await state.restoreSession();
     await state.updater.initialize();
     unawaited(state.updater.checkOnLaunch());
     return state;
+  }
+  @override
+  void dispose() {
+    _state?.dispose();
+    super.dispose();
   }
 
   Future<void> _loadInstalledVersion() async {

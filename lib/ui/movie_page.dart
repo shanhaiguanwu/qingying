@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -1547,16 +1548,19 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               film.lines[line],
               original,
             );
-      final prepared = await MediaProbe.prepare(
-        ep,
-        filterAds: widget.app.filterAds,
-      );
+      final prepared = !widget.app.filterAds &&
+              Uri.tryParse(ep.url)?.path.toLowerCase().endsWith('.m3u8') == true
+          ? await MediaProbe.check(ep, filterAds: false)
+          : await MediaProbe.prepare(ep, filterAds: widget.app.filterAds);
       await NativeBridge.download(
         '${film.title} · ${ep.name}',
         ep.url,
         ep.headers,
         playlist: widget.app.filterAds && prepared is CheckedEpisode
             ? prepared.playlist?.text
+            : null,
+        hlsPlan: prepared is CheckedEpisode && prepared.downloadPlan != null
+            ? jsonEncode(prepared.downloadPlan!.toJson())
             : null,
       );
       if (mounted) message(context, '已加入缓存，可在“片库 → 缓存”查看进度');

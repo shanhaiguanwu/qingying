@@ -15,6 +15,12 @@ import 'watch_frames.dart';
 class LibraryStore extends ChangeNotifier {
   final Database db;
   LibraryStore(this.db);
+
+  @override
+  void dispose() {
+    db.close();
+    super.dispose();
+  }
   static Future<LibraryStore> open({String? databasePath}) async {
     if (Platform.isWindows) {
       ffi.sqfliteFfiInit();

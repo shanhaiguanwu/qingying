@@ -78,11 +78,13 @@ class NativeBridge {
     String url,
     Map<String, String> headers, {
     String? playlist,
+    String? hlsPlan,
   }) => invoke<void>('downloadEnqueue', {
     'title': title,
     'url': url,
     'headers': headers,
     'playlist': ?playlist,
+    'hlsPlan': ?hlsPlan,
   });
   static Future<void> taskAction(String action, String id) =>
       invoke<void>('downloadAction', {'action': action, 'id': id});

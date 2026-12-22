@@ -100,6 +100,7 @@ class AppState extends ChangeNotifier {
     }
     provider = createProvider(source!);
   }
+
   CatalogProvider createProvider(SourceConfig value) {
     if (!enableOriginalSource && value.kind != 'maccms') {
       throw const FormatException('此构建仅支持自定义片源');
@@ -288,6 +289,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     updater.dispose();
+    library.dispose();
     super.dispose();
   }
 }

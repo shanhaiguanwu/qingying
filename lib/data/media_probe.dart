@@ -4,11 +4,13 @@ import 'dart:io';
 
 import '../domain/models.dart';
 import 'hls_ads.dart';
+import 'hls_manifest.dart';
 
 class CheckedEpisode extends Episode {
   final CleanPlaylist? playlist;
   final Uri? sample;
   final AdFilterVerdict adVerdict;
+  final HlsDownloadPlan? downloadPlan;
   const CheckedEpisode(
     super.name,
     super.url,
@@ -16,6 +18,7 @@ class CheckedEpisode extends Episode {
     this.playlist, [
     this.sample,
     this.adVerdict = AdFilterVerdict.uncertain,
+    this.downloadPlan,
   ]);
 }
 
@@ -52,6 +55,7 @@ class MediaProbe {
         result.$2,
         result.$3,
         result.$4,
+        result.$5,
       );
     } on HandshakeException {
       throw const FormatException('媒体服务器证书校验失败，请切换线路');
@@ -135,7 +139,8 @@ class MediaProbe {
     return (finalUri, bytes);
   }
 
-  static Future<(Uri, CleanPlaylist?, Uri, AdFilterVerdict)> _playlist(
+  static Future<(Uri, CleanPlaylist?, Uri, AdFilterVerdict, HlsDownloadPlan?)>
+  _playlist(
     HttpClient client,
     Uri uri,
     Map<String, String> headers,
@@ -151,27 +156,33 @@ class MediaProbe {
     );
     final text = utf8.decode(result.$2, allowMalformed: true).trimLeft();
     if (!text.startsWith('#EXTM3U')) {
-      return (result.$1, null, result.$1, AdFilterVerdict.uncertain);
+      return (result.$1, null, result.$1, AdFilterVerdict.uncertain, null);
     }
-    final rows = text.split(RegExp(r'[\r\n]+')).map((v) => v.trim()).toList();
-    final media = rows
-        .where((v) => v.isNotEmpty && !v.startsWith('#'))
-        .toList();
-    if (media.isEmpty) throw const FormatException('媒体清单没有视频分片，请切换线路');
-    if (text.contains('#EXT-X-STREAM-INF')) {
+    final parsed = HlsManifestParser.parse(result.$1, text);
+    if (parsed.master != null) {
+      final variant = parsed.master!.variants.reduce(
+        (first, second) => first.bandwidth >= second.bandwidth ? first : second,
+      );
       final child = await _playlist(
         client,
-        result.$1.resolve(media.first),
+        variant.uri,
         headers,
         depth + 1,
         filterAds &&
-            media.length == 1 &&
-            !text.contains('#EXT-X-MEDIA:') &&
-            !text.contains('#EXT-X-SESSION-KEY:'),
+            variant.audioGroup == null &&
+            variant.subtitlesGroup == null,
       );
-      return (result.$1, child.$2, child.$3, child.$4);
+      final plan = child.$5 == null
+          ? null
+          : HlsDownloadPlan(
+              sourceUri: result.$1,
+              selectedVariant: variant,
+              playlist: child.$5!.playlist,
+            );
+      return (result.$1, child.$2, child.$3, child.$4, plan);
     }
-    if (!text.contains('#EXT-X-ENDLIST')) {
+    final mediaPlaylist = parsed.media!;
+    if (!mediaPlaylist.endList) {
       throw const FormatException('当前版本仅支持点播影片');
     }
     // A successful first segment may only be a bumper. Also sample the middle.
@@ -180,7 +191,9 @@ class MediaProbe {
         : const AdFilterResult(null, AdFilterVerdict.uncertain);
     final clean = analysis.playlist;
     final samples = clean == null
-        ? media
+        ? mediaPlaylist.segments
+              .map((segment) => segment.uri.toString())
+              .toList()
         : const LineSplitter()
               .convert(clean.text)
               .where((v) => v.isNotEmpty && !v.startsWith('#'))
@@ -193,7 +206,17 @@ class MediaProbe {
       ),
       eagerError: true,
     );
-    return (result.$1, clean, result.$1.resolve(samples.first), analysis.verdict);
+    return (
+      result.$1,
+      clean,
+      result.$1.resolve(samples.first),
+      analysis.verdict,
+      HlsDownloadPlan(
+        sourceUri: result.$1,
+        selectedVariant: null,
+        playlist: mediaPlaylist,
+      ),
+    );
   }
 
   /// Effective sample rate including connection time, excluding URL resolution.

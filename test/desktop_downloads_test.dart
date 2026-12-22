@@ -12,6 +12,8 @@ void main() {
   late HttpServer server;
   late DesktopDownloads downloads;
   late String base;
+  var resumeBFailures = 0;
+  var resumeARequests = 0;
   setUp(() async {
     directory = await Directory.systemTemp.createTemp(
       'qingying-download-test-',
@@ -22,11 +24,24 @@ void main() {
     server.listen((request) async {
       if (request.uri.path == '/master.m3u8') {
         request.response.write(
-          '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nvod.m3u8\n',
+          '#EXTM3U\n'
+          '#EXT-X-STREAM-INF:BANDWIDTH=1000\nlow.m3u8\n'
+          '#EXT-X-STREAM-INF:BANDWIDTH=2000\nvod.m3u8\n',
+        );
+      } else if (request.uri.path == '/low.m3u8') {
+        request.response.write(
+          '#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\nlow.ts\n#EXT-X-ENDLIST\n',
         );
       } else if (request.uri.path == '/vod.m3u8') {
         request.response.write(
           '#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n#EXTINF:5,\nsegment.ts\n#EXT-X-ENDLIST\n',
+        );
+      } else if (request.uri.path == '/resume.m3u8') {
+        request.response.write(
+          '#EXTM3U\n#EXT-X-TARGETDURATION:5\n'
+          '#EXTINF:5,\nresume-a.ts\n'
+          '#EXTINF:5,\nresume-b.ts\n'
+          '#EXT-X-ENDLIST\n',
         );
       } else if (request.uri.path == '/live.m3u8') {
         request.response.write('#EXTM3U\n#EXTINF:5,\nsegment.ts\n');
@@ -35,12 +50,21 @@ void main() {
       } else {
         if (request.headers.value('X-Test') != 'qingying') {
           request.response.statusCode = 403;
+        } else if (request.uri.path == '/resume-b.ts' &&
+            resumeBFailures++ == 0) {
+          request.response.statusCode = 503;
         } else {
+          if (request.uri.path == '/resume-a.ts') resumeARequests++;
           final bytes = List.generate(4096, (i) => i % 256);
           request.response.add(
             request.uri.path == '/segment.ts'
                 ? crypto.Encrypter(crypto.AES(key, mode: crypto.AESMode.cbc))
-                      .encryptBytes(bytes, iv: crypto.IV.fromBase16('00000000000000000000000000000000'))
+                      .encryptBytes(
+                        bytes,
+                        iv: crypto.IV.fromBase16(
+                          '00000000000000000000000000000000',
+                        ),
+                      )
                       .bytes
                 : bytes,
           );
@@ -72,6 +96,18 @@ void main() {
     throw StateError('下载未完成');
   }
 
+  Future<Map<String, dynamic>> waitFor(String title) async {
+    for (var i = 0; i < 200; i++) {
+      final jobs = await downloads.invoke('downloadList', {}) as List;
+      final job =
+          jobs.where((item) => item['title'] == title).single
+              as Map<String, dynamic>;
+      if (job['state'] == 'complete' || job['state'] == 'failed') return job;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    throw StateError('下载未完成');
+  }
+
   test(
     'Windows direct download preserves headers, persists and deletes files',
     () async {
@@ -97,6 +133,7 @@ void main() {
       final job = await finish('master.m3u8');
       expect(job['state'], 'complete');
       expect(job['segments'], 1);
+      expect(job['selectedVariant'], endsWith('/vod.m3u8'));
       final playlist = await File(job['path']).readAsString();
       expect(playlist, contains('#EXT-X-KEY:METHOD=NONE'));
       expect(playlist, contains('0.ts'));
@@ -111,6 +148,43 @@ void main() {
     final job = await finish('live.m3u8');
     expect(job['state'], 'failed');
     expect(job['error'], contains('点播'));
+  });
+  test(
+    'HLS resume skips completed segments after a later segment fails',
+    () async {
+      await downloads.invoke('downloadEnqueue', {
+        'title': 'HLS中断恢复',
+        'url': '$base/resume.m3u8',
+        'headers': {'X-Test': 'qingying'},
+      });
+      final failed = await waitFor('HLS中断恢复');
+      expect(failed['state'], 'failed');
+      expect(resumeARequests, 1);
+      await downloads.invoke('downloadAction', {
+        'id': failed['id'],
+        'action': 'resume',
+      });
+      final completed = await waitFor('HLS中断恢复');
+      expect(completed['state'], 'complete');
+      expect(resumeARequests, 1);
+      expect(completed['segments'], 2);
+    },
+  );
+  test('A corrupted completed segment is downloaded again', () async {
+    final job = await finish('master.m3u8');
+    final segment = File('${File(job['path']).parent.path}/0.ts');
+    await segment.writeAsBytes(List<int>.filled(32, 9), flush: true);
+    await downloads.invoke('downloadAction', {
+      'id': job['id'],
+      'action': 'pause',
+    });
+    await downloads.invoke('downloadAction', {
+      'id': job['id'],
+      'action': 'resume',
+    });
+    final restored = await waitFor('测试');
+    expect(restored['state'], 'complete');
+    expect(await segment.readAsBytes(), List.generate(4096, (i) => i % 256));
   });
   test('Interrupted desktop jobs restore as paused and can restart', () async {
     await File('${directory.path}/tasks.json').writeAsString(
