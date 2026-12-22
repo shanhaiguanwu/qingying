@@ -1,0 +1,535 @@
+Resolving dependencies...
+Downloading packages...
+  archive 4.5.2 (4.7.1 available)
+  asn1lib 1.6.5 (1.6.9 available)
+  code_assets 2.1.0 (2.2.0 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dbus 0.8.0 (0.8.1 available)
+  http 1.6.0 (1.7.0 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.12.0 (4.13.1 available)
+  jni 1.1.0 (1.3.0 available)
+  jni_flutter 1.0.4+1 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+! media_kit_libs_windows_video 1.0.11 from path windows_dependencies\media_kit_libs_windows_video (overridden)
+  native_toolchain_c 0.19.5 (0.19.7 available)
+  objective_c 9.6.2 (9.6.4 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.1.0 (7.3.0 available)
+  pointycastle 3.9.1 (4.0.0 available)
+  posix 6.5.2 (6.5.4 available)
+  safe_local_storage 2.0.6 (2.0.8 available)
+  shared_preferences_android 2.5.3 (2.5.5 available)
+  shared_preferences_foundation 2.6.0 (2.6.2 available)
+  sqflite 2.4.5 (2.4.8 available)
+  sqflite_android 2.4.5 (2.4.8 available)
+  sqflite_common 2.5.14 (2.5.19 available)
+  sqflite_common_ffi 2.4.5 (2.4.8 available)
+  sqflite_darwin 2.4.4+1 (2.4.6 available)
+  sqflite_platform_interface 2.4.3 (2.4.4+1 available)
+  sqlite3 3.8.0 (3.9.3 available)
+  sync_http 0.3.1 (0.3.2 available)
+  synchronized 3.5.0 (3.6.1+3 available)
+  test_api 0.7.12 (0.7.16 available)
+  uuid 4.6.0 (4.7.0 available)
+  vector_math 2.4.0 (2.4.4 available)
+  xml 7.1.0 (7.2.0 available)
+Got dependencies!
+39 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+
+00:00 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:01 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:02 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:03 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:04 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:05 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:06 +0: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart
+00:06 +0: D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart: ad markers persist the current playback position
+00:06 +1: D:/Projects/OpenSource/qingying-release-38-33/test/ad_marker_test.dart: ad markers persist the current playback position
+00:06 +1: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart
+00:06 +1: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: automatic verdicts persist by source and uncertain stays unknown
+00:06 +2: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: automatic verdicts persist by source and uncertain stays unknown
+00:06 +2: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: manual mark overrides automatic result until cleared
+00:06 +3: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: manual mark overrides automatic result until cleared
+00:06 +3: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: manual mark persists independently for each source
+00:06 +4: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: manual mark persists independently for each source
+00:06 +4: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:06 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:07 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:08 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:09 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:10 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:11 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_rules_test.dart: invalid persisted data falls back to unknown
+00:11 +5: loading D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart
+00:11 +5: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +6: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +7: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +8: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +9: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +10: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +11: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +12: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +13: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +14: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +15: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +16: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +17: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +18: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +19: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +20: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +21: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +22: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +23: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +24: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +25: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +26: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +27: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +28: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +29: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +30: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +31: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +32: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +33: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:11 +34: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:12 +34: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:12 +35: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 资源站列表显示三种广告状态并支持手动标记
+00:12 +35: D:/Projects/OpenSource/qingying-release-38-33/test/ad_source_status_widget_test.dart: 自定义片源显示状态并支持清除手动标记
+00:12 +36: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:13 +36: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +36: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +37: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +38: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +39: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +40: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +41: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +42: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +43: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:14 +44: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +44: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +45: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +46: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +47: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +48: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +49: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +50: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +51: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +52: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +53: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +54: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +55: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +56: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +57: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +58: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +59: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +60: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +61: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +62: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +63: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +64: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +65: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +66: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:15 +67: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +67: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +68: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +69: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +70: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +71: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +72: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +73: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +74: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +75: D:/Projects/OpenSource/qingying-release-38-33/test/continue_watching_test.dart: 首页继续观看在从影片页返回后刷新
+00:16 +76: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +76: D:/Projects/OpenSource/qingying-release-38-33/test/library_migration_test.dart: v4 upgrade tolerates an existing ad_markers table without losing data
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:16 +77: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +78: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +78: D:/Projects/OpenSource/qingying-release-38-33/test/library_migration_test.dart: upgrade restores old watch history and favorites alongside newer data
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:16 +78: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +79: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +80: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +81: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +81: D:/Projects/OpenSource/qingying-release-38-33/test/library_migration_test.dart: upgrade restores old watch history and favorites alongside newer data
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:16 +82: D:/Projects/OpenSource/qingying-release-38-33/test/film_pagination_test.dart: 首页和分类滚动自动翻页，重复滚动不重复发请求，末页停止
+00:16 +83: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +83: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +84: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +84: D:/Projects/OpenSource/qingying-release-38-33/test/media_probe_test.dart: 两个不同正片分片并行探测，避免串行等待
+两段探测耗时 216 ms
+
+00:17 +85: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +86: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +87: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +88: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +89: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +90: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +91: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +92: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +93: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +94: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +95: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +96: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +97: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +98: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +99: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +100: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +101: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +102: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +103: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +104: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +105: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +106: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +107: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +108: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +109: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +110: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +111: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +112: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +113: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +114: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +115: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +116: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +117: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +118: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +119: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +120: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +121: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +122: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +123: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +124: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +125: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +126: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +127: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +128: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:17 +129: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +129: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +130: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +131: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +132: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +133: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +134: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +135: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +136: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +137: D:/Projects/OpenSource/qingying-release-38-33/test/direct_catalog_test.dart: 容灾等待慢站返回，跳过错集与广告分片，验证备用站正片
+00:18 +138: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +139: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +140: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +141: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +142: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +143: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +144: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +145: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:18 +146: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:19 +146: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:19 +147: D:/Projects/OpenSource/qingying-release-38-33/test/playback_panels_test.dart: 浅色应用中的全屏选集和换线面板均使用深色背景
+00:19 +148: D:/Projects/OpenSource/qingying-release-38-33/test/playback_recovery_panel_test.dart: W01/W04 恢复中显示阶段进度，点击取消后迟到的成功无效
+00:19 +148 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/playback_recovery_panel_test.dart: W01/W04 恢复中显示阶段进度，点击取消后迟到的成功无效
+00:19 +149 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +150 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +151 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +152 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +153 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +154 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +155 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +156 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +157 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +158 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +159 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +160 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:19 +161 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +161 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +162 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +163 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +164 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +165 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +166 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +167 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +168 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +169 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +170 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +171 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +172 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +173 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +174 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +175 ~1: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +175 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +176 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/player_controls_layout_test.dart: 非全屏只显示底部播放、进度和全屏入口
+00:20 +177 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +178 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +179 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +180 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +181 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +182 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +183 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +184 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +185 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +186 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +187 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +188 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +189 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:20 +190 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +190 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +191 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +192 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +193 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +194 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +195 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +196 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +197 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +198 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +199 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +200 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +201 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +202 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +203 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +204 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +205 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +206 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +207 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +208 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +209 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +210 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:21 +211 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:22 +211 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:22 +212 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:22 +213 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:22 +214 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:22 +215 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/session_test.dart: 默认和升级都启用直连，管理页至少留一个站，重启沿用选择
+00:22 +216 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +217 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +218 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +219 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +220 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +221 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +222 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +223 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +224 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +225 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +226 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +227 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +228 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +229 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +230 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +231 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +232 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +233 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +234 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +235 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +236 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +237 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +238 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +239 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +240 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +241 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +242 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +243 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +244 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_config_transfer_test.dart: 设置页提供导出 / 导入入口，复制导出内容并可导入配置
+00:22 +245 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_update_test.dart: 从我的页面导入配置，格式错误可改正，成功后关闭并刷新
+00:22 +246 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_update_test.dart: 从我的页面导入配置，格式错误可改正，成功后关闭并刷新
+00:23 +246 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_update_test.dart: 从我的页面导入配置，格式错误可改正，成功后关闭并刷新
+00:23 +247 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_update_test.dart: 从我的页面导入配置，格式错误可改正，成功后关闭并刷新
+00:23 +247 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_frame_backfill_test.dart: 并发请求共享一次抓帧，只执行一次抓帧
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:23 +248 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/source_update_test.dart: 从我的页面导入配置，格式错误可改正，成功后关闭并刷新
+00:23 +249 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +250 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +251 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +252 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +253 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +254 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +255 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +256 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +257 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 设置默认用国内镜像检查更新，显示版本说明并可稍后提醒
+00:23 +258 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 有最后一帧时显示该帧
+00:23 +258 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 下载更新后显示校验成功，安装按钮把已下载文件交给系统
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:24 +259 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 有最后一帧时显示该帧
+00:24 +259 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 就绪对话框按实际下载来源显示，切换通道后不误标自动回退
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:24 +260 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 有最后一帧时显示该帧
+00:24 +260 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 更新通道默认国内镜像，可切换官方或校验自定义前缀
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:24 +261 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 有最后一帧时显示该帧
+00:24 +261 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 首页启动检查发现新版本会弹出提示，稍后不会在同版本再次弹出
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:24 +262 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 首页启动检查发现新版本会弹出提示，稍后不会在同版本再次弹出
+00:25 +262 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 首页启动检查发现新版本会弹出提示，稍后不会在同版本再次弹出
+00:25 +263 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 没有帧且没有海报时只显示占位
+00:25 +263 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 已有可用更新时再次手动检查会刷新并显示更高的版本
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:25 +264 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 没有帧且没有海报时只显示占位
+00:25 +264 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 检查进行中连续点击手动检查只等待同一次请求并只显示一个对话框
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:25 +265 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 没有帧且没有海报时只显示占位
+00:25 +265 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 手动检查在途时切换通道，旧结果不会显示对话框或误报已是最新
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:25 +266 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 没有帧且没有海报时只显示占位
+00:25 +266 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: ready 对话框的稍后写入跳过记录，并关闭对话框
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:25 +267 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: ready 对话框的稍后写入跳过记录，并关闭对话框
+00:25 +268 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 继续观看没有帧时只请求一次补帧，成功后会显示新帧
+00:25 +268 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: ready 与 failed 对话框在发布标题不含版本时仍显示新旧版本
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:25 +269 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 继续观看没有帧时只请求一次补帧，成功后会显示新帧
+00:25 +269 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 下载中只承诺应用内继续，说明退出应用会中断并可在重试时续传
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:25 +270 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 继续观看没有帧时只请求一次补帧，成功后会显示新帧
+00:25 +270 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: 隐私与关于显示系统实际安装的版本名，而不是编译期回退常量
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:26 +271 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 继续观看没有帧时只请求一次补帧，成功后会显示新帧
+00:26 +271 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/update_ui_test.dart: Windows 更新对话框说明安装程序流程与未签名风险，不显示 Android 安装文案
+*** sqflite warning ***
+
+You are changing sqflite default factory.
+Be aware of the potential side effects. Any library using sqflite
+will have this factory as the default for all operations.
+
+*** sqflite warning ***
+
+
+00:26 +272 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 继续观看没有帧时只请求一次补帧，成功后会显示新帧
+00:26 +273 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 继续观看没有帧时只请求一次补帧，成功后会显示新帧
+00:26 +273 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 已有帧时不再请求背景补帧
+00:26 +274 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 已有帧时不再请求背景补帧
+00:26 +274 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 帧文件损坏时退回海报
+00:27 +274 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 帧文件损坏时退回海报
+00:27 +275 ~2: D:/Projects/OpenSource/qingying-release-38-33/test/watch_thumb_test.dart: 帧文件损坏时退回海报
+00:27 +275 ~2: 2 skipped tests.
+
+00:27 +275 ~2: All other tests passed!

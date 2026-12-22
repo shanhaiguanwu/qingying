@@ -1,0 +1,56 @@
+Verified from GitHub API after publication
+
+main / release commit: cfcec0e0fdd9a8a2af7b388a2b5504cedf3c734a
+upstream feature commit: 41722a9 (HLS download plans)
+upstream docs commit: c1cc1fb (video quality docs)
+
+Android release
+tag: qingying-v1.1.0-38
+id: 492798689
+published_at: 2026-12-22T12:25:31Z
+draft: false
+prerelease: false
+target_commitish: cfcec0e0fdd9a8a2af7b388a2b5504cedf3c734a
+asset: qingying-1.1.0-38-release.apk
+  size: 108338997
+  digest: sha256:1e504f88602e2814cd665c86c922127089d660a08592f50793f4d1afdb13bee7
+  state: uploaded
+asset: qingying-1.1.0-38-release.apk.sha256
+  size: 97
+  digest: sha256:b10d0a699dd4a4ebb7a73a647b436763393dfe7f6a88192d3ef8015ea456be8b
+  state: uploaded
+
+Windows release
+tag: qingying-windows-v1.1.0-33
+id: 492800120
+published_at: 2026-12-22T12:25:46Z
+draft: false
+prerelease: false
+latest: true
+target_commitish: cfcec0e0fdd9a8a2af7b388a2b5504cedf3c734a
+asset: Qingying-1.1.0-windows-x64-setup.exe
+  size: 28996833
+  digest: sha256:54088f636c468c97e1b2e1f174173abc8407a399503c8c229bb0ea6c090ad96f
+  state: uploaded
+asset: SHA256SUMS.txt
+  size: 104
+  digest: sha256:70731175e0c63ce95a78abb79b9b09b14834d02269fa08e5eade693a37fb1405
+  state: uploaded
+asset: THIRD-PARTY-NOTICES.txt
+  size: 1384
+  digest: sha256:56611b85f211c68ccd2c7ed3050f817385351938a5cde8f3a957e3f1dfd8ec7e
+  state: uploaded
+
+Local verification
+Android APK versionCode 38, versionName 1.1.0, package app.qingying.qingying, minSdk 24, targetSdk 36
+ABIs: arm64-v8a armeabi-v7a x86_64
+APK signer cert SHA-256: 9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd
+APK zipalign -P 16: exit 0
+Android release installed and cold-started on emulator-5585: versionCode 38, topResumedActivity app.qingying.qingying/.MainActivity, no FATAL EXCEPTION
+Windows installer/exe ProductVersion: 1.1.0+33
+Windows installer/exe Authenticode: NotSigned
+Windows upgrade: 1.1.0+32 -> 1.1.0+33, exit code 0
+Windows installed exe SHA-256: 3d1709a6392acf27a8be72f0b46d6cf4ed0dfc9a219688a8f3a4f697946aa197
+Windows launch: process alive, main window title "清影", Responding
+Windows database after upgrade: user_version=4, integrity_check=ok, favorites/history/ad_markers=0
+Android tests: unit/widget 275 passed, 2 skipped; HLS targeted 9 passed; app integration 3 passed on 1080x1920/420dpi override

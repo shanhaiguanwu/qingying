@@ -2,6 +2,13 @@
 
 > 本文是按时间倒序整理的发布与验收历史。当前发布版本、构建命令和限制以根目录 README 为准。Android 1.1.0.31–33 的签名连续性问题见 [`verification/ANDROID-SIGNING-INCIDENT-20261221.md`](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
 
+## Android 1.1.0.38 与 Windows 1.1.0.33 发布验证（2026-12-22）
+
+- 本地快进同步 GitHub `main` 的 `41722a9`（统一 HLS 下载计划）和 `c1cc1fb`（待实施的视频质量规划文档）；发布提交 `cfcec0e0fdd9a8a2af7b388a2b5504cedf3c734a`。Android Release `qingying-v1.1.0-38` id `492798689`；Windows Release `qingying-windows-v1.1.0-33` id `492800120`（Latest）；两 tag 指向发布提交，五个资产 API digest 与本地一致。
+- Android 正式包：`qingying-1.1.0-38-release.apk`，108,338,997 字节，SHA-256 `1e504f88602e2814cd665c86c922127089d660a08592f50793f4d1afdb13bee7`；versionCode 38、minSdk24/target36、三 ABI；固定正式证书 V2 签名、16KB 对齐与本地片源参数校验通过；模拟器安装冷启动正常。
+- Windows 正式包：`Qingying-1.1.0-windows-x64-setup.exe`，28,996,833 字节，SHA-256 `54088f636c468c97e1b2e1f174173abc8407a399503c8c229bb0ea6c090ad96f`；ProductVersion 1.1.0+33、未代码签名；本机 32→33 覆盖升级成功，启动响应正常，数据库 `user_version=4`、`integrity_check=ok`。
+- 干净发布提交上 analyze 无问题，`flutter test` 275 通过/2 跳过；HLS 专项 9 通过；Android 16/API36 模拟器 `app_test.dart` 三项通过（普通播放入口、HLS/AES 下载、HLS 下载计划恢复及损坏分片重取）。详见 [RELEASE-38-33.md](../verification/RELEASE-38-33.md)及[HLS 同步检查记录](../docs/归档/检查记录/2026-12-22-HLS下载同步与38-33发布/)。
+
 ## Android 1.1.0.37 与 Windows 1.1.0.32 发布验证（2026-12-22）
 
 - 干净发布提交 `72d31ff211be60c6ef22214e3f3b70fe1514f3c0`；功能收尾提交 `12d70e5`。两端 tag 均指向发布提交，Android Release id `491538821`、Windows Release id `491539973`（Windows 为 Latest）。GitHub API 回读五个资产 size 与 SHA-256 digest 均与本地一致。
