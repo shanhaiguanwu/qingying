@@ -47,12 +47,12 @@ class QyBadge extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) {
-    final (bg, fg, border) = tone.colors(QyTokens.of(context));
+    final (bg, fg, _) = tone.colors(QyTokens.of(context));
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        border: Border.all(color: border),
+
         borderRadius: BorderRadius.circular(QyTokens.radiusSm),
       ),
       child: Text(
@@ -73,7 +73,7 @@ class QyBadge extends StatelessWidget {
   }
 }
 
-enum QyVariant { primary, outline, ghost, icon }
+enum QyVariant { primary, outline, secondary, ghost, icon }
 
 class QyButton extends StatelessWidget {
   const QyButton({
@@ -104,6 +104,8 @@ class QyButton extends StatelessWidget {
                 ? t.foreground
                 : outline
                 ? t.card
+                : variant == QyVariant.secondary
+                ? t.muted
                 : Colors.transparent,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(QyTokens.radiusMd),
@@ -112,7 +114,9 @@ class QyButton extends StatelessWidget {
             side: WidgetStateProperty.resolveWith(
               (states) => states.contains(WidgetState.focused)
                   ? BorderSide(color: t.brand, width: 2)
-                  : BorderSide(color: outline ? t.border : Colors.transparent),
+                  : outline
+                  ? BorderSide(color: t.border)
+                  : BorderSide.none,
             ),
             overlayColor: WidgetStateProperty.resolveWith(
               (states) =>
@@ -145,8 +149,7 @@ class QyTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: t.muted,
-        border: Border.all(color: t.border),
+        color: t.card,
         borderRadius: BorderRadius.circular(QyTokens.radiusLg),
       ),
       child: Row(
@@ -156,7 +159,7 @@ class QyTabs extends StatelessWidget {
               child: Semantics(
                 selected: i == index,
                 child: QyButton(
-                  variant: i == index ? QyVariant.outline : QyVariant.ghost,
+                  variant: i == index ? QyVariant.secondary : QyVariant.ghost,
                   onPressed: () => onChanged(i),
                   child: Text(
                     labels[i],
@@ -235,11 +238,8 @@ class QySheetContainer extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: ListTile(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: selected ? t.brandBorder : t.border),
-        ),
-        tileColor: selected ? t.brandSoft : t.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        tileColor: selected ? t.brandSoft : t.muted,
         selectedColor: t.brand,
         leading: leading,
         title: title,

@@ -216,12 +216,8 @@ ThemeData panelTheme(ThemeData base) {
   return base.copyWith(
     chipTheme: base.chipTheme.copyWith(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      side: WidgetStateBorderSide.resolveWith(
-        (states) => BorderSide(
-          color: states.contains(WidgetState.selected) ? t.brand : t.border,
-        ),
-      ),
-      backgroundColor: t.card,
+      side: BorderSide.none,
+      backgroundColor: t.muted,
       selectedColor: t.brandSoft,
       labelStyle: base.textTheme.labelLarge?.copyWith(color: t.foreground),
       secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(

@@ -80,6 +80,10 @@ void main() {
         Theme.of(tester.element(find.byType(ChoiceChip).first)).brightness,
         Brightness.dark,
       );
+      expect(
+        Theme.of(tester.element(find.byType(ChoiceChip).first)).chipTheme.side,
+        BorderSide.none,
+      );
       final material = tester.widget<Material>(
         find
             .descendant(

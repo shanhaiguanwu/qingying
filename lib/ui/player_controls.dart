@@ -71,7 +71,7 @@ class PlayerControls extends StatefulWidget {
   final VoidCallback? onChooseSource;
   final VoidCallback? onChooseQuality, onChooseRenderProfile;
   final String? qualityLabel, renderProfileLabel;
-  final bool switchingQuality;
+  final bool switchingQuality, sleepActive;
   final ValueChanged<Duration> onSeek;
   final ValueChanged<bool> onPlaying;
   const PlayerControls({
@@ -87,6 +87,7 @@ class PlayerControls extends StatefulWidget {
     this.onNext,
     this.onPictureInPicture,
     this.onSleep,
+    this.sleepActive = false,
     this.onCast,
     this.onSkipSegments,
     this.onMarkAd,
@@ -435,10 +436,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                       top: 2,
                       left: 8,
                       right: 8,
-                      child: Theme(
-                        data: playbackDarkTheme(context),
-                        child: _topBar(),
-                      ),
+                      child: _hud(_topBar()),
                     ),
                   if (shown && (widget.fullscreen || locked))
                     Positioned(
@@ -454,6 +452,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                             widget.presentation.lock(!locked);
                             _show();
                           },
+                          floating: true,
                         ),
                       ),
                     ),
@@ -479,9 +478,8 @@ class _PlayerControlsState extends State<PlayerControls> {
                       left: 8,
                       right: 8,
                       bottom: 0,
-                      child: Theme(
-                        data: playbackDarkTheme(context),
-                        child: widget.fullscreen
+                      child: _hud(
+                        widget.fullscreen
                             ? _fullBottomBar(constraints.maxWidth - 16)
                             : _compactBottomBar(),
                       ),
@@ -516,37 +514,58 @@ class _PlayerControlsState extends State<PlayerControls> {
     ),
   );
 
-  Widget _icon(String tooltip, IconData icon, VoidCallback? onPressed) =>
-      IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        color: Colors.white,
-        disabledColor: Colors.white38,
-        icon: Icon(icon),
-        iconSize: 22,
-        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-        style: IconButton.styleFrom(
-          backgroundColor: _glass,
-          shape: _shape,
-          side: _edge,
-        ),
-      );
+  static const _hover = Color(0x1affffff);
+  static const _pressed = Color(0x2effffff);
+  static const _active = Color(0x2993b4ff);
+  static final _radius = BorderRadius.circular(8);
 
-  Color get _glass => const Color(0xc209090b);
-  static const _edge = BorderSide(color: Color(0x24ffffff));
-  static final _shape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(8),
-  );
-  Widget _menuIcon(IconData icon) => Container(
-    width: 44,
-    height: 44,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: _glass,
-      border: Border.fromBorderSide(_edge),
-      borderRadius: BorderRadius.circular(8),
+  // 弹出菜单用 InkWell 绘制反馈，透明 Material 让水波纹显示在视频遮罩上方。
+  Widget _hud(Widget child) => Theme(
+    data: playbackDarkTheme(context).copyWith(
+      hoverColor: _hover,
+      focusColor: _pressed,
+      highlightColor: _pressed,
+      splashColor: _hover,
     ),
-    child: Icon(icon, size: 22, color: Colors.white),
+    child: Material(type: MaterialType.transparency, child: child),
+  );
+
+  ButtonStyle _hudStyle({Color background = Colors.transparent}) => ButtonStyle(
+    side: const WidgetStatePropertyAll(BorderSide.none),
+    shape: WidgetStatePropertyAll(
+      RoundedRectangleBorder(borderRadius: _radius),
+    ),
+    backgroundColor: WidgetStatePropertyAll(background),
+    overlayColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.pressed) ||
+          states.contains(WidgetState.focused)) {
+        return _pressed;
+      }
+      return states.contains(WidgetState.hovered) ? _hover : Colors.transparent;
+    }),
+  );
+
+  Widget _icon(
+    String tooltip,
+    IconData icon,
+    VoidCallback? onPressed, {
+    bool floating = false,
+    bool active = false,
+  }) => IconButton(
+    tooltip: tooltip,
+    onPressed: onPressed,
+    color: Colors.white,
+    disabledColor: Colors.white38,
+    icon: Icon(icon),
+    iconSize: 22,
+    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    style: _hudStyle(
+      background: floating
+          ? const Color(0x8009090b)
+          : active
+          ? _active
+          : Colors.transparent,
+    ),
   );
 
   Widget _playButton() => _icon(
@@ -569,7 +588,23 @@ class _PlayerControlsState extends State<PlayerControls> {
     itemBuilder: (_) => VideoFitMode.values
         .map((mode) => PopupMenuItem(value: mode, child: Text(mode.label)))
         .toList(),
-    child: _menuIcon(Icons.aspect_ratio_rounded),
+    borderRadius: _radius,
+    child: Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: _radius,
+        color: widget.presentation.fit == VideoFitMode.original
+            ? Colors.transparent
+            : _active,
+      ),
+      child: const Icon(
+        Icons.aspect_ratio_rounded,
+        size: 22,
+        color: Colors.white,
+      ),
+    ),
   );
 
   Widget _speedButton() => PopupMenuButton<double>(
@@ -585,14 +620,15 @@ class _PlayerControlsState extends State<PlayerControls> {
     itemBuilder: (_) => playbackRates
         .map((rate) => PopupMenuItem(value: rate, child: Text('$rate×')))
         .toList(),
+    borderRadius: _radius,
     child: Container(
       alignment: Alignment.center,
       height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      constraints: const BoxConstraints(minWidth: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 11),
       decoration: BoxDecoration(
-        color: _glass,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.fromBorderSide(_edge),
+        color: widget.presentation.rate == 1 ? Colors.transparent : _active,
+        borderRadius: _radius,
       ),
       child: const Text(
         '倍速',
@@ -608,19 +644,19 @@ class _PlayerControlsState extends State<PlayerControls> {
   Widget _label(String label, String tooltip, VoidCallback? onPressed) =>
       TextButton(
         onPressed: onPressed,
-        style: TextButton.styleFrom(
-          foregroundColor: Colors.white,
-          disabledForegroundColor: Colors.white38,
-          minimumSize: const Size(48, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          textStyle: TextStyle(
-            fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
+        style: _hudStyle().merge(
+          TextButton.styleFrom(
+            visualDensity: VisualDensity.standard,
+            foregroundColor: Colors.white,
+            disabledForegroundColor: Colors.white38,
+            minimumSize: const Size(48, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            textStyle: TextStyle(
+              fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          backgroundColor: _glass,
-          shape: _shape,
-          side: _edge,
         ),
         child: Tooltip(message: tooltip, child: Text(label)),
       );
@@ -646,7 +682,12 @@ class _PlayerControlsState extends State<PlayerControls> {
         Icons.picture_in_picture_alt_rounded,
         widget.onPictureInPicture,
       ),
-      _icon('定时停止', Icons.bedtime_rounded, widget.onSleep),
+      _icon(
+        '定时停止',
+        Icons.bedtime_rounded,
+        widget.onSleep,
+        active: widget.sleepActive,
+      ),
       _fitButton(),
       _icon('投屏', Icons.cast_rounded, widget.onCast),
     ],

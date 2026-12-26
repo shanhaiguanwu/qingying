@@ -85,6 +85,7 @@ void main() {
     String? qualityLabel,
     String? renderProfileLabel,
     bool switchingQuality = false,
+    bool sleepActive = false,
     Player? player,
     Widget Function(Widget)? wrap,
   }) async {
@@ -105,6 +106,7 @@ void main() {
         onNext: onNext ?? () {},
         onPictureInPicture: () {},
         onSleep: () {},
+        sleepActive: sleepActive,
         onCast: () {},
         onSkipSegments: () {},
         onChooseQuality: onChooseQuality,
@@ -335,7 +337,7 @@ void main() {
     final style = tester.widget<TextButton>(summary).style!;
     expect(style.backgroundColor!.resolve({}), const Color(0xc209090b));
     expect(style.foregroundColor!.resolve({}), Colors.white);
-    expect(style.side!.resolve({})!.width, 1);
+    expect(style.side!.resolve({}), BorderSide.none);
     final cancel = find.widgetWithText(TextButton, '取消');
     final theme = Theme.of(tester.element(cancel));
     expect(theme.brightness, Brightness.dark);
@@ -393,6 +395,104 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(entered, isTrue);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
+
+  for (final full in [true, false]) {
+    testWidgets('播放控制按钮无描边并保留触控区域与交互反馈（全屏 $full）', (tester) async {
+      final presentation = PlaybackPresentation();
+      await show(
+        tester,
+        presentation,
+        fullscreen: full,
+        onChooseQuality: () {},
+        onChooseRenderProfile: () {},
+      );
+      void checkButtons() {
+        final buttons = find.byWidgetPredicate(
+          (w) => w is IconButton || w is TextButton,
+        );
+        expect(
+          buttons,
+          findsNWidgets(
+            presentation.locked
+                ? 1
+                : full
+                  ? 13
+                : 3,
+          ),
+        );
+        for (final element in buttons.evaluate()) {
+          final button = element.widget;
+          final style = (button is IconButton
+              ? button.style
+              : (button as TextButton).style)!;
+          final size = element.size!;
+          expect(
+            size.width,
+            greaterThanOrEqualTo(44),
+            reason: button.toStringShort(),
+          );
+          expect(
+            size.height,
+            greaterThanOrEqualTo(44),
+            reason: button.toStringShort(),
+          );
+          expect(style.side!.resolve({}), BorderSide.none);
+          final lock =
+              button is IconButton && ['锁定触控', '解锁触控'].contains(button.tooltip);
+          expect(
+            style.backgroundColor!.resolve({}),
+            lock ? const Color(0x8009090b) : Colors.transparent,
+          );
+          for (final state in [WidgetState.hovered, WidgetState.pressed]) {
+            final color = style.overlayColor!.resolve({state})!;
+            expect(color.a, inExclusiveRange(0, .3));
+            expect(color.withValues(alpha: 1), Colors.white);
+          }
+        }
+      }
+
+      checkButtons();
+      if (full) {
+        for (final tooltip in ['画面比例', '播放器倍速']) {
+          final target = find.byTooltip(tooltip);
+          final size = tester.getSize(target);
+          expect(size.width, greaterThanOrEqualTo(44));
+          expect(size.height, greaterThanOrEqualTo(44));
+          final container = tester.widget<Container>(
+            find.descendant(of: target, matching: find.byType(Container)).first,
+          );
+          final decoration = container.decoration! as BoxDecoration;
+          expect(decoration.border, isNull);
+          expect(decoration.color, Colors.transparent);
+        }
+        await tester.tap(find.byTooltip('锁定触控'));
+        await tester.pump(const Duration(milliseconds: 350));
+        checkButtons();
+      }
+      await tester.pumpWidget(const SizedBox());
+      presentation.dispose();
+    });
+  }
+  testWidgets('定时开启与非默认比例使用无描边高亮', (tester) async {
+    final presentation = PlaybackPresentation()..layout(VideoFitMode.wide);
+    await show(tester, presentation, fullscreen: true, sleepActive: true);
+    final timer = tester.widget<IconButton>(
+      find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '定时停止'),
+    );
+    expect(timer.style!.side!.resolve({}), BorderSide.none);
+    expect(
+      timer.style!.backgroundColor!.resolve({}),
+      isNot(Colors.transparent),
+    );
+    final fit = tester.widget<PopupMenuButton<VideoFitMode>>(
+      find.byType(PopupMenuButton<VideoFitMode>),
+    );
+    final decoration = (fit.child! as Container).decoration! as BoxDecoration;
+    expect(decoration.border, isNull);
+    expect(decoration.color, isNot(Colors.transparent));
     await tester.pumpWidget(const SizedBox());
     presentation.dispose();
   });

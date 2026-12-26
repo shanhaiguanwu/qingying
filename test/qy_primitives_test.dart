@@ -58,6 +58,7 @@ void main() {
     final style = tester
         .widget<TextButton>(find.byType(TextButton).first)
         .style!;
+    expect(style.side!.resolve({}), BorderSide.none);
     expect(style.side!.resolve({WidgetState.focused})!.width, 2);
     await tester.tap(find.text('选集'));
     await tester.pumpAndSettle();

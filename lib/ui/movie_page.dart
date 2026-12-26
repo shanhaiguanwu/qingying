@@ -1929,6 +1929,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             switchingQuality: _switchingQuality || _testingShader,
             onPictureInPicture: _pictureInPicture,
             onSleep: _sleep,
+            sleepActive: sleepTimer?.isActive ?? false,
             onCast: _cast,
             onSkipSegments: _skipSegments,
             onMarkAd: _markAd,
@@ -2073,17 +2074,17 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (minutes == null) return;
+    if (minutes == null || !mounted) return;
     sleepTimer?.cancel();
     if (minutes > 0) {
       sleepTimer = Timer(Duration(minutes: minutes), () {
+        presentation.refresh();
         health.pause(true);
         player.pause();
       });
     }
-    if (mounted) {
-      _notify(minutes == 0 ? '已关闭定时' : '将在 $minutes 分钟后停止播放');
-    }
+    presentation.refresh();
+    _notify(minutes == 0 ? '已关闭定时' : '将在 $minutes 分钟后停止播放');
   }
 
   Future<void> _brightness() async {
@@ -2390,7 +2391,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   ),
                   if (wide) ...[
                     _Tool(
-                      icon: Icons.bedtime_outlined,
+                      icon: sleepTimer?.isActive == true
+                          ? Icons.bedtime
+                          : Icons.bedtime_outlined,
                       label: '定时',
                       onTap: _sleep,
                     ),
@@ -2429,8 +2432,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
 
                       child: Container(
                         decoration: BoxDecoration(
-                          color: t.card,
-                          border: Border.all(color: t.border),
+                          color: rate == 1 ? t.muted : t.brandSoft,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Column(
@@ -2467,6 +2469,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                       alignment: Alignment.centerLeft,
                       child: _hasAlternatives
                           ? QyButton(
+                              variant: QyVariant.secondary,
                               key: const ValueKey('current-source'),
                               onPressed:
                                   findingSource || changing || _switchingQuality
@@ -2696,6 +2699,7 @@ class _Tool extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => QyButton(
+    variant: QyVariant.secondary,
     onPressed: onTap,
     child: Column(
       mainAxisAlignment: MainAxisAlignment.center,
@@ -3099,7 +3103,7 @@ class PlaybackRecoverySummary extends StatelessWidget {
             ? TextButton.styleFrom(
                 foregroundColor: Colors.white,
                 backgroundColor: const Color(0xc209090b),
-                side: const BorderSide(color: Color(0x24ffffff)),
+                side: BorderSide.none,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
