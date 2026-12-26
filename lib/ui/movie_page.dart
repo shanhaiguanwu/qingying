@@ -23,6 +23,8 @@ import 'account_page.dart';
 import 'danmaku_overlay.dart';
 import '../platform/native_bridge.dart';
 import '../platform/video_output.dart';
+import '../platform/video_quality.dart';
+import '../platform/video_shader_store.dart';
 import '../platform/playback_health.dart';
 import '../platform/playback_recovery.dart';
 import 'player_controls.dart';
@@ -31,12 +33,7 @@ import 'playback_recovery_panel.dart';
 import '../platform/dlna.dart';
 import 'common.dart';
 
-typedef _RecoveryOrigin = ({
-  Film film,
-  int line,
-  int episode,
-  int resumeMs,
-});
+typedef _RecoveryOrigin = ({Film film, int line, int episode, int resumeMs});
 
 class MoviePage extends StatefulWidget {
   final AppState app;
@@ -61,12 +58,28 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   final health = PlaybackHealth();
   final recoveryController = PlaybackRecoveryController();
   final presentation = PlaybackPresentation();
+  final _shaderStore = VideoShaderStore();
   late final PlaybackRecoveryMemory _recoveryMemory;
   _RecoveryOrigin? _recoveryOrigin;
   int? _uiRecoveryAttemptId;
   Object? _recoveryProvider;
   bool _recoverySummaryCompact = false;
   int _playbackEpoch = 0;
+  bool _isEmulator = false;
+  bool _androidGpuReady = false;
+  int? _shaderEpoch;
+  bool get _testingShader => _shaderEpoch == _playbackEpoch;
+  bool _shaderFailed = false;
+  bool _hasNativePlayer = false;
+  bool _switchingQuality = false;
+  bool _applyingRenderProfile = false;
+  List<HlsQualityOption> _qualityOptions = const [];
+  HlsQualityMode _qualityMode = HlsQualityMode.automatic;
+  HlsQualityOption? _selectedQuality;
+  Uri? _masterPlaylistUri;
+  VideoRenderProfile _renderProfile = VideoRenderProfile.standard;
+  VideoRenderProfile _lastWorkingRenderProfile = VideoRenderProfile.standard;
+  String? _qualityStatus;
   bool suspended = false;
   Episode? currentMedia;
   PlaylistServer? _playlistServer;
@@ -74,10 +87,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       currentMedia is CheckedEpisode && _playlistServer != null
       ? (currentMedia as CheckedEpisode).playlist
       : null;
-  AdFilterVerdict? get _adVerdict =>
-      currentMedia is CheckedEpisode
-          ? (currentMedia as CheckedEpisode).adVerdict
-          : null;
+  AdFilterVerdict? get _adVerdict => currentMedia is CheckedEpisode
+      ? (currentMedia as CheckedEpisode).adVerdict
+      : null;
   List<DanmakuItem> danmaku = [];
   int danmakuRequest = 0;
   double brightness = 0.5;
@@ -112,7 +124,27 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       ),
     );
     subscriptions.add(
+      player.stream.log.listen((log) {
+        if ((log.level == 'error' || log.level == 'fatal') &&
+            _looksLikeShaderError('${log.prefix} ${log.text}')) {
+          if (_testingShader) {
+            _shaderFailed = true;
+          } else if (_renderProfile.requiresShader) {
+            unawaited(_rollbackRenderProfileAfterRuntimeError(log.text));
+          }
+        }
+      }),
+    );
+    subscriptions.add(
       player.stream.error.listen((value) {
+        if (_testingShader) {
+          _shaderFailed = true;
+          return;
+        }
+        if (_looksLikeShaderError(value) && _renderProfile.requiresShader) {
+          unawaited(_rollbackRenderProfileAfterRuntimeError(value));
+          return;
+        }
         health.report(value);
       }),
     );
@@ -176,7 +208,11 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   void _healthChanged() {
     if (!mounted) return;
     setState(() => playError = health.failure);
-    if (health.failure != null && !changing && !findingSource) {
+    if (health.failure != null &&
+        !_switchingQuality &&
+        !_testingShader &&
+        !changing &&
+        !findingSource) {
       unawaited(_recoverPlayback());
     }
   }
@@ -292,7 +328,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       : '${film.id}:no-lines';
 
   Future<void> _recoverPlayback({bool manual = false, int? resumeFrom}) async {
-    if (widget.local || changing || findingSource || !mounted) return;
+    if (widget.local ||
+        changing ||
+        findingSource ||
+        _switchingQuality ||
+        _testingShader ||
+        !mounted) {
+      return;
+    }
     final key = _recoveryKey;
     if (!manual && !recoveryAttempts.add(key)) return;
     recoveryAttempts.add(key);
@@ -404,9 +447,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             },
             onCheck: (event) {
               if (!active()) return;
-              final kind = event.succeeded
-                  ? null
-                  : _failureKindFor(event);
+              final kind = event.succeeded ? null : _failureKindFor(event);
               recovery.recordAttempt(
                 RecoveryAttempt(
                   lineName: event.line.name,
@@ -414,7 +455,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   episodeName: originalEpisodeName,
                   failure: kind,
                 ),
-                countsProgress: event.stage != RecoveryCheckStage.missingEpisode,
+                countsProgress:
+                    event.stage != RecoveryCheckStage.missingEpisode,
               );
               if (kind == null) return;
               if (event.stage != RecoveryCheckStage.missingEpisode) {
@@ -508,8 +550,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       final ownsUi = mounted && _uiRecoveryAttemptId == recovery.attemptId;
       if (ownsUi) {
         var canFinalize = true;
-        if (!recovery.isActive ||
-            !identical(widget.app.provider, provider)) {
+        if (!recovery.isActive || !identical(widget.app.provider, provider)) {
           if (recovery.isActive) recovery.cancel();
           _uiRecoveryAttemptId = null;
           _recoveryOrigin = null;
@@ -557,7 +598,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             recoveryNoticeTimer = Timer(const Duration(seconds: 4), () {
               if (!mounted ||
                   recoveryController.snapshot.attemptId != recovery.attemptId ||
-                  recoveryController.snapshot.phase != RecoveryPhase.succeeded) {
+                  recoveryController.snapshot.phase !=
+                      RecoveryPhase.succeeded) {
                 return;
               }
               setState(() => _recoverySummaryCompact = true);
@@ -641,11 +683,556 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     return _canSwitch;
   }
 
+  bool get _hasMultipleQualities =>
+      _qualityOptions.length > 1 && _masterPlaylistUri != null;
+
+  String get _currentQualityLabel =>
+      _qualityMode == HlsQualityMode.fixed && _selectedQuality != null
+      ? _selectedQuality!.shortLabel
+      : '自动';
+
+  bool _looksLikeShaderError(String value) {
+    final lower = value.toLowerCase();
+    return lower.contains('glsl') ||
+        lower.contains('shader') ||
+        lower.contains('libplacebo');
+  }
+
+  VideoProfileAvailability _profileAvailability(VideoRenderProfile profile) =>
+      profile.availability(
+        isWindows: Platform.isWindows,
+        isAndroid: Platform.isAndroid,
+        isEmulator: _isEmulator,
+        hasNativePlayer: _hasNativePlayer,
+        androidShaderVerified: _androidGpuReady,
+      );
+
+  Future<void> _rollbackRenderProfileAfterRuntimeError(String reason) async {
+    if (_applyingRenderProfile || !_renderProfile.requiresShader) return;
+    final target = VideoOutput.commandTarget(player);
+    if (target == null) return;
+    final fallback = _lastWorkingRenderProfile.requiresShader
+        ? VideoRenderProfile.standard
+        : _lastWorkingRenderProfile;
+    _applyingRenderProfile = true;
+    try {
+      final result = await VideoRenderProfileApplier(
+        target: target,
+        resolveShaders: _shaderStore.resolvePaths,
+      ).apply(fallback, fallback: VideoRenderProfile.standard);
+      if (!mounted) return;
+      setState(() {
+        _renderProfile = result.appliedProfile;
+        _lastWorkingRenderProfile = result.appliedProfile;
+      });
+      await widget.app.setRenderProfile(result.appliedProfile);
+      presentation.refresh();
+      if (mounted) message(context, '当前设备不支持该实验画质，已恢复为${_renderProfile.label}');
+    } finally {
+      _applyingRenderProfile = false;
+    }
+  }
+
+  Future<void> _applyRenderProfile(
+    VideoRenderProfile profile, {
+    required VideoRenderProfile fallback,
+    required bool persist,
+    required bool notify,
+  }) async {
+    final target = VideoOutput.commandTarget(player);
+    if (target == null) {
+      if (notify && mounted) message(context, '当前播放后端不支持画质参数调整');
+      return;
+    }
+    final availability = _profileAvailability(profile);
+    if (!availability.available) {
+      if (notify && mounted) {
+        message(context, availability.reason ?? '当前设备不支持该实验画质');
+      }
+      if (mounted) {
+        setState(() => _renderProfile = fallback);
+        presentation.refresh();
+      }
+      return;
+    }
+    if (_applyingRenderProfile) return;
+    final epoch = _playbackEpoch;
+    bool isCurrent() => mounted && epoch == _playbackEpoch;
+    final wasPlaying = player.state.playing;
+    _shaderEpoch = profile.requiresShader ? epoch : null;
+    _shaderFailed = false;
+    _applyingRenderProfile = true;
+    if (_testingShader) {
+      setState(() {});
+      presentation.refresh();
+    }
+    try {
+      final result =
+          await VideoRenderProfileApplier(
+            target: target,
+            resolveShaders: _shaderStore.resolvePaths,
+          ).apply(
+            profile,
+            fallback: fallback,
+            isCurrent: isCurrent,
+            verifyShader: () => confirmShaderOutput(
+              fileName: profile.shaders.single.fileName,
+              wasPlaying: wasPlaying,
+              position: () => player.state.position,
+              firstFrame: wasPlaying
+                  ? video.waitUntilFirstFrameRendered
+                  : Future<void>.value(),
+              hasVideo: () => (player.state.width ?? 0) > 0,
+              getProperty: (player.platform as NativePlayer).getProperty,
+              isCurrent: isCurrent,
+              failed: () => _shaderFailed,
+            ),
+          );
+      if (!mounted || epoch != _playbackEpoch) return;
+      setState(() {
+        _renderProfile = result.appliedProfile;
+        if (!result.appliedProfile.requiresShader) {
+          _lastWorkingRenderProfile = result.appliedProfile;
+        }
+      });
+      if ((persist || result.didFallback) && epoch == _playbackEpoch) {
+        await widget.app.setRenderProfile(result.appliedProfile);
+        if (!mounted || epoch != _playbackEpoch) return;
+      }
+      presentation.refresh();
+      if ((notify || result.didFallback) &&
+          mounted &&
+          epoch == _playbackEpoch) {
+        message(
+          context,
+          result.didFallback
+              ? '当前设备不支持该实验画质，已恢复为${result.appliedProfile.label}'
+              : '画质已切换为${result.appliedProfile.label}',
+        );
+      }
+    } on VideoProfileCancelled {
+      // A newer playback request owns the player and presentation.
+      return;
+    } finally {
+      _shaderEpoch = null;
+      _applyingRenderProfile = false;
+      if (mounted && profile.requiresShader) {
+        setState(() {});
+        presentation.refresh();
+      }
+    }
+  }
+
+  Future<void> _selectRenderProfile(VideoRenderProfile profile) async {
+    if (presentation.locked || _switchingQuality) return;
+    final availability = _profileAvailability(profile);
+    if (!availability.available) {
+      if (mounted) message(context, availability.reason ?? '当前设备不支持该实验画质');
+      return;
+    }
+    if (_renderProfile == profile) return;
+    await _applyRenderProfile(
+      profile,
+      fallback: _lastWorkingRenderProfile,
+      persist: true,
+      notify: true,
+    );
+  }
+
+  void _discoverVariants(Episode source, int epoch) {
+    final uri = Uri.tryParse(source.url);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        !uri.path.toLowerCase().endsWith('.m3u8')) {
+      return;
+    }
+    unawaited(
+      MediaProbe.check(source, filterAds: false)
+          .timeout(const Duration(seconds: 6))
+          .then((checked) {
+            if (!mounted || epoch != _playbackEpoch) return;
+            if (checked is! CheckedEpisode ||
+                checked.masterPlaylistUri == null) {
+              return;
+            }
+            setState(() {
+              _masterPlaylistUri = checked.masterPlaylistUri;
+              _qualityOptions = checked.qualityOptions;
+            });
+            presentation.refresh();
+          })
+          .catchError((Object _) {
+            // Variant discovery is optional when ad filtering is disabled.
+          }),
+    );
+  }
+
+  Future<void> _switchQuality(HlsQualityOption? option) async {
+    if (presentation.locked ||
+        changing ||
+        _testingShader ||
+        _switchingQuality ||
+        !_hasMultipleQualities ||
+        openedUrl == null ||
+        !film.playable) {
+      return;
+    }
+    final isSame = option == null
+        ? _qualityMode == HlsQualityMode.automatic
+        : _qualityMode == HlsQualityMode.fixed &&
+              _selectedQuality?.key == option.key;
+    if (isSame) return;
+
+    if (findingSource || recoveryController.isActive) {
+      await _cancelRecovery(restore: false);
+      if (!mounted || findingSource || changing || openedUrl == null) return;
+    }
+
+    final snapshotEpoch = ++_playbackEpoch;
+    final snapshotFilm = film;
+    final snapshotLine = line;
+    final snapshotEpisode = episode;
+    final snapshotMedia = currentMedia;
+    final snapshotOpenedUrl = openedUrl!;
+    final snapshotServer = _playlistServer;
+    final snapshotMode = _qualityMode;
+    final snapshotSelected = _selectedQuality;
+    final snapshotMaster = _masterPlaylistUri!;
+    final snapshotHealthFailure = health.failure;
+    QualitySwitchProgress? progress;
+    final baseEpisode = film.lines[line].episodes[episode];
+    final targetUri = option?.uri ?? snapshotMaster;
+
+    bool stillCurrent() =>
+        mounted &&
+        snapshotEpoch == _playbackEpoch &&
+        film.id == snapshotFilm.id &&
+        line == snapshotLine &&
+        episode == snapshotEpisode;
+
+    setState(() {
+      _switchingQuality = true;
+      _qualityStatus = '正在切换清晰度…';
+    });
+    presentation.refresh();
+
+    PlaylistServer? nextServer;
+    var committed = false;
+    Object? switchError;
+
+    try {
+      final candidate = await MediaProbe.check(
+        Episode(baseEpisode.name, targetUri.toString(), baseEpisode.headers),
+        filterAds: widget.app.filterAds,
+      ).timeout(const Duration(seconds: 7));
+      if (!stillCurrent()) return;
+
+      final clean = candidate is CheckedEpisode && widget.app.filterAds
+          ? candidate.playlist
+          : null;
+      if (clean != null) {
+        try {
+          nextServer = await PlaylistServer.open(clean);
+        } on IOException {
+          // Keep the direct variant URL if loopback server is unavailable.
+        }
+      }
+      if (!stillCurrent()) {
+        await nextServer?.close();
+        nextServer = null;
+        return;
+      }
+
+      progress = QualitySwitchProgress(
+        targetUri: nextServer?.url ?? candidate.url,
+        wasPlaying: player.state.playing,
+        position: player.state.position,
+        lastPosition: lastPlaybackPosition,
+      );
+      health.reset(progress.start);
+      await player.open(
+        Media(
+          progress.targetUri,
+          httpHeaders: candidate.headers,
+          start: progress.start > Duration.zero ? progress.start : null,
+        ),
+        play: progress.wasPlaying,
+      );
+      if (!stillCurrent()) {
+        await nextServer?.close();
+        nextServer = null;
+        return;
+      }
+      await player.setRate(rate);
+
+      final deadline = DateTime.now().add(const Duration(seconds: 7));
+      var confirmed = false;
+      while (stillCurrent() && DateTime.now().isBefore(deadline)) {
+        if (health.failure != null) break;
+        final state = player.state;
+        final playlist = state.playlist;
+        final index = playlist.index;
+        if (progress.confirmed(
+          uri: index >= 0 && index < playlist.medias.length
+              ? playlist.medias[index].uri
+              : null,
+          hasFrame: (state.width ?? 0) > 0 && state.duration > Duration.zero,
+          position: state.position,
+        )) {
+          confirmed = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+      if (!stillCurrent()) {
+        await nextServer?.close();
+        nextServer = null;
+        return;
+      }
+      if (!confirmed) {
+        throw FormatException(health.failure ?? '目标清晰度未能正常播放');
+      }
+
+      committed = true;
+      setState(() {
+        currentMedia = candidate;
+        openedUrl = candidate.url;
+        _playlistServer = nextServer;
+        _qualityMode = option == null
+            ? HlsQualityMode.automatic
+            : HlsQualityMode.fixed;
+        _selectedQuality = option;
+        _qualityStatus = null;
+      });
+      nextServer = null;
+      unawaited(snapshotServer?.close());
+      if (mounted) {
+        message(context, option == null ? '已切换为自动清晰度' : '已切换为 ${option.label}');
+      }
+    } catch (err) {
+      switchError = err;
+      await nextServer?.close();
+      nextServer = null;
+      if (stillCurrent()) {
+        setState(() {
+          currentMedia = snapshotMedia;
+          openedUrl = snapshotOpenedUrl;
+          _playlistServer = snapshotServer;
+          _qualityMode = snapshotMode;
+          _selectedQuality = snapshotSelected;
+          _qualityStatus = null;
+        });
+        if (snapshotHealthFailure == null) {
+          health.reset(progress?.start ?? player.state.position);
+          health.pause(!(progress?.wasPlaying ?? player.state.playing));
+        } else {
+          health.openFailed(snapshotHealthFailure);
+        }
+        if (progress != null) {
+          try {
+            await player.open(
+              Media(
+                snapshotServer?.url ?? snapshotOpenedUrl,
+                httpHeaders: snapshotMedia?.headers ?? baseEpisode.headers,
+                start: progress.start > Duration.zero ? progress.start : null,
+              ),
+              play: progress.wasPlaying,
+            );
+            if (stillCurrent()) await player.setRate(rate);
+          } catch (_) {
+            // Preserve previous state even if reopen could not confirm immediately.
+          }
+        }
+      }
+    } finally {
+      if (stillCurrent()) {
+        setState(() {
+          _switchingQuality = false;
+          if (!committed && _qualityStatus != null) _qualityStatus = null;
+        });
+        presentation.refresh();
+        if (switchError != null && mounted) {
+          message(
+            context,
+            switchError is MediaAccessException
+                ? '切换清晰度失败（HTTP ${switchError.statusCode}），已保留当前清晰度'
+                : '切换清晰度失败，已保留当前清晰度',
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _showQualitySheet() async {
+    if (presentation.locked || _switchingQuality) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sheetHeader(context, '清晰度'),
+              if (!_hasMultipleQualities)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                  child: Text('当前片源只有一个清晰度'),
+                )
+              else ...[
+                _sheetOption(
+                  context,
+                  title: const Text('自动'),
+                  selected: _qualityMode == HlsQualityMode.automatic,
+                  trailing: _qualityMode == HlsQualityMode.automatic
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () {
+                    Navigator.pop(context);
+                    unawaited(_switchQuality(null));
+                  },
+                ),
+                for (final option in _qualityOptions)
+                  _sheetOption(
+                    context,
+                    title: Text(option.label),
+                    selected:
+                        _qualityMode == HlsQualityMode.fixed &&
+                        _selectedQuality?.key == option.key,
+                    trailing:
+                        _qualityMode == HlsQualityMode.fixed &&
+                            _selectedQuality?.key == option.key
+                        ? const Icon(Icons.check_rounded)
+                        : null,
+                    onTap: () {
+                      Navigator.pop(context);
+                      unawaited(_switchQuality(option));
+                    },
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRenderProfileSheet() async {
+    if (presentation.locked || _switchingQuality || _applyingRenderProfile) {
+      return;
+    }
+    await _probeGpu();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sheetHeader(context, '画质'),
+              for (final profile in VideoRenderProfile.values)
+                Builder(
+                  builder: (context) {
+                    final availability = _profileAvailability(profile);
+                    final selected = _renderProfile == profile;
+                    return _sheetOption(
+                      context,
+                      title: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(profile.label),
+                          Text(
+                            availability.available
+                                ? profile.description
+                                : (availability.reason ?? '当前设备不可用'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                      selected: selected,
+                      trailing: selected
+                          ? const Icon(Icons.check_rounded)
+                          : null,
+                      onTap: availability.available
+                          ? () {
+                              Navigator.pop(context);
+                              unawaited(_selectRenderProfile(profile));
+                            }
+                          : null,
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _initializeVideo() async {
     final configuration = await VideoOutput.configuration();
+    _isEmulator = configuration.vo == 'mediacodec_embed';
     if (!mounted) return;
     video = VideoController(player, configuration: configuration);
+    _hasNativePlayer = VideoOutput.commandTarget(player) != null;
+    final preferred = widget.app.renderProfile;
+    _renderProfile = VideoRenderProfile.standard;
+    _lastWorkingRenderProfile = VideoRenderProfile.standard;
+    if (!preferred.requiresShader &&
+        preferred != VideoRenderProfile.standard &&
+        _profileAvailability(preferred).available) {
+      await _applyRenderProfile(
+        preferred,
+        fallback: VideoRenderProfile.standard,
+        persist: false,
+        notify: false,
+      );
+    } else if (_hasNativePlayer) {
+      await _applyRenderProfile(
+        VideoRenderProfile.standard,
+        fallback: VideoRenderProfile.standard,
+        persist: false,
+        notify: false,
+      );
+    }
+    if (!mounted) return;
     await _load();
+    if (!mounted || openedUrl == null || !_hasNativePlayer) return;
+    if (!preferred.requiresShader || _isEmulator) return;
+    final epoch = _playbackEpoch;
+    try {
+      await video.waitUntilFirstFrameRendered.timeout(
+        const Duration(seconds: 7),
+      );
+    } on TimeoutException {
+      if (mounted && epoch == _playbackEpoch) {
+        message(context, '首帧超时，已保留标准画质');
+      }
+      return;
+    }
+    if (!mounted || epoch != _playbackEpoch) return;
+    await _probeGpu();
+    if (mounted &&
+        epoch == _playbackEpoch &&
+        _renderProfile == VideoRenderProfile.standard &&
+        _profileAvailability(preferred).available) {
+      await _applyRenderProfile(
+        preferred,
+        fallback: VideoRenderProfile.standard,
+        persist: false,
+        notify: false,
+      );
+    }
+  }
+
+  Future<void> _probeGpu() async {
+    if (!Platform.isAndroid || _isEmulator) return;
+    _androidGpuReady = await VideoOutput.supportsAndroidShaders(player);
   }
 
   Future<void> _load() async {
@@ -878,13 +1465,29 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         e >= film.lines[l].episodes.length) {
       return;
     }
-    ++_playbackEpoch;
-    final previous = (line, episode, currentMedia, openedUrl, health.failure);
+    final openEpoch = ++_playbackEpoch;
+    bool active() =>
+        mounted &&
+        openEpoch == _playbackEpoch &&
+        (stillCurrent?.call() ?? true);
+    _switchingQuality = false;
+    _qualityStatus = null;
+    final previous = (
+      line,
+      episode,
+      currentMedia,
+      openedUrl,
+      health.failure,
+      _qualityOptions,
+      _qualityMode,
+      _selectedQuality,
+      _masterPlaylistUri,
+    );
     var handedToPlayer = false;
     var needsRecovery = false;
     changing = true;
     if (saveCurrent) await _save();
-    if (!mounted || (stillCurrent != null && !stillCurrent())) {
+    if (!active()) {
       changing = false;
       return;
     }
@@ -894,6 +1497,11 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       playError = null;
       if (allowFallback) recoveryStatus = null;
       currentMedia = null;
+      _qualityOptions = const [];
+      _qualityMode = HlsQualityMode.automatic;
+      _selectedQuality = null;
+      _masterPlaylistUri = null;
+      _qualityStatus = null;
       danmaku = [];
       danmakuRequest++;
       openedUrl = null;
@@ -911,12 +1519,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   film.lines[l],
                   ep,
                 ));
-      if (!mounted || (stillCurrent != null && !stillCurrent())) return;
+      if (!active()) {
+        return;
+      }
       final media = await MediaProbe.prepare(
         source,
         filterAds: widget.app.filterAds,
       );
-      if (!mounted || (stillCurrent != null && !stillCurrent())) return;
+      if (!active()) return;
       final clean = media is CheckedEpisode && widget.app.filterAds
           ? media.playlist
           : null;
@@ -928,7 +1538,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           // If loopback is unavailable, keep the original remote playback path.
         }
       }
-      if (!mounted || (stillCurrent != null && !stillCurrent())) {
+      if (!active()) {
         await nextServer?.close();
         return;
       }
@@ -936,13 +1546,19 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       _playlistServer = nextServer;
       currentMedia = media;
       openedUrl = media.url;
+      if (media is CheckedEpisode && media.masterPlaylistUri != null) {
+        _masterPlaylistUri = media.masterPlaylistUri;
+        _qualityOptions = media.qualityOptions;
+        _qualityMode = HlsQualityMode.automatic;
+        _selectedQuality = null;
+      } else if (!widget.app.filterAds && media is! CheckedEpisode) {
+        _discoverVariants(media, openEpoch);
+      }
       if (media is CheckedEpisode) {
         final sourceKey = l >= 0 && l < film.lines.length
             ? (film.lines[l].metadata['code'] ?? widget.app.sourceId).toString()
             : widget.app.sourceId;
-        unawaited(
-          widget.app.recordAdSourceVerdict(sourceKey, media.adVerdict),
-        );
+        unawaited(widget.app.recordAdSourceVerdict(sourceKey, media.adVerdict));
       }
       var start = resume > 0 ? resume : widget.app.skipIntro * 1000;
       if (clean != null &&
@@ -967,21 +1583,27 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       } finally {
         unawaited(previousServer?.close());
       }
-      if (!mounted || (stillCurrent != null && !stillCurrent())) return;
+      if (!active()) return;
       await player.setRate(rate);
+      if (!active()) return;
       await player.play();
+      if (!active()) return;
       if (!recoveryController.isActive) {
         recoveryController.dismissTerminal();
       }
       if (widget.app.danmakuEnabled) unawaited(_loadDanmaku());
     } catch (err) {
-      if (mounted) {
+      if (mounted && active()) {
         if (!handedToPlayer && previous.$4 != null && l != previous.$1) {
           setState(() {
             line = previous.$1;
             episode = previous.$2;
             currentMedia = previous.$3;
             openedUrl = previous.$4;
+            _qualityOptions = previous.$6;
+            _qualityMode = previous.$7;
+            _selectedQuality = previous.$8;
+            _masterPlaylistUri = previous.$9;
           });
           if (previous.$5 == null) {
             health.reset(player.state.position);
@@ -1007,7 +1629,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         presentation.refresh();
       }
     }
-    if (allowFallback && mounted && (needsRecovery || health.failure != null)) {
+    if (allowFallback &&
+        active() &&
+        (needsRecovery || health.failure != null)) {
       await _recoverPlayback(resumeFrom: resume);
     }
   }
@@ -1041,7 +1665,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   Future<void> _speed() async {
-    if (changing || findingSource || widget.local || !film.playable) return;
+    if (changing ||
+        findingSource ||
+        _switchingQuality ||
+        widget.local ||
+        !film.playable) {
+      return;
+    }
     final before = film;
     final selected = (line, episode);
     final provider = widget.app.provider;
@@ -1167,7 +1797,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   Completer<void>? _fullscreenClosed;
 
   Future<void> _choosePlayback({bool chooseSource = false}) async {
-    if (presentation.locked || changing || !film.playable) return;
+    if (presentation.locked || changing || !film.playable) {
+      return;
+    }
     if (recoveryController.isActive) {
       await _cancelRecovery();
       if (!mounted) return;
@@ -1221,8 +1853,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   Widget? _recoveryPanel({required bool fullscreen}) {
     final snapshot = recoveryController.snapshot;
     if (snapshot.phase == RecoveryPhase.idle) return null;
-    if (snapshot.phase == RecoveryPhase.succeeded &&
-        _recoverySummaryCompact) {
+    if (snapshot.phase == RecoveryPhase.succeeded && _recoverySummaryCompact) {
       return Align(
         alignment: Alignment.centerRight,
         child: TextButton.icon(
@@ -1233,9 +1864,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             presentation.refresh();
           },
           icon: const Icon(Icons.history_rounded, size: 18),
-          label: Text(
-            '恢复详情 · ${snapshot.selectedLineName ?? '当前线路'}',
-          ),
+          label: Text('恢复详情 · ${snapshot.selectedLineName ?? '当前线路'}'),
         ),
       );
     }
@@ -1309,6 +1938,11 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             onChooseSource: _hasAlternatives
                 ? () => _choosePlayback(chooseSource: true)
                 : null,
+            onChooseQuality: _hasMultipleQualities ? _showQualitySheet : null,
+            qualityLabel: _currentQualityLabel,
+            onChooseRenderProfile: _showRenderProfileSheet,
+            renderProfileLabel: _renderProfile.shortLabel,
+            switchingQuality: _switchingQuality || _testingShader,
             onPictureInPicture: _pictureInPicture,
             onSleep: _sleep,
             onCast: _cast,
@@ -1548,7 +2182,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               film.lines[line],
               original,
             );
-      final prepared = !widget.app.filterAds &&
+      final prepared =
+          !widget.app.filterAds &&
               Uri.tryParse(ep.url)?.path.toLowerCase().endsWith('.m3u8') == true
           ? await MediaProbe.check(ep, filterAds: false)
           : await MediaProbe.prepare(ep, filterAds: widget.app.filterAds);
@@ -1688,13 +2323,23 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           PopupMenuButton<String>(
             tooltip: '播放设置',
             onSelected: (v) {
-              if (v == 'sleep') {
+              if (v == 'quality') {
+                _showQualitySheet();
+              } else if (v == 'renderProfile') {
+                _showRenderProfileSheet();
+              } else if (v == 'sleep') {
                 _sleep();
               } else {
                 _brightness();
               }
             },
             itemBuilder: (_) => [
+              ...qualityMenuItems(
+                multiple: _hasMultipleQualities,
+                switching: _switchingQuality || _testingShader,
+                qualityLabel: _currentQualityLabel,
+                profileLabel: _renderProfile.label,
+              ),
               const PopupMenuItem(value: 'sleep', child: Text('定时停止')),
               if (!Platform.isWindows)
                 const PopupMenuItem(value: 'brightness', child: Text('屏幕亮度')),
@@ -1772,6 +2417,11 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                         child: panel,
                       );
                     },
+                  ),
+                if (_qualityStatus != null)
+                  _Notice(
+                    key: const ValueKey('quality-switch-status'),
+                    text: _qualityStatus!,
                   ),
                 if (recoveryStatus != null)
                   _Notice(
@@ -1947,7 +2597,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                                   .onSurface
                                                   .withValues(alpha: .06),
                                             ),
-                                            onPressed: findingSource || changing
+                                            onPressed:
+                                                findingSource ||
+                                                    changing ||
+                                                    _switchingQuality
                                                 ? null
                                                 : () => _choosePlayback(
                                                     chooseSource: true,
@@ -1986,7 +2639,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                                 if (!widget.local)
                                   IconButton(
                                     tooltip: '线路测速',
-                                    onPressed: changing || findingSource
+                                    onPressed:
+                                        changing ||
+                                            findingSource ||
+                                            _switchingQuality
                                         ? null
                                         : _speed,
                                     icon: const Icon(

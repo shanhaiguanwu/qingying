@@ -19,6 +19,7 @@ import 'domain/models.dart';
 import 'domain/social.dart';
 import 'data/social_api.dart';
 import 'platform/native_bridge.dart';
+import 'platform/video_quality.dart';
 
 // Keep the existing opt-in build for users who supply all sources themselves.
 const enableOriginalSource = !bool.fromEnvironment('PUBLIC_BUILD');
@@ -40,6 +41,12 @@ class AppState extends ChangeNotifier {
   bool danmakuEnabled = false;
   bool get autoUpdateSource => prefs.getBool('autoUpdateSource') ?? true;
   bool get filterAds => prefs.getBool('filterAds') ?? true;
+  VideoRenderProfile get renderProfile =>
+      videoRenderProfileFromKey(prefs.getString('videoRenderProfile'));
+  Future<void> setRenderProfile(VideoRenderProfile profile) async {
+    await prefs.setString('videoRenderProfile', profile.key);
+    notifyListeners();
+  }
   SourceAdMark adSourceMark(String sourceKey) {
     return adSourceMarks.mark(sourceKey);
   }

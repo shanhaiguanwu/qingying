@@ -68,6 +68,9 @@ class PlayerControls extends StatefulWidget {
       onMarkAd;
   final VoidCallback? onChooseSource, onToggleDanmaku, onDanmakuSettings;
   final VoidCallback? onSendDanmaku;
+  final VoidCallback? onChooseQuality, onChooseRenderProfile;
+  final String? qualityLabel, renderProfileLabel;
+  final bool switchingQuality;
   final bool danmakuEnabled;
   final ValueChanged<Duration> onSeek;
   final ValueChanged<bool> onPlaying;
@@ -91,6 +94,11 @@ class PlayerControls extends StatefulWidget {
     this.onToggleDanmaku,
     this.onDanmakuSettings,
     this.onSendDanmaku,
+    this.onChooseQuality,
+    this.onChooseRenderProfile,
+    this.qualityLabel,
+    this.renderProfileLabel,
+    this.switchingQuality = false,
     this.danmakuEnabled = false,
     this.allowSeeking = true,
   });
@@ -798,7 +806,12 @@ class _PlayerControlsState extends State<PlayerControls> {
   Widget _fullBottomBar(double width) {
     // Keep the recovered row order on narrow landscape windows, too. Scrolling
     // is only a fallback when the minimum usable controls cannot fit.
-    final minimumWidth = 560 * MediaQuery.textScalerOf(context).scale(1);
+    final baseMinimum =
+        560 +
+        (widget.onChooseQuality != null ? 76 : 0) +
+        (widget.onChooseRenderProfile != null ? 68 : 0);
+    final minimumWidth =
+        baseMinimum * MediaQuery.textScalerOf(context).scale(1);
     final rowWidth = width.clamp(minimumWidth, double.infinity);
     return Column(
       key: const ValueKey('player-full-bottom-bar'),
@@ -822,6 +835,22 @@ class _PlayerControlsState extends State<PlayerControls> {
                   const Spacer(),
                 _label('片头/尾', '跳过片头片尾', widget.onSkipSegments),
                 _label('标记广告', '记录当前时间为广告', widget.onMarkAd),
+                if (widget.onChooseQuality != null)
+                  _label(
+                    widget.switchingQuality
+                        ? '切换中'
+                        : (widget.qualityLabel ?? '自动'),
+                    '清晰度',
+                    widget.switchingQuality ? null : widget.onChooseQuality,
+                  ),
+                if (widget.onChooseRenderProfile != null)
+                  _label(
+                    widget.renderProfileLabel ?? '标准',
+                    '画质',
+                    widget.switchingQuality
+                        ? null
+                        : widget.onChooseRenderProfile,
+                  ),
                 _speedButton(),
                 if (widget.onChooseSource != null)
                   _label('播放源', '切换播放源', widget.onChooseSource),
@@ -834,3 +863,31 @@ class _PlayerControlsState extends State<PlayerControls> {
     );
   }
 }
+
+List<PopupMenuEntry<String>> qualityMenuItems({
+  required bool multiple,
+  required bool switching,
+  required String qualityLabel,
+  required String profileLabel,
+}) => [
+  PopupMenuItem(
+    value: 'quality',
+    enabled: multiple && !switching,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text('清晰度（$qualityLabel）'),
+        if (!multiple)
+          const Text('当前片源只有一个清晰度', style: TextStyle(fontSize: 12))
+        else if (switching)
+          const Text('正在切换清晰度…', style: TextStyle(fontSize: 12)),
+      ],
+    ),
+  ),
+  PopupMenuItem(
+    value: 'renderProfile',
+    enabled: !switching,
+    child: Text('画质（$profileLabel）'),
+  ),
+];
