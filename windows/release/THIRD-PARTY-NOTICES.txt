@@ -21,3 +21,13 @@ https://github.com/alexmercerind/flutter-windows-ANGLE-OpenGL-ES/releases/tag/v1
 ANGLE 源码及许可：https://chromium.googlesource.com/angle/angle/
 SwiftShader 源码及许可：https://swiftshader.googlesource.com/SwiftShader/
 Microsoft C++ 运行时由 Visual Studio 的 VC143 CRT 可再发行目录提供。
+
+实验性 mpv GLSL 缩放与锐化着色器（保留原始 MIT 许可头）：
+- CAS-scaled.glsl：AMD FidelityFX Contrast Adaptive Sharpening 1.2（agyild mpv 移植，更新 2026-12-16）
+  来源：https://gist.github.com/agyild/bbb4e58298b2f86aa24da3032a0d2ee6
+  SHA-256：877eb3df4830fb8eada52706792e9abca9e658d5647d27a29aa589fac8f3a42b
+  许可：MIT License（Copyright (c) 2017-2019 Advanced Micro Devices, Inc.）
+- FSR.glsl：AMD FidelityFX Super Resolution v1.1（FidelityFX-SDK-1.1.4，agyild mpv 移植，更新 2026-12-02）
+  来源：https://gist.github.com/agyild/82219c545228d70c5604f865ce0b0ce5
+  SHA-256：9f178e6959025b4bf6cede2fab7c3bffd6c6893d1f0f445c0e0fb28def997442
+  许可：MIT License（Copyright (c) 2021-2024 Advanced Micro Devices, Inc.）

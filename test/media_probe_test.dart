@@ -33,6 +33,10 @@ void main() {
             await Future<void>.delayed(const Duration(milliseconds: 200));
             active--;
             r.response.add(List.filled(4096, 0x47));
+          case '/ads-master.m3u8':
+            r.response.write(
+              '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=1280x720\nmarked.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480\n480/index.m3u8\n',
+            );
           case '/marked.m3u8':
             r.response.write(
               '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-CUE-OUT:5\n'
@@ -42,6 +46,37 @@ void main() {
           case '/master.m3u8':
             r.response.write(
               '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nmedia/index.m3u8\n',
+            );
+          case '/multi_master.m3u8':
+            r.response.write(
+              '#EXTM3U\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480\n480/index.m3u8\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=5800000,RESOLUTION=1920x1080\n1080/index.m3u8\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720\n720/index.m3u8\n',
+            );
+          case '/redirect_master.m3u8':
+            r.response.statusCode = 302;
+            r.response.headers.set('Location', '/nested/master.m3u8');
+          case '/nested/master.m3u8':
+            r.response.write(
+              '#EXTM3U\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720\n720/index.m3u8\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480\n480/index.m3u8\n',
+            );
+          case '/media_rendition_master.m3u8':
+            r.response.write(
+              '#EXTM3U\n'
+              '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="zh",URI="audio.m3u8"\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=2400000,RESOLUTION=1280x720,AUDIO="aud"\n720/index.m3u8\n'
+              '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=854x480,AUDIO="aud"\n480/index.m3u8\n',
+            );
+          case '/480/index.m3u8':
+          case '/720/index.m3u8':
+          case '/1080/index.m3u8':
+          case '/nested/720/index.m3u8':
+          case '/nested/480/index.m3u8':
+            r.response.write(
+              '#EXTM3U\n#EXTINF:10,\nfirst.ts\n#EXTINF:10,\nsecond.ts\n#EXT-X-ENDLIST\n',
             );
           case '/redirect.m3u8':
             r.response.statusCode = 302;
@@ -165,5 +200,44 @@ void main() {
         ),
       ),
     );
+  });
+  test('多清晰度主清单保留完整变体目录，下载计划仍选择最高带宽', () async {
+    final checked =
+        await MediaProbe.check(episode('/multi_master.m3u8')) as CheckedEpisode;
+    expect(checked.masterPlaylistUri?.path, '/multi_master.m3u8');
+    expect(checked.hasMediaRenditions, isFalse);
+    expect(checked.qualityOptions.map((o) => o.shortLabel).toList(), [
+      '1080p',
+      '720p',
+      '480p',
+    ]);
+    expect(checked.downloadPlan?.selectedVariant?.bandwidth, 5800000);
+  });
+  test('重定向主清单按最终地址解析变体相对路径', () async {
+    final checked = await MediaProbe.check(
+      episode('/redirect_master.m3u8'),
+    ) as CheckedEpisode;
+    expect(checked.masterPlaylistUri?.path, '/nested/master.m3u8');
+    expect(checked.qualityOptions.map((o) => o.uri.path).toList(), [
+      '/nested/720/index.m3u8',
+      '/nested/480/index.m3u8',
+    ]);
+  });
+  test('含独立音轨的主清单仅提供自动清晰度', () async {
+    final checked = await MediaProbe.check(
+      episode('/media_rendition_master.m3u8'),
+    ) as CheckedEpisode;
+    expect(checked.hasMediaRenditions, isTrue);
+    expect(checked.qualityOptions, isEmpty);
+  });
+  test('自动保留多变体主清单，手动选择仍过滤广告', () async {
+    final automatic =
+        await MediaProbe.check(episode('/ads-master.m3u8')) as CheckedEpisode;
+    expect(automatic.playlist, isNull);
+    expect(automatic.url, '$base/ads-master.m3u8');
+    expect(automatic.qualityOptions, hasLength(2));
+    final fixed =
+        await MediaProbe.check(episode('/marked.m3u8')) as CheckedEpisode;
+    expect(fixed.playlist?.removedMs, 5000);
   });
 }

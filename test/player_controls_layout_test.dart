@@ -67,6 +67,11 @@ void main() {
     bool danmakuEnabled = true,
     VoidCallback? onToggleDanmaku,
     VoidCallback? onSendDanmaku,
+    VoidCallback? onChooseQuality,
+    VoidCallback? onChooseRenderProfile,
+    String? qualityLabel,
+    String? renderProfileLabel,
+    bool switchingQuality = false,
     Player? player,
   }) async {
     tester.view.devicePixelRatio = 1;
@@ -102,6 +107,11 @@ void main() {
                 onToggleDanmaku: onToggleDanmaku ?? () {},
                 onDanmakuSettings: () {},
                 onSendDanmaku: onSendDanmaku ?? () {},
+                onChooseQuality: onChooseQuality,
+                onChooseRenderProfile: onChooseRenderProfile,
+                qualityLabel: qualityLabel,
+                renderProfileLabel: renderProfileLabel,
+                switchingQuality: switchingQuality,
                 onSeek: (_) {},
                 onPlaying: (_) {},
               ),
@@ -338,6 +348,105 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('player-buffer')), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
+
+  testWidgets('普通页单清晰度提示、切换禁用与失败后重试', (tester) async {
+    final actions = <String>[];
+    Future<void> open({bool multiple = true, bool switching = false}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PopupMenuButton<String>(
+              tooltip: '播放设置',
+              onSelected: actions.add,
+              itemBuilder: (_) => qualityMenuItems(
+                multiple: multiple,
+                switching: switching,
+                qualityLabel: '自动',
+                profileLabel: '高清',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('播放设置'));
+      await tester.pumpAndSettle();
+    }
+
+    await open(multiple: false);
+    expect(find.text('当前片源只有一个清晰度'), findsOneWidget);
+    await tester.tap(find.text('清晰度（自动）'));
+    await tester.pumpAndSettle();
+    expect(actions, isEmpty);
+    await tester.tap(find.text('画质（高清）'));
+    await tester.pumpAndSettle();
+    await open(switching: true);
+    expect(find.text('正在切换清晰度…'), findsOneWidget);
+    await tester.tapAt(const Offset(700, 500));
+    await tester.pumpAndSettle();
+    await open();
+    await tester.tap(find.text('清晰度（自动）'));
+    await tester.pumpAndSettle();
+    expect(actions, ['renderProfile', 'quality']);
+  });
+
+  testWidgets('全屏清晰度与画质入口在切换中禁用且锁定时隐藏', (tester) async {
+    final presentation = PlaybackPresentation();
+    var qualityTaps = 0;
+    var renderTaps = 0;
+    await show(
+      tester,
+      presentation,
+      fullscreen: true,
+      onChooseQuality: () => qualityTaps++,
+      onChooseRenderProfile: () => renderTaps++,
+      qualityLabel: '720p',
+      renderProfileLabel: '高清',
+    );
+    expect(find.text('720p'), findsOneWidget);
+    expect(find.text('高清'), findsOneWidget);
+    await tester.tap(find.byTooltip('清晰度'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byTooltip('画质'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(qualityTaps, 1);
+    expect(renderTaps, 1);
+
+    await show(
+      tester,
+      presentation,
+      fullscreen: true,
+      onChooseQuality: () => qualityTaps++,
+      onChooseRenderProfile: () => renderTaps++,
+      qualityLabel: '720p',
+      renderProfileLabel: '高清',
+      switchingQuality: true,
+    );
+    expect(find.text('切换中'), findsOneWidget);
+    final qualityButton = tester.widget<TextButton>(
+      find.ancestor(
+        of: find.byTooltip('清晰度'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    final renderButton = tester.widget<TextButton>(
+      find.ancestor(
+        of: find.byTooltip('画质'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    expect(qualityButton.onPressed, isNull);
+    expect(renderButton.onPressed, isNull);
+    expect(qualityTaps, 1);
+    expect(renderTaps, 1);
+
+    await tester.tap(find.byTooltip('锁定触控'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byTooltip('清晰度'), findsNothing);
+    expect(find.byTooltip('画质'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     presentation.dispose();

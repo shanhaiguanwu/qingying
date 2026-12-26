@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../domain/models.dart';
+import '../platform/video_quality.dart';
 import 'hls_ads.dart';
 import 'hls_manifest.dart';
 
@@ -11,6 +12,9 @@ class CheckedEpisode extends Episode {
   final Uri? sample;
   final AdFilterVerdict adVerdict;
   final HlsDownloadPlan? downloadPlan;
+  final List<HlsQualityOption> qualityOptions;
+  final Uri? masterPlaylistUri;
+  final bool hasMediaRenditions;
   const CheckedEpisode(
     super.name,
     super.url,
@@ -19,7 +23,32 @@ class CheckedEpisode extends Episode {
     this.sample,
     this.adVerdict = AdFilterVerdict.uncertain,
     this.downloadPlan,
+    this.qualityOptions = const [],
+    this.masterPlaylistUri,
+    this.hasMediaRenditions = false,
   ]);
+}
+
+class _PlaylistProbeResult {
+  const _PlaylistProbeResult({
+    required this.uri,
+    required this.playlist,
+    required this.sample,
+    required this.adVerdict,
+    required this.downloadPlan,
+    this.qualityOptions = const [],
+    this.masterPlaylistUri,
+    this.hasMediaRenditions = false,
+  });
+
+  final Uri uri;
+  final CleanPlaylist? playlist;
+  final Uri sample;
+  final AdFilterVerdict adVerdict;
+  final HlsDownloadPlan? downloadPlan;
+  final List<HlsQualityOption> qualityOptions;
+  final Uri? masterPlaylistUri;
+  final bool hasMediaRenditions;
 }
 
 class MediaAccessException extends FormatException {
@@ -50,12 +79,15 @@ class MediaProbe {
       );
       return CheckedEpisode(
         episode.name,
-        result.$1.toString(),
+        result.uri.toString(),
         episode.headers,
-        result.$2,
-        result.$3,
-        result.$4,
-        result.$5,
+        result.playlist,
+        result.sample,
+        result.adVerdict,
+        result.downloadPlan,
+        result.qualityOptions,
+        result.masterPlaylistUri,
+        result.hasMediaRenditions,
       );
     } on HandshakeException {
       throw const FormatException('媒体服务器证书校验失败，请切换线路');
@@ -139,8 +171,7 @@ class MediaProbe {
     return (finalUri, bytes);
   }
 
-  static Future<(Uri, CleanPlaylist?, Uri, AdFilterVerdict, HlsDownloadPlan?)>
-  _playlist(
+  static Future<_PlaylistProbeResult> _playlist(
     HttpClient client,
     Uri uri,
     Map<String, String> headers,
@@ -156,11 +187,18 @@ class MediaProbe {
     );
     final text = utf8.decode(result.$2, allowMalformed: true).trimLeft();
     if (!text.startsWith('#EXTM3U')) {
-      return (result.$1, null, result.$1, AdFilterVerdict.uncertain, null);
+      return _PlaylistProbeResult(
+        uri: result.$1,
+        playlist: null,
+        sample: result.$1,
+        adVerdict: AdFilterVerdict.uncertain,
+        downloadPlan: null,
+      );
     }
     final parsed = HlsManifestParser.parse(result.$1, text);
     if (parsed.master != null) {
-      final variant = parsed.master!.variants.reduce(
+      final master = parsed.master!;
+      final variant = master.variants.reduce(
         (first, second) => first.bandwidth >= second.bandwidth ? first : second,
       );
       final child = await _playlist(
@@ -172,14 +210,35 @@ class MediaProbe {
             variant.audioGroup == null &&
             variant.subtitlesGroup == null,
       );
-      final plan = child.$5 == null
+      final plan = child.downloadPlan == null
           ? null
           : HlsDownloadPlan(
               sourceUri: result.$1,
               selectedVariant: variant,
-              playlist: child.$5!.playlist,
+              playlist: child.downloadPlan!.playlist,
             );
-      return (result.$1, child.$2, child.$3, child.$4, plan);
+      final hasMediaRenditions =
+          master.hasMediaRenditions ||
+          master.variants.any(
+            (v) =>
+                (v.audioGroup?.trim().isNotEmpty ?? false) ||
+                (v.subtitlesGroup?.trim().isNotEmpty ?? false),
+          );
+      return _PlaylistProbeResult(
+        uri: result.$1,
+        // A cleaned child would pin automatic playback to one variant.
+        playlist: master.variants.length == 1 && !hasMediaRenditions
+            ? child.playlist
+            : null,
+        sample: child.sample,
+        adVerdict: master.variants.length == 1 && !hasMediaRenditions
+            ? child.adVerdict
+            : AdFilterVerdict.uncertain,
+        downloadPlan: plan,
+        qualityOptions: HlsQualityCatalog.fromMaster(master),
+        masterPlaylistUri: result.$1,
+        hasMediaRenditions: hasMediaRenditions,
+      );
     }
     final mediaPlaylist = parsed.media!;
     if (!mediaPlaylist.endList) {
@@ -206,12 +265,12 @@ class MediaProbe {
       ),
       eagerError: true,
     );
-    return (
-      result.$1,
-      clean,
-      result.$1.resolve(samples.first),
-      analysis.verdict,
-      HlsDownloadPlan(
+    return _PlaylistProbeResult(
+      uri: result.$1,
+      playlist: clean,
+      sample: result.$1.resolve(samples.first),
+      adVerdict: analysis.verdict,
+      downloadPlan: HlsDownloadPlan(
         sourceUri: result.$1,
         selectedVariant: null,
         playlist: mediaPlaylist,

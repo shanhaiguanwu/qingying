@@ -109,6 +109,8 @@ node verification/hls-server.cjs
 启动清晰度专用服务：
 
 ```text
+node verification/setup-fixtures.mjs --quality-only
+node --test verification/quality-server.test.cjs
 node verification/quality-server.cjs
 ```
 
@@ -128,7 +130,7 @@ flutter test test/hls_manifest_test.dart test/media_probe_test.dart
 播放器控件测试：
 
 ```text
-flutter test test/player_controls_test.dart
+flutter test test/player_controls_layout_test.dart
 ```
 
 画质档位和 shader 资源测试：
@@ -140,6 +142,7 @@ flutter test test/video_quality_test.dart test/video_shader_store_test.dart
 Android 集成测试：
 
 ```text
+adb -s emulator-5554 reverse tcp:18769 tcp:18769
 flutter test integration_test/video_quality_test.dart -d emulator-5554
 ```
 
