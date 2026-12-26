@@ -129,9 +129,21 @@ void main() {
     expect(find.text('视频暂时无法继续播放，请重试续播或切换线路。'), findsNothing);
 
     await showControls(tester);
+    expect(find.text('影友讨论'), findsNothing);
+    expect(find.textContaining('弹幕'), findsNothing);
+    final details = find.textContaining('与演职员');
+    await click(tester, details);
+    expect(find.byKey(const ValueKey('current-source')), findsNothing);
+    await click(tester, find.text('选集'));
+    await until(
+      tester,
+      () => find.byKey(const ValueKey('current-source')).evaluate().isNotEmpty,
+    );
+    await showControls(tester);
     await click(tester, find.byTooltip('全屏播放'));
     await until(tester, () => find.byTooltip('退出全屏播放').evaluate().isNotEmpty);
     await click(tester, find.byTooltip('播放器倍速'));
+    expect(find.widgetWithText(PopupMenuItem<double>, '1.75×'), findsOneWidget);
     await click(tester, find.widgetWithText(PopupMenuItem<double>, '1.5×'));
     await until(tester, () => player.state.rate == 1.5);
     final box = tester.getRect(getSurface());

@@ -9,8 +9,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../app_state.dart';
 import '../domain/models.dart';
-import '../domain/social.dart';
 import '../data/social_api.dart';
+import 'qy_primitives.dart';
+import 'theme.dart';
 import '../data/media_probe.dart';
 import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
@@ -18,9 +19,6 @@ import '../data/hls_ads.dart';
 import '../data/source_recovery.dart';
 import '../data/playback_recovery_memory.dart';
 import '../data/watch_frames.dart';
-import 'comments_page.dart';
-import 'account_page.dart';
-import 'danmaku_overlay.dart';
 import '../platform/native_bridge.dart';
 import '../platform/video_output.dart';
 import '../platform/video_quality.dart';
@@ -90,8 +88,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   AdFilterVerdict? get _adVerdict => currentMedia is CheckedEpisode
       ? (currentMedia as CheckedEpisode).adVerdict
       : null;
-  List<DanmakuItem> danmaku = [];
-  int danmakuRequest = 0;
+  int tab = 0;
   double brightness = 0.5;
   bool loading = true,
       favorite = false,
@@ -1065,7 +1062,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
 
   Future<void> _showQualitySheet() async {
     if (presentation.locked || _switchingQuality) return;
-    await showModalBottomSheet<void>(
+    await showQySheet<void>(
+      fullscreen: fullscreen,
       context: context,
       builder: (context) => SafeArea(
         child: Padding(
@@ -1081,7 +1079,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   child: Text('当前片源只有一个清晰度'),
                 )
               else ...[
-                _sheetOption(
+                QySheetContainer.option(
                   context,
                   title: const Text('自动'),
                   selected: _qualityMode == HlsQualityMode.automatic,
@@ -1094,7 +1092,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   },
                 ),
                 for (final option in _qualityOptions)
-                  _sheetOption(
+                  QySheetContainer.option(
                     context,
                     title: Text(option.label),
                     selected:
@@ -1124,7 +1122,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
     await _probeGpu();
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showQySheet<void>(
+      fullscreen: fullscreen,
       context: context,
       builder: (context) => SafeArea(
         child: Padding(
@@ -1139,7 +1138,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   builder: (context) {
                     final availability = _profileAvailability(profile);
                     final selected = _renderProfile == profile;
-                    return _sheetOption(
+                    return QySheetContainer.option(
                       context,
                       title: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1502,8 +1501,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       _selectedQuality = null;
       _masterPlaylistUri = null;
       _qualityStatus = null;
-      danmaku = [];
-      danmakuRequest++;
       openedUrl = null;
     });
     health.reset(Duration(milliseconds: resume));
@@ -1591,7 +1588,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (!recoveryController.isActive) {
         recoveryController.dismissTerminal();
       }
-      if (widget.app.danmakuEnabled) unawaited(_loadDanmaku());
     } catch (err) {
       if (mounted && active()) {
         if (!handedToPlayer && previous.$4 != null && l != previous.$1) {
@@ -1829,8 +1825,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
   }
 
-  bool get supportsSocial => !widget.local && widget.app.social != null;
-
   Future<void> _preferCurrentLine() async {
     if (!film.playable) return;
     await _recoveryMemory.preferLine(
@@ -1907,12 +1901,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           aspectRatio: presentation.fit.aspectRatio,
           pauseUponEnteringBackgroundMode: !NativeBridge.pictureInPicture.value,
         ),
-        if (supportsSocial && widget.app.danmakuEnabled)
-          DanmakuOverlay(
-            items: danmaku,
-            position: player.stream.position,
-            initial: player.state.position,
-          ),
         if (changing && openedUrl == null)
           const Center(
             child: IgnorePointer(
@@ -1948,10 +1936,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             onCast: _cast,
             onSkipSegments: _skipSegments,
             onMarkAd: _markAd,
-            danmakuEnabled: widget.app.danmakuEnabled,
-            onToggleDanmaku: supportsSocial ? _toggleDanmaku : null,
-            onDanmakuSettings: supportsSocial ? _danmakuSettings : null,
-            onSendDanmaku: supportsSocial ? _sendDanmaku : null,
             onNext: nextChoice != null ? _next : null,
             onSeek: _seek,
             onPlaying: (value) {
@@ -1968,110 +1952,81 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             left: 16,
             right: 16,
             top: 64,
-            child: Center(child: _recoveryPanel(fullscreen: true)),
+            bottom: 96,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: SingleChildScrollView(
+                  child: _recoveryPanel(fullscreen: true),
+                ),
+              ),
+            ),
           ),
       ],
     ),
   );
-  Future<void> _loadDanmaku({bool notify = false}) async {
-    if (!supportsSocial) return;
-    final current = ++danmakuRequest;
-    final e = episode;
-    try {
-      final rows = await widget.app.social!.danmaku(film.id, e);
-      if (mounted && current == danmakuRequest && e == episode) {
-        setState(() => danmaku = rows);
-      }
-    } catch (_) {
-      if (mounted && notify) message(context, '弹幕暂不可用，视频可继续播放');
-    }
-  }
-
-  Future<void> _toggleDanmaku() async {
-    await widget.app.settings(danmaku: !widget.app.danmakuEnabled);
-    if (!mounted) return;
-    setState(() {});
-    if (widget.app.danmakuEnabled) await _loadDanmaku(notify: true);
-  }
-
-  Future<void> _danmakuSettings() => showModalBottomSheet<void>(
-    context: context,
-    builder: (context) => SafeArea(
-      child: AnimatedBuilder(
-        animation: widget.app,
-        builder: (context, _) => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _sheetHeader(context, '弹幕设置'),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: SwitchListTile(
-                shape: const StadiumBorder(),
-                tileColor: Theme.of(context).colorScheme.onSurface
-                    .withValues(alpha: .06),
-                title: const Text('显示弹幕'),
-                value: widget.app.danmakuEnabled,
-                onChanged: (_) => _toggleDanmaku(),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
   Future<void> _skipSegments() async {
     final intro = TextEditingController(text: '${widget.app.skipIntro}');
     final outro = TextEditingController(text: '${widget.app.skipOutro}');
     final values = await showSettledDialog<(int, int)>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('跳过片头片尾'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('秒数设为 0 可关闭对应跳过'),
-              TextField(
-                controller: intro,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '片头时长（0–300 秒）'),
-              ),
-              TextField(
-                controller: outro,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '片尾时长（0–300 秒）'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            style: TextButton.styleFrom(
-              shape: const StadiumBorder(),
-              backgroundColor: Theme.of(context).colorScheme.onSurface
-                  .withValues(alpha: .06),
+      builder: (context) => Theme(
+        data: fullscreen ? playbackDarkTheme(context) : Theme.of(context),
+        child: AlertDialog(
+          title: const Text('跳过片头片尾'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('秒数设为 0 可关闭对应跳过'),
+                TextField(
+                  controller: intro,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: '片头时长（0–300 秒）'),
+                ),
+                TextField(
+                  controller: outro,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: '片尾时长（0–300 秒）'),
+                ),
+              ],
             ),
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(shape: const StadiumBorder()),
-            onPressed: () {
-              final start = int.tryParse(intro.text);
-              final end = int.tryParse(outro.text);
-              if (start != null &&
-                  end != null &&
-                  start >= 0 &&
-                  start <= 300 &&
-                  end >= 0 &&
-                  end <= 300) {
-                Navigator.pop(context, (start, end));
-              }
-            },
-            child: const Text('保存'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                backgroundColor: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: .06),
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              onPressed: () {
+                final start = int.tryParse(intro.text);
+                final end = int.tryParse(outro.text);
+                if (start != null &&
+                    end != null &&
+                    start >= 0 &&
+                    start <= 300 &&
+                    end >= 0 &&
+                    end <= 300) {
+                  Navigator.pop(context, (start, end));
+                }
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
       ),
     );
     intro.dispose();
@@ -2095,57 +2050,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _sendDanmaku() async {
-    if (!widget.app.hasAccount) {
-      await Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => AccountPage(app: widget.app)),
-      );
-      return;
-    }
-    final input = TextEditingController();
-    final text = await showSettledDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('发送弹幕'),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          maxLength: 100,
-          decoration: const InputDecoration(hintText: '此刻，想说些什么…'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = input.text.trim();
-              if (value.isNotEmpty) Navigator.pop(context, value);
-            },
-            child: const Text('发送'),
-          ),
-        ],
-      ),
-    );
-    input.dispose();
-    if (text == null) return;
-    final e = episode;
-    final at = player.state.position.inMilliseconds / 1000;
-    try {
-      await widget.app.social!.sendDanmaku(film.id, e, at, text, 0xffffff);
-      if (!mounted) return;
-      message(context, '弹幕已发送');
-      if (e == episode) {
-        await widget.app.settings(danmaku: true);
-        await _loadDanmaku();
-      }
-    } catch (err) {
-      if (mounted) message(context, readableError(err));
-    }
-  }
-
   Future<void> _cast() async {
     if (openedUrl == null) return;
     if (!openedUrl!.startsWith('http')) {
@@ -2154,9 +2058,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
     final dlna = DlnaClient();
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showQySheet<void>(
+      fullscreen: fullscreen,
       context: context,
-      isScrollControlled: true,
       builder: (context) => _CastSheet(
         client: dlna,
         url: openedUrl!,
@@ -2206,7 +2110,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   Future<void> _sleep() async {
-    final minutes = await showModalBottomSheet<int>(
+    final minutes = await showQySheet<int>(
+      fullscreen: fullscreen,
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -2214,7 +2119,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           children: [
             _sheetHeader(context, '定时停止播放'),
             ...[0, 15, 30, 45, 60, 90].map(
-              (n) => _sheetOption(
+              (n) => QySheetContainer.option(
                 context,
                 title: Text(n == 0 ? '关闭定时' : '$n 分钟后停止'),
                 onTap: () => Navigator.pop(context, n),
@@ -2245,7 +2150,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       }
     } catch (_) {}
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    await showQySheet<void>(
+      fullscreen: fullscreen,
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setLocal) => SafeArea(
@@ -2257,8 +2163,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                 _sheetHeader(context, '屏幕亮度'),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: _sheetSliderTheme(
-                    context,
+                  child: QySliderTheme(
                     child: Slider(
                       value: brightness,
                       min: 0.05,
@@ -2317,578 +2222,550 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     final eps = canPlay ? choices : <PlaybackSelection>[];
     final indices = List.generate(eps.length, (i) => i);
     if (reversed) indices.setAll(0, indices.reversed.toList());
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: '播放设置',
-            onSelected: (v) {
-              if (v == 'quality') {
-                _showQualitySheet();
-              } else if (v == 'renderProfile') {
-                _showRenderProfileSheet();
-              } else if (v == 'sleep') {
-                _sleep();
-              } else {
-                _brightness();
-              }
-            },
-            itemBuilder: (_) => [
-              ...qualityMenuItems(
-                multiple: _hasMultipleQualities,
-                switching: _switchingQuality || _testingShader,
-                qualityLabel: _currentQualityLabel,
-                profileLabel: _renderProfile.label,
-              ),
-              const PopupMenuItem(value: 'sleep', child: Text('定时停止')),
-              if (!Platform.isWindows)
-                const PopupMenuItem(value: 'brightness', child: Text('屏幕亮度')),
-            ],
+
+    final t = QyTokens.of(context);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final wide = bounds.maxWidth >= 1000;
+        final badge = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: wide ? 230 : bounds.maxWidth * .46,
           ),
-          IconButton(
-            tooltip: '收藏',
-            onPressed: () async {
-              await widget.app.library.toggleFavorite(
-                widget.app.sourceId,
-                film,
-              );
-              if (mounted) setState(() => favorite = !favorite);
-            },
-            icon: Icon(
-              favorite ? Icons.favorite : Icons.favorite_border,
-              color: favorite ? Theme.of(context).colorScheme.primary : null,
+          child: QyBadge(
+            _hasMultipleQualities
+                ? '$_currentQualityLabel · ${_renderProfile.shortLabel} ›'
+                : '画质 · ${_renderProfile.shortLabel} ›',
+            tone: QyTone.brand,
+            onTap: _switchingQuality || _testingShader
+                ? null
+                : _hasMultipleQualities
+                ? _showQualitySheet
+                : _showRenderProfileSheet,
+          ),
+        );
+        final header = AppBar(
+          backgroundColor: t.card,
+          toolbarHeight: 48,
+          titleSpacing: 0,
+          title: wide
+              ? Text(
+                  canPlay
+                      ? '${film.title} · ${film.lines[line].episodes[episode].name}'
+                      : film.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.foreground,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                )
+              : null,
+          actions: [
+            if (wide && canPlay) badge,
+            IconButton(
+              tooltip: '收藏',
+              onPressed: () async {
+                await widget.app.library.toggleFavorite(
+                  widget.app.sourceId,
+                  film,
+                );
+                if (mounted) setState(() => favorite = !favorite);
+              },
+              icon: Icon(
+                favorite ? Icons.favorite : Icons.favorite_border,
+                color: favorite ? Theme.of(context).colorScheme.primary : null,
+              ),
             ),
-          ),
-        ],
-      ),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null
-          ? EmptyView(
-              title: '暂时无法加载',
-              description: error!,
-              action: FilledButton(
-                onPressed: () {
-                  setState(() {
-                    loading = true;
-                    error = null;
-                  });
-                  _load();
-                },
-                child: const Text('重试'),
-              ),
-            )
-          : _MovieLayout(
-              padding: const EdgeInsets.only(bottom: 32),
-              children: [
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: ColoredBox(
-                    color: Colors.black,
-                    child: !canPlay
-                        ? const Center(
-                            child: Text(
-                              '该影片暂无播放线路',
-                              style: TextStyle(color: Colors.white70),
-                            ),
-                          )
-                        : fullscreen
-                        ? const SizedBox.shrink()
-                        : _videoView(),
-                  ),
+            PopupMenuButton<String>(
+              tooltip: '播放设置',
+              onSelected: (v) {
+                if (v == 'quality') {
+                  _showQualitySheet();
+                } else if (v == 'renderProfile') {
+                  _showRenderProfileSheet();
+                } else if (v == 'sleep') {
+                  _sleep();
+                } else {
+                  _brightness();
+                }
+              },
+              itemBuilder: (_) => [
+                ...qualityMenuItems(
+                  multiple: _hasMultipleQualities,
+                  switching: _switchingQuality || _testingShader,
+                  qualityLabel: _currentQualityLabel,
+                  profileLabel: _renderProfile.label,
                 ),
-                if (_clean case final clean?)
-                  _Notice(
-                    text:
-                        '已过滤 ${clean.cuts.length} 段疑似广告，约 ${(clean.removedMs / 1000).round()} 秒',
+                const PopupMenuItem(value: 'sleep', child: Text('定时停止')),
+                if (!Platform.isWindows)
+                  const PopupMenuItem(value: 'brightness', child: Text('屏幕亮度')),
+              ],
+            ),
+          ],
+        );
+        final video = ColoredBox(
+          color: Colors.black,
+          child: !canPlay
+              ? const Center(
+                  child: Text(
+                    '该影片暂无播放线路',
+                    style: TextStyle(color: Colors.white70),
                   ),
-                if (_clean == null && _adVerdict == AdFilterVerdict.noAds)
-                  const _Notice(text: '当前片源未发现可识别的插播广告'),
-                if (_clean == null && _adVerdict == AdFilterVerdict.uncertain)
-                  const _Notice(text: '当前片源无法确认广告，已保守保留原始播放'),
-                if (!fullscreen)
-                  ListenableBuilder(
-                    listenable: recoveryController,
-                    builder: (context, _) {
-                      final panel = _recoveryPanel(fullscreen: false);
-                      if (panel == null) return const SizedBox.shrink();
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                        child: panel,
-                      );
-                    },
-                  ),
-                if (_qualityStatus != null)
-                  _Notice(
-                    key: const ValueKey('quality-switch-status'),
-                    text: _qualityStatus!,
-                  ),
-                if (recoveryStatus != null)
-                  _Notice(
-                    key: const ValueKey('source-recovery-status'),
-                    text: recoveryStatus!,
-                  ),
-                if (playError != null &&
-                    !findingSource &&
-                    recoveryController.snapshot.phase == RecoveryPhase.idle)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            playError!.startsWith('媒体') ||
-                                    playError!.startsWith('当前版本')
-                                ? playError!
-                                : '视频暂时无法继续播放，请重试续播或切换线路。',
-                            style: TextStyle(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onErrorContainer,
-                            ),
-                          ),
-                          Wrap(
-                            children: [
-                              TextButton(
-                                onPressed: _retry,
-                                child: const Text('重新连接并续播'),
-                              ),
-                              if (!widget.local)
-                                TextButton(
-                                  onPressed: changing
-                                      ? null
-                                      : () => _recoverPlayback(manual: true),
-                                  child: const Text('自动搜索同片资源'),
-                                ),
-                            ],
-                          ),
-                        ],
+                )
+              : fullscreen
+              ? const SizedBox.shrink()
+              : _videoView(),
+        );
+        final metadata = Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final value in {
+              film.year,
+              film.area,
+              film.genre,
+              film.remarks,
+              if (eps.length > 1) '${eps.length}集',
+            })
+              if (value.trim().isNotEmpty) QyBadge(value),
+          ],
+        );
+        final content = ListView(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+          children: [
+            if (!wide) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      film.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.foreground,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                  if (canPlay) badge,
+                ],
+              ),
+              const SizedBox(height: 6),
+              metadata,
+            ],
+            if (_clean case final clean?)
+              _Notice(
+                text:
+                    '已过滤 ${clean.cuts.length} 段疑似广告，约 ${(clean.removedMs / 1000).round()} 秒',
+              ),
+            if (_clean == null && _adVerdict == AdFilterVerdict.noAds)
+              const _Notice(text: '当前片源未发现可识别的插播广告'),
+            if (_clean == null && _adVerdict == AdFilterVerdict.uncertain)
+              const _Notice(tone: QyTone.warn, text: '当前片源无法确认广告，已保守保留原始播放'),
+            if (!fullscreen)
+              ListenableBuilder(
+                listenable: recoveryController,
+                builder: (context, _) {
+                  final panel = _recoveryPanel(fullscreen: false);
+                  if (panel == null) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: panel,
+                  );
+                },
+              ),
+            if (_qualityStatus != null)
+              _Notice(
+                tone: QyTone.brand,
+                key: const ValueKey('quality-switch-status'),
+                text: _qualityStatus!,
+              ),
+            if (recoveryStatus != null)
+              _Notice(
+                tone: QyTone.brand,
+                key: const ValueKey('source-recovery-status'),
+                text: recoveryStatus!,
+              ),
+            if (playError != null &&
+                !findingSource &&
+                recoveryController.snapshot.phase == RecoveryPhase.idle)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: QyAlert(
+                  tone: QyTone.destructive,
+                  icon: Icons.error_outline,
+                  actions: [
+                    TextButton(onPressed: _retry, child: const Text('重新连接并续播')),
+                    if (!widget.local)
+                      TextButton(
+                        onPressed: changing
+                            ? null
+                            : () => _recoverPlayback(manual: true),
+                        child: const Text('自动搜索同片资源'),
+                      ),
+                  ],
+                  child: Text(
+                    playError!.startsWith('媒体') || playError!.startsWith('当前版本')
+                        ? playError!
+                        : '视频暂时无法继续播放，请重试续播或切换线路。',
+                  ),
+                ),
+              ),
+            if (wide)
+              Padding(padding: const EdgeInsets.only(top: 10), child: metadata),
+            if (canPlay) ...[
+              const SizedBox(height: 14),
+              GridView.count(
+                shrinkWrap: true,
+                primary: false,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                crossAxisCount: wide ? 3 : 5,
+                mainAxisSpacing: 6,
+                crossAxisSpacing: 6,
+                mainAxisExtent: 62,
+                children: [
+                  if (!wide)
+                    _Tool(
+                      icon: Icons.fullscreen_rounded,
+                      label: '全屏',
+                      onTap: _full,
+                    ),
+                  _Tool(
+                    icon: Icons.picture_in_picture_alt_rounded,
+                    label: '小窗',
+                    onTap: _pictureInPicture,
+                  ),
+                  _Tool(icon: Icons.cast_rounded, label: '投屏', onTap: _cast),
+                  _Tool(
+                    icon: Icons.download_rounded,
+                    label: '缓存',
+                    onTap: _download,
+                  ),
+                  if (wide) ...[
+                    _Tool(
+                      icon: Icons.bedtime_outlined,
+                      label: '定时',
+                      onTap: _sleep,
+                    ),
+                    _Tool(
+                      icon: Icons.skip_next_outlined,
+                      label: '片头尾',
+                      onTap: _skipSegments,
+                    ),
+                    Tooltip(
+                      message: '线路测速',
+                      child: _Tool(
+                        icon: Icons.speed_rounded,
+                        label: '测速',
+                        onTap:
+                            widget.local ||
+                                changing ||
+                                findingSource ||
+                                _switchingQuality
+                            ? null
+                            : _speed,
+                      ),
+                    ),
+                  ] else
+                    PopupMenuButton<double>(
+                      tooltip: '播放速度',
+                      initialValue: rate,
+                      onSelected: (v) {
+                        presentation.speed(v);
+                        player.setRate(v);
+                      },
+                      itemBuilder: (_) => playbackRates
+                          .map(
+                            (v) => PopupMenuItem(value: v, child: Text('$v×')),
+                          )
+                          .toList(),
+
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: t.card,
+                          border: Border.all(color: t.border),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.speed_rounded, size: 20),
+                            const SizedBox(height: 3),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '$rate×',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              QyTabs(
+                labels: ['选集', wide ? '剧情与演职员' : '简介与演职员'],
+                index: tab,
+                onChanged: (i) => setState(() => tab = i),
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (canPlay && tab == 0) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _hasAlternatives
+                          ? QyButton(
+                              key: const ValueKey('current-source'),
+                              onPressed:
+                                  findingSource || changing || _switchingQuality
+                                  ? null
+                                  : () => _choosePlayback(chooseSource: true),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      lineName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const Icon(Icons.expand_more, size: 18),
+                                ],
+                              ),
+                            )
+                          : Text(
+                              lineName,
+                              key: const ValueKey('current-source'),
+                              style: Theme.of(context).textTheme.bodySmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                    ),
+                  ),
+                  if (!wide && !widget.local)
+                    IconButton(
+                      tooltip: '线路测速',
+                      onPressed: changing || findingSource || _switchingQuality
+                          ? null
+                          : _speed,
+                      icon: const Icon(Icons.speed_rounded, size: 20),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => reversed = !reversed),
+                    icon: const Icon(Icons.sort_rounded, size: 18),
+                    label: Text(reversed ? '倒序' : '正序'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+
+              Theme(
+                data: panelTheme(Theme.of(context)),
+                child: GridView.builder(
+                  shrinkWrap: true,
+                  primary: false,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: wide ? 4 : 5,
+                    mainAxisExtent: 46,
+                    crossAxisSpacing: 6,
+                    mainAxisSpacing: 6,
+                  ),
+                  itemCount: indices.length,
+                  itemBuilder: (context, index) {
+                    final i = indices[index];
+                    return ChoiceChip(
+                      padding: EdgeInsets.zero,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${film.lines[eps[i].$1].episodes[eps[i].$2].name}${eps[i].$1 == line ? "" : " · 补"}',
+                          ),
+                        ),
+                      ),
+                      selected: eps[i].$1 == line && eps[i].$2 == episode,
+                      onSelected: (_) => _open(eps[i].$1, eps[i].$2),
+                    );
+                  },
+                ),
+              ),
+            ] else ...[
+              QyCard(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        film.title,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        [
-                          film.year,
-                          film.area,
-                          film.genre,
-                          film.remarks,
-                        ].where((s) => s.isNotEmpty).join(' · '),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      if (film.description.isEmpty &&
+                          film.actors.isEmpty &&
+                          film.director.isEmpty)
+                        Text(
+                          '暂无简介与演职员信息',
+                          style: TextStyle(color: t.mutedForeground),
                         ),
-                      ),
+                      if (film.description.isNotEmpty) ...[
+                        Text(
+                          '剧情简介',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(height: 8),
+                        _Synopsis(film.description),
+                      ],
+                      if (film.actors.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _Fact('主演', film.actors),
+                      ],
+                      if (film.director.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        _Fact('导演', film.director),
+                      ],
                     ],
                   ),
                 ),
-                if (canPlay)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _Tool(
-                                icon: Icons.fullscreen_rounded,
-                                label: '全屏',
-                                onTap: _full,
-                              ),
-                            ),
-                            Expanded(
-                              child: _Tool(
-                                icon: Icons.picture_in_picture_alt_rounded,
-                                label: '小窗',
-                                onTap: _pictureInPicture,
-                              ),
-                            ),
-                            Expanded(
-                              child: _Tool(
-                                icon: Icons.cast_rounded,
-                                label: '投屏',
-                                onTap: _cast,
-                              ),
-                            ),
-                            Expanded(
-                              child: _Tool(
-                                icon: Icons.download_rounded,
-                                label: '缓存',
-                                onTap: _download,
-                              ),
-                            ),
-                            Expanded(
-                              child: PopupMenuButton<double>(
-                                tooltip: '播放速度',
-                                initialValue: rate,
-                                onSelected: (v) {
-                                  presentation.speed(v);
-                                  player.setRate(v);
+              ),
+            ],
+          ],
+        );
+        return Scaffold(
+          backgroundColor: t.background,
+          appBar: wide ? null : header,
+          body: loading || error != null
+              ? Column(
+                  children: [
+                    if (wide) SizedBox(height: 48, child: header),
+                    Expanded(
+                      child: loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : EmptyView(
+                              title: '暂时无法加载',
+                              description: error!,
+                              action: FilledButton(
+                                onPressed: () {
+                                  setState(() {
+                                    loading = true;
+                                    error = null;
+                                  });
+                                  _load();
                                 },
-                                itemBuilder: (_) =>
-                                    [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0]
-                                        .map(
-                                          (v) => PopupMenuItem(
-                                            value: v,
-                                            child: Text('$v×'),
-                                          ),
-                                        )
-                                        .toList(),
-                                child: _Tool(
-                                  icon: Icons.speed_rounded,
-                                  label: '$rate×',
-                                ),
+                                child: const Text('重试'),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
                     ),
-                  ),
-                if (canPlay)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
+                  ],
+                )
+              : wide
+              ? SafeArea(
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  '选集',
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
+                            SizedBox(height: 48, child: header),
+                            Expanded(child: video),
+                            if (Platform.isWindows)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: _hasAlternatives
-                                        ? TextButton(
-                                            key: const ValueKey(
-                                              'current-source',
-                                            ),
-                                            style: TextButton.styleFrom(
-                                              shape: const StadiumBorder(),
-                                              backgroundColor: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface
-                                                  .withValues(alpha: .06),
-                                            ),
-                                            onPressed:
-                                                findingSource ||
-                                                    changing ||
-                                                    _switchingQuality
-                                                ? null
-                                                : () => _choosePlayback(
-                                                    chooseSource: true,
-                                                  ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    lineName,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                const Icon(
-                                                  Icons.expand_more,
-                                                  size: 18,
-                                                ),
-                                              ],
-                                            ),
-                                          )
-                                        : Text(
-                                            lineName,
-                                            key: const ValueKey(
-                                              'current-source',
-                                            ),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                  ),
-                                ),
-                                if (!widget.local)
-                                  IconButton(
-                                    tooltip: '线路测速',
-                                    onPressed:
-                                        changing ||
-                                            findingSource ||
-                                            _switchingQuality
-                                        ? null
-                                        : _speed,
-                                    icon: const Icon(
-                                      Icons.speed_rounded,
-                                      size: 20,
-                                    ),
-                                    style: IconButton.styleFrom(
-                                      backgroundColor: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: .08),
-                                      shape: const CircleBorder(),
-                                    ),
-                                  ),
-                                TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    shape: const StadiumBorder(),
-                                    backgroundColor: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: .06),
-                                  ),
-                                  onPressed: () =>
-                                      setState(() => reversed = !reversed),
-                                  icon: const Icon(
-                                    Icons.sort_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(reversed ? '倒序' : '正序'),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Theme(
-                              data: panelTheme(Theme.of(context)),
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: indices
-                                    .map(
-                                      (i) => ChoiceChip(
-                                        label: Text(
-                                          '${film.lines[eps[i].$1].episodes[eps[i].$2].name}${eps[i].$1 == line ? "" : " · 补"}',
-                                        ),
-                                        selected:
-                                            eps[i].$1 == line &&
-                                            eps[i].$2 == episode,
-                                        onSelected: (_) =>
-                                            _open(eps[i].$1, eps[i].$2),
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      'Space 播放 / 暂停     ← → 快进退     ↑ ↓ 音量     M 静音     F 全屏',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: t.mutedForeground,
                                       ),
-                                    )
-                                    .toList(),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (film.description.isNotEmpty ||
-                    film.actors.isNotEmpty ||
-                    film.director.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (film.description.isNotEmpty) ...[
-                              Text(
-                                '剧情简介',
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 8),
-                              _Synopsis(film.description),
-                            ],
-                            if (film.actors.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              _Fact('主演', film.actors),
-                            ],
-                            if (film.director.isNotEmpty) ...[
-                              const SizedBox(height: 6),
-                              _Fact('导演', film.director),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                if (supportsSocial)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Card(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _Tool(
-                                icon: Icons.forum_rounded,
-                                label: '影友讨论',
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => CommentsPage(
-                                      app: widget.app,
-                                      filmId: film.id,
-                                      title: film.title,
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            Expanded(
-                              child: _Tool(
-                                icon: widget.app.danmakuEnabled
-                                    ? Icons.subtitles_rounded
-                                    : Icons.subtitles_off_rounded,
-                                label: widget.app.danmakuEnabled
-                                    ? '关闭弹幕'
-                                    : '开启弹幕',
-                                onTap: _toggleDanmaku,
-                              ),
-                            ),
-                            Expanded(
-                              child: _Tool(
-                                icon: Icons.edit_note_rounded,
-                                label: '发弹幕',
-                                onTap: canPlay ? _sendDanmaku : null,
-                              ),
-                            ),
                           ],
                         ),
                       ),
-                    ),
+                      Container(
+                        width: 360,
+                        decoration: BoxDecoration(
+                          color: t.card,
+                          border: Border(left: BorderSide(color: t.border)),
+                        ),
+                        child: content,
+                      ),
+                    ],
                   ),
-              ],
-            ),
+                )
+              : SafeArea(
+                  top: false,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        height: (bounds.maxWidth * 9 / 16).clamp(
+                          0.0,
+                          bounds.maxHeight * .52,
+                        ),
+                        child: video,
+                      ),
+                      Expanded(child: content),
+                    ],
+                  ),
+                ),
+        );
+      },
     );
   }
-}
-
-class _MovieLayout extends StatelessWidget {
-  final EdgeInsets padding;
-  final List<Widget> children;
-  const _MovieLayout({required this.padding, required this.children});
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, size) {
-      if (!Platform.isWindows || size.maxWidth < 1000) {
-        return ListView(padding: padding, children: children);
-      }
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 7,
-            child: Container(
-              color: Colors.black,
-              alignment: Alignment.center,
-              child: children.first,
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            flex: 3,
-            child: ListView(
-              padding: padding,
-              children: children.skip(1).toList(),
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }
 
 class _Notice extends StatelessWidget {
+  const _Notice({super.key, required this.text, this.tone = QyTone.ok});
   final String text;
-  const _Notice({super.key, required this.text});
+  final QyTone tone;
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: .12),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(color: scheme.primary, fontSize: 13),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: QyAlert(
+      icon: tone == QyTone.ok ? Icons.verified_outlined : Icons.info_outline,
+      tone: tone,
+      child: Text(text),
+    ),
+  );
 }
 
 class _Tool extends StatelessWidget {
+  const _Tool({required this.icon, required this.label, required this.onTap});
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  const _Tool({required this.icon, required this.label, this.onTap});
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: .12),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 20, color: scheme.primary),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-            ),
-          ],
+  Widget build(BuildContext context) => QyButton(
+    onPressed: onTap,
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, size: 20),
+        const SizedBox(height: 3),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(label, style: const TextStyle(fontSize: 12)),
         ),
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }
 
 class _Synopsis extends StatefulWidget {
@@ -2913,7 +2790,9 @@ class _SynopsisState extends State<_Synopsis> {
       if (widget.text.length > 60)
         TextButton(
           style: TextButton.styleFrom(
-            shape: const StadiumBorder(),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
             backgroundColor: Theme.of(context).colorScheme.onSurface
                 .withValues(alpha: .06),
           ),
@@ -3071,7 +2950,7 @@ class _CastSheetState extends State<_CastSheet> {
                   shrinkWrap: true,
                   children: devices
                       .map(
-                        (d) => _sheetOption(
+                        (d) => QySheetContainer.option(
                           context,
                           leading: const Icon(Icons.tv_rounded),
                           title: Text(d.name),
@@ -3111,8 +2990,7 @@ class _CastSheetState extends State<_CastSheet> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: _sheetSliderTheme(
-                  context,
+                child: QySliderTheme(
                   child: Slider(
                     key: const ValueKey('cast-progress'),
                     value: position.inMilliseconds
@@ -3183,7 +3061,9 @@ class _CastSheetState extends State<_CastSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextButton.icon(
               style: TextButton.styleFrom(
-                shape: const StadiumBorder(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
                 backgroundColor: Theme.of(context).colorScheme.onSurface
                     .withValues(alpha: .06),
               ),
@@ -3211,13 +3091,12 @@ class _CastSheetState extends State<_CastSheet> {
       icon: Icon(icon),
       style: IconButton.styleFrom(
         backgroundColor: scheme.onSurface.withValues(alpha: .08),
-        shape: const CircleBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
     );
   }
 }
 
-/// 播放页弹出面板的统一外观：标题加粗，选项用胶囊底。
 Widget _sheetHeader(BuildContext context, String title) => Padding(
   padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
   child: Text(
@@ -3226,45 +3105,3 @@ Widget _sheetHeader(BuildContext context, String title) => Padding(
         ?.copyWith(fontWeight: FontWeight.w700),
   ),
 );
-
-Widget _sheetOption(
-  BuildContext context, {
-  required Widget title,
-  VoidCallback? onTap,
-  bool selected = false,
-  Widget? leading,
-  Widget? trailing,
-}) {
-  final scheme = Theme.of(context).colorScheme;
-  return Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    child: ListTile(
-      shape: const StadiumBorder(),
-      tileColor: selected
-          ? scheme.primary.withValues(alpha: .16)
-          : scheme.onSurface.withValues(alpha: .06),
-      leading: leading,
-      title: title,
-      trailing: trailing,
-      selected: selected,
-      onTap: onTap,
-    ),
-  );
-}
-
-/// 面板里的滑块与播放进度条同一套观感：加粗的圆角轨道。
-Widget _sheetSliderTheme(BuildContext context, {required Widget child}) {
-  final scheme = Theme.of(context).colorScheme;
-  return SliderTheme(
-    data: SliderThemeData(
-      trackHeight: 6,
-      activeTrackColor: scheme.primary,
-      inactiveTrackColor: scheme.onSurface.withValues(alpha: .18),
-      thumbColor: scheme.primary,
-      overlayColor: scheme.primary.withValues(alpha: .16),
-      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-    ),
-    child: child,
-  );
-}

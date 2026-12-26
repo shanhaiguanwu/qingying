@@ -1,3 +1,4 @@
+import 'package:qingying/ui/qy_primitives.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/platform/playback_recovery.dart';
@@ -56,6 +57,7 @@ void main() {
       total: 12,
     );
     await _pump(tester, controller);
+    expect(tester.widget<QyAlert>(find.byType(QyAlert)).tone, QyTone.brand);
     expect(find.text('正在恢复播放'), findsOneWidget);
     expect(find.textContaining('检查备用线路 · 已检查 1/12'), findsOneWidget);
     expect(find.byKey(const ValueKey('recovery-cancel')), findsOneWidget);
@@ -80,19 +82,10 @@ void main() {
     )!;
     run.progress('正在验证同片资源（1/12）', total: 12);
     run.recordAttempt(
-      const RecoveryAttempt(
-        lineName: '备用线路',
-        episode: 1,
-        episodeName: '第02集',
-      ),
+      const RecoveryAttempt(lineName: '备用线路', episode: 1, episodeName: '第02集'),
     );
     run.succeed(message: '已切换至备用线路', selectedLineName: '备用线路');
-    await _pump(
-      tester,
-      controller,
-      onPreferLine: () {},
-      onDismiss: () {},
-    );
+    await _pump(tester, controller, onPreferLine: () {}, onDismiss: () {});
 
     expect(find.text('已恢复播放'), findsOneWidget);
     expect(find.textContaining('线路：备用线路 · 第02集 · 续播位置 00:12'), findsOneWidget);
@@ -116,10 +109,7 @@ void main() {
         failure: RecoveryFailureKind.mediaCheck,
       ),
     );
-    run.fail(
-      kind: RecoveryFailureKind.mediaCheck,
-      message: '候选媒体未通过可用性检查',
-    );
+    run.fail(kind: RecoveryFailureKind.mediaCheck, message: '候选媒体未通过可用性检查');
     var retry = 0, search = 0, chooseLine = 0, chooseEpisode = 0;
     await _pump(
       tester,
@@ -191,10 +181,7 @@ void main() {
     }
 
     final first = controller.begin(resumePositionMs: 100)!;
-    first.fail(
-      kind: RecoveryFailureKind.noCandidate,
-      message: '没有可用线路',
-    );
+    first.fail(kind: RecoveryFailureKind.noCandidate, message: '没有可用线路');
     await _pump(tester, controller, onRetry: retry);
     await tester.tap(find.byKey(const ValueKey('recovery-retry')));
     await tester.tap(find.byKey(const ValueKey('recovery-retry')));

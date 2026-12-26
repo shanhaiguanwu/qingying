@@ -7,14 +7,11 @@ import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:media_kit_video/media_kit_video.dart';
 import 'package:qingying/app_state.dart';
 import 'package:qingying/data/library_store.dart';
 import 'package:qingying/domain/models.dart';
 import 'package:qingying/platform/native_bridge.dart';
 import 'package:qingying/ui/account_page.dart';
-import 'package:qingying/ui/comments_page.dart';
-import 'package:qingying/ui/movie_page.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -48,7 +45,7 @@ void main() {
     }
   }
 
-  testWidgets('本地登录会话加密、云片库同步、评论回复和弹幕交互', (tester) async {
+  testWidgets('本地登录会话加密、云片库同步', (tester) async {
     MediaKit.ensureInitialized();
     final client = HttpClient();
     await (await client.getUrl(Uri.parse('http://10.0.2.2:18767/reset')))
@@ -125,69 +122,6 @@ void main() {
     final snapshot = await remoteState();
     expect(snapshot['history'][0]['watch_time'], 1500);
     expect(snapshot['history'][0]['player_code'], 'fixture-line');
-    await tester.pumpWidget(
-      MaterialApp(
-        key: UniqueKey(),
-        home: CommentsPage(app: state, filmId: '55', title: '本地测试影片'),
-      ),
-    );
-    await until(tester, () => find.text('第一条讨论').evaluate().isNotEmpty);
-    await click(tester, find.text('加载更多'));
-    await until(tester, () => find.text('第三条讨论').evaluate().isNotEmpty);
-    await tester.enterText(find.byType(TextField).last, '来自本地测试的评论');
-    await click(tester, find.widgetWithText(FilledButton, '发送').last);
-    await until(
-      tester,
-      () => find
-          .byWidgetPredicate((w) => w is Text && w.data == '来自本地测试的评论')
-          .evaluate()
-          .isNotEmpty,
-    );
-    await click(tester, find.text('回复').first);
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.enterText(find.byType(TextField).last, '本地回复内容');
-    await click(tester, find.widgetWithText(FilledButton, '发送'));
-    await until(
-      tester,
-      () => find
-          .byWidgetPredicate((w) => w is Text && w.data == '本地回复内容')
-          .evaluate()
-          .isNotEmpty,
-    );
-    await click(tester, find.byType(BackButton).first);
-    await click(tester, find.byType(PopupMenuButton<String>).first);
-    await click(tester, find.text('删除'));
-    await click(tester, find.widgetWithText(FilledButton, '确认'));
-    await until(tester, () => find.text('来自本地测试的评论').evaluate().isEmpty);
-    await tester.pumpWidget(
-      MaterialApp(
-        key: UniqueKey(),
-        home: MoviePage(app: state, initial: film),
-      ),
-    );
-    await until(tester, () => find.byType(Video).evaluate().isNotEmpty);
-    final video = tester.widget<Video>(find.byType(Video).first);
-    try {
-      await until(
-        tester,
-        () => video.controller.player.state.position.inMilliseconds > 2200,
-      );
-    } catch (_) {
-      final s = video.controller.player.state;
-      throw TestFailure(
-        '续播未推进: position=${s.position}, duration=${s.duration}, playing=${s.playing}, buffering=${s.buffering}',
-      );
-    }
-    await click(tester, find.text('开启弹幕'));
-    await until(tester, () => find.text('测试弹幕').evaluate().isNotEmpty);
-    await click(tester, find.text('发弹幕'));
-    await tester.enterText(find.byType(TextField).last, '本地发送弹幕');
-    await click(tester, find.widgetWithText(FilledButton, '发送'));
-    await until(tester, () => find.text('弹幕已发送').evaluate().isNotEmpty);
-    final requests = (await remoteState())['received'] as List;
-    expect(requests.any((r) => r['method'] == 'save_comment'), true);
-    expect(requests.any((r) => r['method'] == 'save_reply'), true);
-    expect(requests.any((r) => r['method'] == 'send_dm'), true);
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     await tester.pump(const Duration(milliseconds: 500));
     await state.signOut();

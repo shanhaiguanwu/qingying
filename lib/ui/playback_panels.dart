@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../data/source_recovery.dart';
 import '../domain/models.dart';
 import 'theme.dart';
+import 'qy_primitives.dart';
 
 typedef PlaybackSelection = (int line, int episode, bool resume);
 
@@ -114,27 +115,29 @@ Future<Object?> _openPicker({
   required bool fullscreen,
   required bool chooseSource,
 }) {
-  Widget picker(BuildContext context, {bool showTitle = true}) => Theme(
-    data: panelTheme(Theme.of(context)),
-    child: PlaybackPicker(
-      film: film,
-      line: line,
-      episode: episode,
-      chooseSource: chooseSource,
-      showTitle: showTitle,
-      onSwitchToSource: () =>
-          Navigator.of(context).pop(const _SwitchPanel(true)),
-      onSwitchToEpisodes: () =>
-          Navigator.of(context).pop(const _SwitchPanel(false)),
-      onSelected: (selection) => Navigator.of(context).pop(selection),
+  Widget picker(BuildContext context, {bool showTitle = true}) => Builder(
+    builder: (context) => Theme(
+      data: panelTheme(Theme.of(context)),
+      child: PlaybackPicker(
+        film: film,
+        line: line,
+        episode: episode,
+        chooseSource: chooseSource,
+        showTitle: showTitle,
+        onSwitchToSource: () =>
+            Navigator.of(context).pop(const _SwitchPanel(true)),
+        onSwitchToEpisodes: () =>
+            Navigator.of(context).pop(const _SwitchPanel(false)),
+        onSelected: (selection) => Navigator.of(context).pop(selection),
+      ),
     ),
   );
 
   if (!fullscreen) {
     // 路由类型放宽到 Object?，否则切换面板时弹出的标记会被运行时拒绝。
-    return showModalBottomSheet<Object?>(
+    return showQySheet<Object?>(
       context: context,
-      isScrollControlled: true,
+      scroll: false,
       builder: (context) => SafeArea(
         child: SizedBox(
           height: chooseSource ? null : MediaQuery.sizeOf(context).height * .78,
@@ -143,7 +146,7 @@ Future<Object?> _openPicker({
       ),
     );
   }
-  final darkPanel = buildTheme(Brightness.dark);
+  final darkPanel = playbackDarkTheme(context);
   return showGeneralDialog<Object?>(
     context: context,
     barrierDismissible: true,
@@ -164,18 +167,18 @@ Future<Object?> _openPicker({
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border(
-                  left: BorderSide(
-                    color: Colors.white.withValues(alpha: .12),
-                  ),
+                  left: BorderSide(color: Colors.white.withValues(alpha: .12)),
                 ),
               ),
               child: SafeArea(
                 child: Column(
                   children: [
-                    _panelHeader(
-                      context,
-                      title: chooseSource ? '播放源' : '选集',
-                      onClose: () => Navigator.of(context).pop(),
+                    Builder(
+                      builder: (context) => _panelHeader(
+                        context,
+                        title: chooseSource ? '播放源' : '选集',
+                        onClose: () => Navigator.of(context).pop(),
+                      ),
                     ),
                     Expanded(child: picker(context, showTitle: false)),
                   ],
@@ -197,21 +200,26 @@ Future<Object?> _openPicker({
   );
 }
 
-/// 面板里的选项统一用胶囊：未选是半透明底，选中用主色，不显示对勾。
 ThemeData panelTheme(ThemeData base) {
-  final scheme = base.colorScheme;
+  final t =
+      base.extension<QyTokens>() ??
+      (base.brightness == Brightness.dark ? QyTokens.dark : QyTokens.light);
   return base.copyWith(
     chipTheme: base.chipTheme.copyWith(
-      shape: const StadiumBorder(),
-      side: BorderSide(color: scheme.onSurface.withValues(alpha: .16)),
-      backgroundColor: scheme.onSurface.withValues(alpha: .06),
-      selectedColor: scheme.primary,
-      labelStyle: TextStyle(color: scheme.onSurface),
-      secondaryLabelStyle: TextStyle(
-        color: scheme.onPrimary,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => BorderSide(
+          color: states.contains(WidgetState.selected) ? t.brand : t.border,
+        ),
+      ),
+      backgroundColor: t.card,
+      selectedColor: t.brandSoft,
+      labelStyle: base.textTheme.labelLarge?.copyWith(color: t.foreground),
+      secondaryLabelStyle: base.textTheme.labelLarge?.copyWith(
+        color: t.brand,
         fontWeight: FontWeight.w600,
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       showCheckmark: false,
     ),
   );
@@ -231,9 +239,8 @@ Widget _panelHeader(
         Expanded(
           child: Text(
             title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         IconButton(
@@ -242,7 +249,9 @@ Widget _panelHeader(
           icon: const Icon(Icons.close_rounded, size: 20),
           style: IconButton.styleFrom(
             backgroundColor: scheme.onSurface.withValues(alpha: .08),
-            shape: const CircleBorder(),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
         ),
       ],
@@ -288,7 +297,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: _panelPill(
+              child: _panelButton(
                 tooltip: '切换选集',
                 icon: Icons.grid_view_rounded,
                 label: '选集',
@@ -301,8 +310,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
     );
   }
 
-  /// 面板里的操作按钮：图标加文字的胶囊，与标题左对齐。
-  Widget _panelPill({
+  Widget _panelButton({
     required String tooltip,
     required IconData icon,
     required String label,
@@ -318,10 +326,11 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
         style: TextButton.styleFrom(
           foregroundColor: scheme.onSurface,
           backgroundColor: scheme.onSurface.withValues(alpha: .08),
-          shape: const StadiumBorder(),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          minimumSize: const Size(48, 36),
-          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          minimumSize: const Size(48, 44),
+          textStyle: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
         ),
       ),
     );
@@ -359,9 +368,8 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
                 '当前线路',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             );
           }
@@ -371,6 +379,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
           return ChoiceChip(
             key: ValueKey('player-source-$line'),
             selected: line == widget.line,
+            visualDensity: VisualDensity.standard,
             label: SizedBox(
               width: double.infinity,
               child: Row(
@@ -409,9 +418,8 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               alignment: Alignment.centerLeft,
               child: Text(
                 '选集',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
           ),
@@ -425,13 +433,13 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               runSpacing: 8,
               children: [
                 if (active > 0)
-                  _panelPill(
+                  _panelButton(
                     tooltip: '上一集',
                     icon: Icons.skip_previous_rounded,
                     label: '上一集',
                     onPressed: () => widget.onSelected(episodes[active - 1]),
                   ),
-                _panelPill(
+                _panelButton(
                   tooltip: reversed ? '倒序' : '正序',
                   icon: reversed
                       ? Icons.arrow_upward_rounded
@@ -440,7 +448,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                   onPressed: () => setState(() => reversed = !reversed),
                 ),
                 if (widget.onSwitchToSource != null)
-                  _panelPill(
+                  _panelButton(
                     tooltip: '切换播放源',
                     icon: Icons.swap_horiz_rounded,
                     label: '播放源',
@@ -463,10 +471,11 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               final label =
                   widget.film.lines[choice.$1].episodes[choice.$2].name;
               return SizedBox(
-                height: 50,
+                height: 52,
                 child: ChoiceChip(
                   key: ValueKey('player-episode-$episode'),
                   selected: selected,
+                  visualDensity: VisualDensity.standard,
                   showCheckmark: false,
                   label: SizedBox(
                     width: double.infinity,

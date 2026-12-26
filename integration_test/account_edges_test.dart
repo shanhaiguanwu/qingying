@@ -10,7 +10,6 @@ import 'package:qingying/data/library_store.dart';
 import 'package:qingying/domain/models.dart';
 import 'package:qingying/platform/native_bridge.dart';
 import 'package:qingying/ui/account_page.dart';
-import 'package:qingying/ui/comments_page.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +39,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
-  testWidgets('本地注册、资料编辑、改密校验、失败草稿重试与举报', (tester) async {
+  testWidgets('本地注册、资料编辑、改密校验', (tester) async {
     await fixture('reset');
     await NativeBridge.clearSession();
     SharedPreferences.setMockInitialValues({});
@@ -104,43 +103,6 @@ void main() {
     await until(tester, () => !state.hasAccount);
     expect(await NativeBridge.readSession(), isNull);
     await state.signIn('fixture-user', 'replacement-password');
-    await tester.pumpWidget(
-      MaterialApp(
-        key: UniqueKey(),
-        home: CommentsPage(app: state, filmId: '55', title: '异常验收'),
-      ),
-    );
-    await until(tester, () => find.text('第一条讨论').evaluate().isNotEmpty);
-    await fixture('fail-next?method=save_comment');
-    await tester.enterText(find.byType(TextField), '失败后仍保留的草稿');
-    await click(tester, find.widgetWithText(FilledButton, '发送'));
-    await until(
-      tester,
-      () => find.widgetWithText(FilledButton, '发送').evaluate().isNotEmpty,
-    );
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      '失败后仍保留的草稿',
-    );
-    await click(tester, find.widgetWithText(FilledButton, '发送'));
-    await until(
-      tester,
-      () => find
-          .byWidgetPredicate((w) => w is Text && w.data == '失败后仍保留的草稿')
-          .evaluate()
-          .isNotEmpty,
-    );
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      isEmpty,
-    );
-    await click(tester, find.byType(PopupMenuButton<String>).first);
-    await click(tester, find.text('举报'));
-    await click(tester, find.widgetWithText(FilledButton, '确认'));
-    await until(tester, () => find.text('已提交举报').evaluate().isNotEmpty);
-    final received = (await fixture('state'))['received'] as List;
-    expect(received.where((v) => v['method'] == 'save_comment'), hasLength(2));
-    expect(received.any((v) => v['method'] == 'report_comment'), true);
     await state.signOut();
     await tester.pumpWidget(const SizedBox());
   }, timeout: const Timeout(Duration(minutes: 2)));

@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -21,7 +24,14 @@ class _LayoutPlayer implements Player {
   Future<void> setRate(double value) async => rates.add(value);
 
   @override
-  final PlayerState state;
+  PlayerState state;
+  final volumes = <double>[];
+  @override
+  Future<void> setVolume(double value) async {
+    volumes.add(value);
+    state = PlayerState(volume: value);
+  }
+
   @override
   final stream = _LayoutStreams();
   @override
@@ -64,9 +74,6 @@ void main() {
     double scale = 1,
     VoidCallback? onFull,
     VoidCallback? onNext,
-    bool danmakuEnabled = true,
-    VoidCallback? onToggleDanmaku,
-    VoidCallback? onSendDanmaku,
     VoidCallback? onChooseQuality,
     VoidCallback? onChooseRenderProfile,
     String? qualityLabel,
@@ -103,10 +110,6 @@ void main() {
                 onSleep: () {},
                 onCast: () {},
                 onSkipSegments: () {},
-                danmakuEnabled: danmakuEnabled,
-                onToggleDanmaku: onToggleDanmaku ?? () {},
-                onDanmakuSettings: () {},
-                onSendDanmaku: onSendDanmaku ?? () {},
                 onChooseQuality: onChooseQuality,
                 onChooseRenderProfile: onChooseRenderProfile,
                 qualityLabel: qualityLabel,
@@ -123,6 +126,22 @@ void main() {
     await tester.pump();
   }
 
+  if (Platform.isWindows) {
+    testWidgets('桌面 M 静音并恢复原音量，锁定阻止快捷键', (tester) async {
+      final presentation = PlaybackPresentation();
+      final player = _LayoutPlayer(state: PlayerState(volume: 36));
+      await show(tester, presentation, fullscreen: true, player: player);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      expect(player.volumes, [0, 36]);
+      presentation.lock(true);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      expect(player.volumes, [0, 36]);
+      await tester.pumpWidget(const SizedBox());
+      presentation.dispose();
+    });
+  }
   testWidgets('非全屏只显示底部播放、进度和全屏入口', (tester) async {
     final presentation = PlaybackPresentation();
     var entered = false;
@@ -190,10 +209,11 @@ void main() {
         );
       }
     }
+    expect(find.textContaining('弹幕'), findsNothing);
+    expect(find.textContaining('说点什么'), findsNothing);
     final actions = [
       find.byTooltip('暂停播放'),
       find.byTooltip('下一集'),
-      find.byKey(const ValueKey('player-danmaku-bar')),
       find.byTooltip('跳过片头片尾'),
       find.byTooltip('播放器倍速'),
       find.byTooltip('切换播放源'),
@@ -210,47 +230,6 @@ void main() {
     await tester.tap(find.byTooltip('下一集'));
     await tester.pump(const Duration(milliseconds: 350));
     expect(next, 1);
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    presentation.dispose();
-  });
-
-  testWidgets('关闭弹幕后收起设置和输入，开启后恢复弹性输入区域且右侧操作不移位', (tester) async {
-    final presentation = PlaybackPresentation();
-    var enabled = false;
-    var sent = 0;
-    await show(
-      tester,
-      presentation,
-      fullscreen: true,
-      danmakuEnabled: enabled,
-      onToggleDanmaku: () => enabled = true,
-    );
-    final skip = tester.getRect(find.byTooltip('跳过片头片尾'));
-    expect(find.byTooltip('弹幕设置'), findsNothing);
-    expect(find.byKey(const ValueKey('player-danmaku-entry')), findsNothing);
-    await tester.tap(find.byTooltip('开启弹幕'));
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(enabled, isTrue);
-    await show(
-      tester,
-      presentation,
-      fullscreen: true,
-      danmakuEnabled: enabled,
-      onSendDanmaku: () => sent++,
-    );
-    final settings = tester.getRect(find.byTooltip('弹幕设置'));
-    final entry = tester.getRect(
-      find.byKey(const ValueKey('player-danmaku-entry')),
-    );
-    final placeholder = tester.getRect(find.text('说点什么吧...'));
-    expect(entry.left, greaterThanOrEqualTo(settings.right));
-    expect(entry.right, lessThanOrEqualTo(skip.left));
-    expect(placeholder.left - entry.left, closeTo(16, .01));
-    expect(tester.getRect(find.byTooltip('跳过片头片尾')), skip);
-    await tester.tap(find.byKey(const ValueKey('player-danmaku-entry')));
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(sent, 1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     presentation.dispose();

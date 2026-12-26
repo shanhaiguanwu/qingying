@@ -450,7 +450,7 @@ void main() {
     });
     provider().client.httpClientAdapter = adapter;
     await expectLater(
-      app.social!.publishComment('1', '测试'),
+      app.social!.collect('1', true),
       throwsA(isA<DioException>()),
     );
     await app.setSource(

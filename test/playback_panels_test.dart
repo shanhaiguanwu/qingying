@@ -72,6 +72,14 @@ void main() {
   testWidgets('浅色应用中的全屏选集和换线面板均使用深色背景', (tester) async {
     for (final chooseSource in [true, false]) {
       await open(tester, chooseSource: chooseSource, light: true);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('player-right-panel'))).width,
+        360,
+      );
+      expect(
+        Theme.of(tester.element(find.byType(ChoiceChip).first)).brightness,
+        Brightness.dark,
+      );
       final material = tester.widget<Material>(
         find
             .descendant(

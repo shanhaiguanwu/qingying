@@ -52,23 +52,20 @@ List<Color> posterTones(String title, Brightness brightness) {
 
 ThemeData buildTheme(Brightness brightness) {
   final light = brightness == Brightness.light;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: brand,
-    brightness: brightness,
-  ).copyWith(
-    primary: light ? brand : const Color(0xFF8FB2FF),
-    surface: light ? Colors.white : const Color(0xFF16181D),
-  );
+  final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: brightness)
+      .copyWith(
+        primary: light ? brand : const Color(0xFF8FB2FF),
+        surface: light ? Colors.white : const Color(0xFF16181D),
+      );
   final outline = scheme.outlineVariant;
-  final background = light
-      ? const Color(0xFFF3F4F6)
-      : const Color(0xFF0D0F13);
+  final background = light ? const Color(0xFFF3F4F6) : const Color(0xFF0D0F13);
   final field = OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
     borderSide: BorderSide(color: outline),
   );
   return ThemeData(
     useMaterial3: true,
+    extensions: [light ? QyTokens.light : QyTokens.dark],
     brightness: brightness,
     colorScheme: scheme,
     scaffoldBackgroundColor: background,
@@ -124,5 +121,184 @@ ThemeData buildTheme(Brightness brightness) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     dividerTheme: DividerThemeData(color: outline, space: 1, thickness: 1),
+  );
+}
+
+@immutable
+class QyTokens extends ThemeExtension<QyTokens> {
+  static const double radiusSm = 6,
+      radiusMd = 8,
+      radiusLg = 12,
+      radiusSheet = 14;
+  final Color background,
+      card,
+      muted,
+      mutedForeground,
+      foreground,
+      border,
+      accent,
+      brand,
+      brandSoft,
+      brandBorder,
+      okBg,
+      okFg,
+      okBorder,
+      warnBg,
+      warnFg,
+      warnBorder,
+      dangerBg,
+      dangerFg,
+      dangerBorder;
+  const QyTokens({
+    required this.background,
+    required this.card,
+    required this.muted,
+    required this.mutedForeground,
+    required this.foreground,
+    required this.border,
+    required this.accent,
+    required this.brand,
+    required this.brandSoft,
+    required this.brandBorder,
+    required this.okBg,
+    required this.okFg,
+    required this.okBorder,
+    required this.warnBg,
+    required this.warnFg,
+    required this.warnBorder,
+    required this.dangerBg,
+    required this.dangerFg,
+    required this.dangerBorder,
+  });
+  static const light = QyTokens(
+    background: Color(0xfffafafa),
+    card: Color(0xffffffff),
+    muted: Color(0xfff4f4f5),
+    mutedForeground: Color(0xff52525b),
+    foreground: Color(0xff09090b),
+    border: Color(0xffe4e4e7),
+    accent: Color(0xffe4e4e7),
+    brand: Color(0xff2558c4),
+    brandSoft: Color(0xffeff6ff),
+    brandBorder: Color(0xffbfdbfe),
+    okBg: Color(0xffecfdf5),
+    okFg: Color(0xff065f46),
+    okBorder: Color(0xffa7f3d0),
+    warnBg: Color(0xfffffbeb),
+    warnFg: Color(0xff92400e),
+    warnBorder: Color(0xfffde68a),
+    dangerBg: Color(0xfffef2f2),
+    dangerFg: Color(0xff991b1b),
+    dangerBorder: Color(0xfffecaca),
+  );
+  static const dark = QyTokens(
+    background: Color(0xff09090b),
+    card: Color(0xff18181b),
+    muted: Color(0xff27272a),
+    mutedForeground: Color(0xffa1a1aa),
+    foreground: Color(0xfffafafa),
+    border: Color(0xff3f3f46),
+    accent: Color(0xff3f3f46),
+    brand: Color(0xff93b4ff),
+    brandSoft: Color(0xff172554),
+    brandBorder: Color(0xff1e40af),
+    okBg: Color(0xff052e25),
+    okFg: Color(0xff6ee7b7),
+    okBorder: Color(0xff065f46),
+    warnBg: Color(0xff392208),
+    warnFg: Color(0xfffcd34d),
+    warnBorder: Color(0xff854d0e),
+    dangerBg: Color(0xff450a0a),
+    dangerFg: Color(0xfffca5a5),
+    dangerBorder: Color(0xff991b1b),
+  );
+  static QyTokens of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<QyTokens>() ??
+        (theme.brightness == Brightness.dark ? dark : light);
+  }
+
+  @override
+  QyTokens copyWith({
+    Color? background,
+    Color? card,
+    Color? muted,
+    Color? mutedForeground,
+    Color? foreground,
+    Color? border,
+    Color? accent,
+    Color? brand,
+    Color? brandSoft,
+    Color? brandBorder,
+    Color? okBg,
+    Color? okFg,
+    Color? okBorder,
+    Color? warnBg,
+    Color? warnFg,
+    Color? warnBorder,
+    Color? dangerBg,
+    Color? dangerFg,
+    Color? dangerBorder,
+  }) => QyTokens(
+    background: background ?? this.background,
+    card: card ?? this.card,
+    muted: muted ?? this.muted,
+    mutedForeground: mutedForeground ?? this.mutedForeground,
+    foreground: foreground ?? this.foreground,
+    border: border ?? this.border,
+    accent: accent ?? this.accent,
+    brand: brand ?? this.brand,
+    brandSoft: brandSoft ?? this.brandSoft,
+    brandBorder: brandBorder ?? this.brandBorder,
+    okBg: okBg ?? this.okBg,
+    okFg: okFg ?? this.okFg,
+    okBorder: okBorder ?? this.okBorder,
+    warnBg: warnBg ?? this.warnBg,
+    warnFg: warnFg ?? this.warnFg,
+    warnBorder: warnBorder ?? this.warnBorder,
+    dangerBg: dangerBg ?? this.dangerBg,
+    dangerFg: dangerFg ?? this.dangerFg,
+    dangerBorder: dangerBorder ?? this.dangerBorder,
+  );
+  @override
+  QyTokens lerp(QyTokens? other, double t) {
+    if (other == null) return this;
+    return QyTokens(
+      background: Color.lerp(background, other.background, t)!,
+      card: Color.lerp(card, other.card, t)!,
+      muted: Color.lerp(muted, other.muted, t)!,
+      mutedForeground: Color.lerp(mutedForeground, other.mutedForeground, t)!,
+      foreground: Color.lerp(foreground, other.foreground, t)!,
+      border: Color.lerp(border, other.border, t)!,
+      accent: Color.lerp(accent, other.accent, t)!,
+      brand: Color.lerp(brand, other.brand, t)!,
+      brandSoft: Color.lerp(brandSoft, other.brandSoft, t)!,
+      brandBorder: Color.lerp(brandBorder, other.brandBorder, t)!,
+      okBg: Color.lerp(okBg, other.okBg, t)!,
+      okFg: Color.lerp(okFg, other.okFg, t)!,
+      okBorder: Color.lerp(okBorder, other.okBorder, t)!,
+      warnBg: Color.lerp(warnBg, other.warnBg, t)!,
+      warnFg: Color.lerp(warnFg, other.warnFg, t)!,
+      warnBorder: Color.lerp(warnBorder, other.warnBorder, t)!,
+      dangerBg: Color.lerp(dangerBg, other.dangerBg, t)!,
+      dangerFg: Color.lerp(dangerFg, other.dangerFg, t)!,
+      dangerBorder: Color.lerp(dangerBorder, other.dangerBorder, t)!,
+    );
+  }
+}
+
+/// 全屏层独立使用暗色，同时沿用应用配置的字体。
+ThemeData playbackDarkTheme(BuildContext context) {
+  final base = Theme.of(context);
+  final dark = buildTheme(Brightness.dark);
+  return dark.copyWith(
+    textTheme: dark.textTheme.apply(
+      fontFamily: base.textTheme.bodyMedium?.fontFamily,
+    ),
+    colorScheme: dark.colorScheme.copyWith(
+      surface: QyTokens.dark.card,
+      onSurface: QyTokens.dark.foreground,
+      outlineVariant: QyTokens.dark.border,
+    ),
   );
 }

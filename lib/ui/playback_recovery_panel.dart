@@ -1,3 +1,6 @@
+import 'qy_primitives.dart';
+import 'theme.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -51,10 +54,8 @@ class _PlaybackRecoveryPanelState extends State<PlaybackRecoveryPanel> {
   @override
   Widget build(BuildContext context) {
     final snapshot = widget.snapshot;
-    final scheme = Theme.of(context).colorScheme;
-    final dark = widget.fullscreen || Theme.of(context).brightness == Brightness.dark;
-    final foreground = dark ? Colors.white : scheme.onSurface;
-    final muted = foreground.withValues(alpha: .72);
+    final t = widget.fullscreen ? QyTokens.dark : QyTokens.of(context);
+    final muted = t.mutedForeground;
     final active = snapshot.isActive;
     final succeeded = snapshot.phase == RecoveryPhase.succeeded;
     final cancelled = snapshot.phase == RecoveryPhase.cancelled;
@@ -66,26 +67,20 @@ class _PlaybackRecoveryPanelState extends State<PlaybackRecoveryPanel> {
         : failed
         ? '恢复失败'
         : '正在恢复播放';
-    final accent = succeeded
-        ? Colors.greenAccent
+    final tone = succeeded
+        ? QyTone.ok
+        : cancelled
+        ? QyTone.warn
         : failed
-        ? Colors.orangeAccent
-        : Colors.lightBlueAccent;
-    final background = widget.fullscreen
-        ? Colors.black.withValues(alpha: .86)
-        : failed
-        ? scheme.errorContainer
-        : scheme.surfaceContainerHigh;
-    final panelForeground = widget.fullscreen ? Colors.white : foreground;
-
-    return Card(
-      key: const ValueKey('playback-recovery-panel'),
-      color: background,
-      elevation: widget.fullscreen ? 8 : 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: EdgeInsets.all(widget.fullscreen ? 10 : 14),
+        ? QyTone.destructive
+        : QyTone.brand;
+    final accent = tone.colors(t).$2;
+    final panelForeground = t.foreground;
+    return Theme(
+      data: widget.fullscreen ? playbackDarkTheme(context) : Theme.of(context),
+      child: QyAlert(
+        key: const ValueKey('playback-recovery-panel'),
+        tone: tone,
         child: DefaultTextStyle(
           style: TextStyle(color: panelForeground, fontSize: 13),
           child: Column(
@@ -214,9 +209,8 @@ class _PlaybackRecoveryPanelState extends State<PlaybackRecoveryPanel> {
                       onPressed: () {
                         final text = recoveryDiagnostics(snapshot);
                         Clipboard.setData(ClipboardData(text: text));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('已复制恢复诊断')),
-                        );
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text('已复制恢复诊断')));
                       },
                       child: const Text('复制诊断'),
                     ),

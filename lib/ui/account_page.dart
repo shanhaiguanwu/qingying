@@ -271,7 +271,7 @@ class _AccountPageState extends State<AccountPage> {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    register ? '创建原片源账号' : '登录后同步片库与参与讨论',
+                    register ? '创建原片源账号' : '登录后同步收藏与观看历史',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),

@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../domain/models.dart';
-import '../domain/social.dart';
 import 'catalog.dart';
 import 'original_catalog.dart';
 
@@ -12,8 +11,6 @@ class SocialApi {
   const SocialApi(this.provider);
   static String passwordDigest(String password) =>
       md5.convert(utf8.encode(password)).toString();
-  static String groupKey(String filmId, int episode) =>
-      md5.convert(utf8.encode('$filmId:$episode')).toString().substring(12, 32);
   Future<Map<String, dynamic>> login(
     String account,
     String password, {
@@ -47,81 +44,6 @@ class SocialApi {
     await provider.request('change_password', {
       'old_password': passwordDigest(oldPassword),
       'new_password': passwordDigest(newPassword),
-    });
-  }
-
-  Future<CommentPage> comments(
-    String filmId, {
-    int page = 1,
-    String? parent,
-  }) async {
-    final d = await provider.request(
-      parent == null ? 'comment_list' : 'reply_list',
-      {parent == null ? 'vid' : 'pid': int.parse(parent ?? filmId), 'pg': page},
-    );
-    if (d['data'] is! List) throw const FormatException('评论列表格式不正确');
-    final rows = (d['data'] as List)
-        .whereType<Map>()
-        .map((v) => FilmComment.fromJson(Map<String, dynamic>.from(v)))
-        .toList();
-    final total = int.tryParse(d['total'].toString());
-    final limit = int.tryParse(d['limit'].toString()) ?? 20;
-    return CommentPage(
-      rows,
-      page,
-      total != null ? page * limit < total : rows.length >= limit,
-    );
-  }
-
-  Future<void> publishComment(
-    String filmId,
-    String text, {
-    String? parent,
-  }) async {
-    await provider.request(parent == null ? 'save_comment' : 'save_reply', {
-      'vid': int.parse(filmId),
-      if (parent != null) 'pid': int.parse(parent),
-      'content': text,
-    });
-  }
-
-  Future<void> deleteComment(String id) async {
-    await provider.request('delete_comment', {'comment_id': int.parse(id)});
-  }
-
-  Future<void> reportComment(String id) async {
-    await provider.request('report_comment', {'comment_id': int.parse(id)});
-  }
-
-  Future<List<DanmakuItem>> danmaku(String filmId, int episode) async {
-    final d = await provider.request('dm_list', {
-      'group_key': groupKey(filmId, episode),
-    });
-    if (d['data'] is! List) throw const FormatException('弹幕列表格式不正确');
-    return (d['data'] as List)
-        .whereType<Map>()
-        .map((v) => DanmakuItem.fromJson(Map<String, dynamic>.from(v)))
-        .where((v) => v.text.isNotEmpty && v.seconds >= 0 && v.seconds.isFinite)
-        .take(10000)
-        .toList()
-      ..sort((a, b) => a.seconds.compareTo(b.seconds));
-  }
-
-  Future<void> sendDanmaku(
-    String filmId,
-    int episode,
-    double seconds,
-    String text,
-    int color,
-  ) async {
-    await provider.request('send_dm', {
-      'vid': int.parse(filmId),
-      'sindex': episode,
-      'v_time': seconds.toStringAsFixed(3),
-      'content': text,
-      'group_key': groupKey(filmId, episode),
-      'color':
-          'rgb(${(color >> 16) & 255},${(color >> 8) & 255},${color & 255})',
     });
   }
 

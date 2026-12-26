@@ -54,6 +54,8 @@ class PlaybackPresentation extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
+const playbackRates = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
+
 class PlayerControls extends StatefulWidget {
   final Player player;
   final PlaybackPresentation presentation;
@@ -66,12 +68,10 @@ class PlayerControls extends StatefulWidget {
       onCast,
       onSkipSegments,
       onMarkAd;
-  final VoidCallback? onChooseSource, onToggleDanmaku, onDanmakuSettings;
-  final VoidCallback? onSendDanmaku;
+  final VoidCallback? onChooseSource;
   final VoidCallback? onChooseQuality, onChooseRenderProfile;
   final String? qualityLabel, renderProfileLabel;
   final bool switchingQuality;
-  final bool danmakuEnabled;
   final ValueChanged<Duration> onSeek;
   final ValueChanged<bool> onPlaying;
   const PlayerControls({
@@ -91,15 +91,11 @@ class PlayerControls extends StatefulWidget {
     this.onSkipSegments,
     this.onMarkAd,
     this.onChooseSource,
-    this.onToggleDanmaku,
-    this.onDanmakuSettings,
-    this.onSendDanmaku,
     this.onChooseQuality,
     this.onChooseRenderProfile,
     this.qualityLabel,
     this.renderProfileLabel,
     this.switchingQuality = false,
-    this.danmakuEnabled = false,
     this.allowSeeking = true,
   });
   @override
@@ -107,6 +103,7 @@ class PlayerControls extends StatefulWidget {
 }
 
 class _PlayerControlsState extends State<PlayerControls> {
+  double _lastVolume = 100;
   final subscriptions = <StreamSubscription>[];
   Timer? hideTimer, hintTimer;
   bool visible = true, holding = false, sliderActive = false;
@@ -302,7 +299,11 @@ class _PlayerControlsState extends State<PlayerControls> {
               return KeyEventResult.ignored;
             }
             final key = event.logicalKey;
-            if (key == LogicalKeyboardKey.space) {
+            if (key == LogicalKeyboardKey.keyM) {
+              final volume = widget.player.state.volume;
+              if (volume > 0) _lastVolume = volume;
+              widget.player.setVolume(volume > 0 ? 0 : _lastVolume);
+            } else if (key == LogicalKeyboardKey.space) {
               _togglePlaying();
             } else if (key == LogicalKeyboardKey.keyF) {
               widget.onFullscreen();
@@ -412,7 +413,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                       left: 8,
                       right: 8,
                       child: Theme(
-                        data: buildTheme(Brightness.dark),
+                        data: playbackDarkTheme(context),
                         child: _topBar(),
                       ),
                     ),
@@ -456,7 +457,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                       right: 8,
                       bottom: 0,
                       child: Theme(
-                        data: buildTheme(Brightness.dark),
+                        data: playbackDarkTheme(context),
                         child: widget.fullscreen
                             ? _fullBottomBar(constraints.maxWidth - 16)
                             : _compactBottomBar(),
@@ -478,7 +479,7 @@ class _PlayerControlsState extends State<PlayerControls> {
         color: temporarySpeed
             ? Colors.black.withValues(alpha: .22)
             : Colors.black.withValues(alpha: .72),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Padding(
         padding: temporarySpeed
@@ -500,22 +501,28 @@ class _PlayerControlsState extends State<PlayerControls> {
         disabledColor: Colors.white38,
         icon: Icon(icon),
         iconSize: 22,
-        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         style: IconButton.styleFrom(
           backgroundColor: _glass,
-          shape: const CircleBorder(),
+          shape: _shape,
+          side: _edge,
         ),
       );
 
-  /// 按钮和标签共用的半透明底，模拟毛玻璃而不做真实模糊。
-  Color get _glass => Colors.white.withValues(alpha: .14);
-
-  /// 弹出菜单按钮没有 style，只能自己包一层同样大小的圆底。
-  Widget _capsuleIcon(IconData icon) => Container(
+  Color get _glass => const Color(0xc209090b);
+  static const _edge = BorderSide(color: Color(0x24ffffff));
+  static final _shape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(8),
+  );
+  Widget _menuIcon(IconData icon) => Container(
     width: 40,
     height: 40,
     alignment: Alignment.center,
-    decoration: BoxDecoration(color: _glass, shape: BoxShape.circle),
+    decoration: BoxDecoration(
+      color: _glass,
+      border: Border.fromBorderSide(_edge),
+      borderRadius: BorderRadius.circular(8),
+    ),
     child: Icon(icon, size: 22, color: Colors.white),
   );
 
@@ -539,7 +546,7 @@ class _PlayerControlsState extends State<PlayerControls> {
     itemBuilder: (_) => VideoFitMode.values
         .map((mode) => PopupMenuItem(value: mode, child: Text(mode.label)))
         .toList(),
-    icon: _capsuleIcon(Icons.aspect_ratio_rounded),
+    icon: _menuIcon(Icons.aspect_ratio_rounded),
     padding: EdgeInsets.zero,
   );
 
@@ -553,20 +560,17 @@ class _PlayerControlsState extends State<PlayerControls> {
       widget.player.setRate(value);
       _show();
     },
-    itemBuilder: (_) => [
-      .5,
-      .75,
-      1.0,
-      1.25,
-      1.5,
-      2.0,
-      3.0,
-    ].map((rate) => PopupMenuItem(value: rate, child: Text('$rate×'))).toList(),
+    itemBuilder: (_) => playbackRates
+        .map((rate) => PopupMenuItem(value: rate, child: Text('$rate×')))
+        .toList(),
     child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      alignment: Alignment.center,
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: _glass,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.fromBorderSide(_edge),
       ),
       child: const Text(
         '倍速',
@@ -585,11 +589,16 @@ class _PlayerControlsState extends State<PlayerControls> {
         style: TextButton.styleFrom(
           foregroundColor: Colors.white,
           disabledForegroundColor: Colors.white38,
-          minimumSize: const Size(48, 38),
+          minimumSize: const Size(48, 44),
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          textStyle: TextStyle(
+            fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
           backgroundColor: _glass,
-          shape: const StadiumBorder(),
+          shape: _shape,
+          side: _edge,
         ),
         child: Tooltip(message: tooltip, child: Text(label)),
       );
@@ -597,6 +606,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   Widget _topBar() => Row(
     children: [
       _icon('退出全屏播放', Icons.arrow_back_rounded, widget.onFullscreen),
+      const SizedBox(width: 8),
       Expanded(
         child: Text(
           widget.title,
@@ -622,7 +632,7 @@ class _PlayerControlsState extends State<PlayerControls> {
 
   Widget _progress({bool full = false}) {
     // 没有圆形滑块，拖动时把轨道加粗当作反馈。
-    final trackHeight = sliderActive ? 7.0 : 5.0;
+    final trackHeight = sliderActive ? 6.0 : 4.0;
     // 时长未知时没有比例可算，缓冲段一律不画，否则会显示成整条。
     final known = duration.inMilliseconds > 0;
     final total = known ? duration.inMilliseconds : 1;
@@ -638,7 +648,7 @@ class _PlayerControlsState extends State<PlayerControls> {
         if (full) const SizedBox(width: 16),
         Expanded(
           child: SizedBox(
-            height: 26,
+            height: 44,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -752,7 +762,7 @@ class _PlayerControlsState extends State<PlayerControls> {
 
   Widget _compactBottomBar() => SizedBox(
     key: const ValueKey('player-compact-bar'),
-    height: 40,
+    height: 48,
     child: Row(
       children: [
         _playButton(),
@@ -763,53 +773,11 @@ class _PlayerControlsState extends State<PlayerControls> {
     ),
   );
 
-  Widget _danmakuBar() => Row(
-    key: const ValueKey('player-danmaku-bar'),
-    children: [
-      _icon(
-        widget.danmakuEnabled ? '关闭弹幕' : '开启弹幕',
-        widget.danmakuEnabled
-            ? Icons.subtitles_rounded
-            : Icons.subtitles_off_rounded,
-        widget.onToggleDanmaku,
-      ),
-      if (widget.danmakuEnabled) ...[
-        _icon('弹幕设置', Icons.tune_rounded, widget.onDanmakuSettings),
-        Expanded(
-          child: TextButton(
-            key: const ValueKey('player-danmaku-entry'),
-            onPressed: widget.onSendDanmaku,
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white70,
-              disabledForegroundColor: Colors.white38,
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              textStyle: const TextStyle(fontSize: 12),
-              backgroundColor: _glass,
-              shape: const StadiumBorder(),
-            ),
-            child: const Tooltip(
-              message: '发弹幕',
-              child: Text(
-                '说点什么吧...',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ),
-      ] else
-        const Spacer(),
-    ],
-  );
-
   Widget _fullBottomBar(double width) {
-    // Keep the recovered row order on narrow landscape windows, too. Scrolling
-    // is only a fallback when the minimum usable controls cannot fit.
     final baseMinimum =
-        560 +
-        (widget.onChooseQuality != null ? 76 : 0) +
-        (widget.onChooseRenderProfile != null ? 68 : 0);
+        460 +
+        (widget.onChooseQuality != null ? 80 : 0) +
+        (widget.onChooseRenderProfile != null ? 80 : 0);
     final minimumWidth =
         baseMinimum * MediaQuery.textScalerOf(context).scale(1);
     final rowWidth = width.clamp(minimumWidth, double.infinity);
@@ -823,18 +791,16 @@ class _PlayerControlsState extends State<PlayerControls> {
           scrollDirection: Axis.horizontal,
           child: SizedBox(
             width: rowWidth,
-            height: 40,
+            height: 48,
             child: Row(
               key: const ValueKey('player-full-actions'),
+              spacing: 4,
               children: [
                 _playButton(),
                 _icon('下一集', Icons.skip_next_rounded, widget.onNext),
-                if (widget.onToggleDanmaku != null)
-                  Expanded(child: _danmakuBar())
-                else
-                  const Spacer(),
                 _label('片头/尾', '跳过片头片尾', widget.onSkipSegments),
                 _label('标记广告', '记录当前时间为广告', widget.onMarkAd),
+                const Spacer(),
                 if (widget.onChooseQuality != null)
                   _label(
                     widget.switchingQuality

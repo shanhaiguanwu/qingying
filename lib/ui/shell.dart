@@ -1589,12 +1589,6 @@ class SettingsPage extends StatelessWidget {
             value: app.autoNext,
             onChanged: (v) => app.settings(next: v),
           ),
-          if (app.social != null)
-            SwitchListTile(
-              title: const Text('显示弹幕'),
-              value: app.danmakuEnabled,
-              onChanged: (v) => app.settings(danmaku: v),
-            ),
           ListTile(
             title: const Text('跳过片头'),
             subtitle: Text('${app.skipIntro} 秒'),
@@ -1849,7 +1843,7 @@ class _ProfileCard extends StatelessWidget {
           app.hasAccount ? app.session!.name : '登录原片源账号',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-        subtitle: const Text('云端片库 · 评论 · 弹幕'),
+        subtitle: const Text('收藏与观看历史云同步'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => Navigator.push(
           context,

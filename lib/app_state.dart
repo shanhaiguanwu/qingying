@@ -38,7 +38,6 @@ class AppState extends ChangeNotifier {
   SourceConfig? source;
   bool dark = false;
   bool autoNext = true;
-  bool danmakuEnabled = false;
   bool get autoUpdateSource => prefs.getBool('autoUpdateSource') ?? true;
   bool get filterAds => prefs.getBool('filterAds') ?? true;
   VideoRenderProfile get renderProfile =>
@@ -84,7 +83,6 @@ class AppState extends ChangeNotifier {
     adSourceMarks = AdSourceMarkStore(prefs);
     dark = prefs.getBool('dark') ?? false;
     autoNext = prefs.getBool('autoNext') ?? true;
-    danmakuEnabled = prefs.getBool('danmaku') ?? false;
     skipIntro = prefs.getInt('skipIntro') ?? 0;
     skipOutro = prefs.getInt('skipOutro') ?? 0;
     final saved = prefs.getString('source');
@@ -274,20 +272,17 @@ class AppState extends ChangeNotifier {
   Future<void> settings({
     bool? darkMode,
     bool? next,
-    bool? danmaku,
     bool? adFilter,
     int? intro,
     int? outro,
   }) async {
     dark = darkMode ?? dark;
     autoNext = next ?? autoNext;
-    danmakuEnabled = danmaku ?? danmakuEnabled;
     if (adFilter != null) await prefs.setBool('filterAds', adFilter);
     skipIntro = intro ?? skipIntro;
     skipOutro = outro ?? skipOutro;
     await prefs.setBool('dark', dark);
     await prefs.setBool('autoNext', autoNext);
-    await prefs.setBool('danmaku', danmakuEnabled);
     await prefs.setInt('skipIntro', skipIntro);
     await prefs.setInt('skipOutro', skipOutro);
     notifyListeners();
