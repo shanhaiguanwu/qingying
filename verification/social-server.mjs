@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import {createHash,createDecipheriv} from 'node:crypto';
-const key=createHash('md5').update('1786613938967^~!@#[-com.qdsj.zxt.hzjc').digest();
+const key=createHash('md5').update('1796658348939^~!@#[-com.ld.mcy.dk1').digest();
 let digest;
 let profile;
 let failNext='';

@@ -532,7 +532,7 @@ class _CloudLibraryPageState extends State<CloudLibraryPage> {
             ),
           for (final f in films)
             ListTile(
-              leading: SizedBox(width: 44, height: 64, child: Poster(f)),
+              leading: SizedBox(width: 44, height: 64, child: Poster(f, width: 44)),
               title: Text(f.title),
               subtitle: Text(f.remarks),
               trailing: widget.history
