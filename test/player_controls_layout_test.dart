@@ -45,6 +45,8 @@ class _LayoutStreams implements PlayerStream {
   @override
   Stream<Duration> get position => const Stream.empty();
   @override
+  Stream<Duration> get buffer => const Stream.empty();
+  @override
   Stream<Duration> get duration => const Stream.empty();
   @override
   Stream<bool> get playing => const Stream.empty();
@@ -130,6 +132,66 @@ void main() {
     );
     await tester.pump();
   }
+
+  final mini = find.byKey(const ValueKey('fullscreen_mini_progress'));
+  double opacity(WidgetTester tester) =>
+      tester.widget<AnimatedOpacity>(mini).opacity;
+  testWidgets('全屏观看时底边通栏显示只读进度，点击底边唤起主控件', (tester) async {
+    final presentation = PlaybackPresentation();
+    await show(
+      tester,
+      presentation,
+      fullscreen: true,
+      player: _LayoutPlayer(
+        state: PlayerState(
+          position: const Duration(seconds: 25),
+          buffer: const Duration(seconds: 70),
+          duration: const Duration(seconds: 100),
+        ),
+      ),
+    );
+    expect(opacity(tester), 0);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(opacity(tester), 1);
+    expect(find.byKey(const ValueKey('player-progress')), findsNothing);
+    final rect = tester.getRect(mini);
+    final surface = tester.getRect(
+      find.byKey(const ValueKey('player-gesture-surface')),
+    );
+    expect(
+      rect,
+      Rect.fromLTWH(surface.left, surface.bottom - 3, surface.width, 3),
+    );
+    for (final entry in {
+      'fullscreen_mini_buffer': .7,
+      'fullscreen_mini_played': .25,
+    }.entries) {
+      expect(
+        tester
+            .widget<FractionallySizedBox>(find.byKey(ValueKey(entry.key)))
+            .widthFactor,
+        entry.value,
+      );
+    }
+    expect(mini.hitTestable(), findsNothing);
+    await tester.tapAt(rect.center);
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(opacity(tester), 0);
+    expect(find.byKey(const ValueKey('player-progress')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
+  testWidgets('内嵌播放器隐藏主控件后仍不显示底边进度', (tester) async {
+    final presentation = PlaybackPresentation();
+    await show(tester, presentation, fullscreen: false);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byKey(const ValueKey('player-progress')), findsNothing);
+    expect(mini, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
 
   for (final full in [false, true]) {
     testWidgets('播放、缓冲和底轨在拖动前后同为 4px（全屏 $full）', (tester) async {
@@ -435,13 +497,16 @@ void main() {
     expect(find.byKey(const ValueKey('player-top-bar')), findsNothing);
     expect(find.byKey(const ValueKey('player-full-bottom-bar')), findsNothing);
     expect(find.byTooltip('解锁触控'), findsOneWidget);
+    expect(opacity(tester), 1);
     await tester.pump(const Duration(seconds: 5));
     expect(find.byTooltip('解锁触控'), findsNothing);
+    expect(opacity(tester), 1);
     await tester.tapAt(const Offset(600, 200));
     await tester.pump();
     await tester.tap(find.byTooltip('解锁触控'));
     await tester.pump(const Duration(milliseconds: 350));
     expect(presentation.locked, isFalse);
+    expect(opacity(tester), 0);
     expect(
       find.byKey(const ValueKey('player-full-bottom-bar')),
       findsOneWidget,
@@ -489,6 +554,8 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('player-buffer')), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    expect(mini, findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     presentation.dispose();

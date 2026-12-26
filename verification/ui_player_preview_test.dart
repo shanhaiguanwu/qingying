@@ -30,6 +30,8 @@ class _FakeStreams implements PlayerStream {
   @override
   Stream<Duration> get position => const Stream.empty();
   @override
+  @override
+  Stream<Duration> get buffer => const Stream.empty();
   Stream<Duration> get duration => const Stream.empty();
   @override
   Stream<bool> get playing => const Stream.empty();
@@ -69,6 +71,7 @@ void main() {
     required bool fullscreen,
     required Size size,
     bool locked = false,
+    bool watching = false,
   }) async {
     final presentation = PlaybackPresentation();
     if (locked) presentation.lock(true);
@@ -89,26 +92,43 @@ void main() {
             key: const ValueKey('preview'),
             child: Material(
               color: Colors.black,
-              child: PlayerControls(
-                player: _FakePlayer(),
-                presentation: presentation,
-                title: '清影播放布局 · 测试影片 第一集',
-                fullscreen: fullscreen,
-                onFullscreen: () {},
-                onChoose: () {},
-                onChooseSource: () {},
-                onChooseQuality: () {},
-                qualityLabel: '1080p',
-                onChooseRenderProfile: () {},
-                renderProfileLabel: '标准',
-                onMarkAd: () {},
-                onNext: () {},
-                onPictureInPicture: () {},
-                onSleep: () {},
-                onCast: () {},
-                onSkipSegments: () {},
-                onSeek: (_) {},
-                onPlaying: (_) {},
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: watching
+                      ? const LinearGradient(
+                          begin: Alignment.bottomLeft,
+                          end: Alignment.topRight,
+                          colors: [
+                            Color(0xff10121b),
+                            Color(0xff344962),
+                            Color(0xffb6a799),
+                            Color(0xff292b38),
+                          ],
+                          stops: [0, .32, .69, 1],
+                        )
+                      : null,
+                ),
+                child: PlayerControls(
+                  player: _FakePlayer(),
+                  presentation: presentation,
+                  title: '清影播放布局 · 测试影片 第一集',
+                  fullscreen: fullscreen,
+                  onFullscreen: () {},
+                  onChoose: () {},
+                  onChooseSource: () {},
+                  onChooseQuality: () {},
+                  qualityLabel: '1080p',
+                  onChooseRenderProfile: () {},
+                  renderProfileLabel: '标准',
+                  onMarkAd: () {},
+                  onNext: () {},
+                  onPictureInPicture: () {},
+                  onSleep: () {},
+                  onCast: () {},
+                  onSkipSegments: () {},
+                  onSeek: (_) {},
+                  onPlaying: (_) {},
+                ),
               ),
             ),
           ),
@@ -129,6 +149,27 @@ void main() {
   testWidgets('全屏横屏', (tester) async {
     await show(tester, fullscreen: true, size: const Size(800, 450));
     await shoot(tester, 'fullscreen');
+  });
+
+  testWidgets('全屏正常观看', (tester) async {
+    await show(
+      tester,
+      fullscreen: true,
+      size: const Size(800, 450),
+      watching: true,
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byKey(const ValueKey('player-progress')), findsNothing);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.byKey(const ValueKey('fullscreen_mini_progress')),
+          )
+          .opacity,
+      1,
+    );
+    await shoot(tester, 'fullscreen-watching');
   });
 
   testWidgets('桌面宽屏', (tester) async {

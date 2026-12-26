@@ -108,7 +108,9 @@ class _PlayerControlsState extends State<PlayerControls> {
   Timer? hideTimer, hintTimer;
   bool visible = true, holding = false, sliderActive = false;
   String? hint;
-  Duration position = Duration.zero, duration = Duration.zero;
+  Duration position = Duration.zero,
+      duration = Duration.zero,
+      buffer = Duration.zero;
   Duration? preview;
   double brightness = .5, volume = .5, dragX = 0, dragY = 0, initialLevel = .5;
   Duration dragPosition = Duration.zero;
@@ -119,6 +121,12 @@ class _PlayerControlsState extends State<PlayerControls> {
     super.initState();
     position = widget.player.state.position;
     duration = widget.player.state.duration;
+    buffer = widget.player.state.buffer;
+    subscriptions.add(
+      widget.player.stream.buffer.listen((value) {
+        if (mounted && buffer != value) setState(() => buffer = value);
+      }),
+    );
     subscriptions.add(
       widget.player.stream.position.listen((value) {
         if (mounted) setState(() => position = value);
@@ -390,6 +398,21 @@ class _PlayerControlsState extends State<PlayerControls> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
+                  if (widget.fullscreen && duration > Duration.zero)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        child: AnimatedOpacity(
+                          key: const ValueKey('fullscreen_mini_progress'),
+                          opacity: shown && !locked ? 0 : 1,
+                          duration: const Duration(milliseconds: 160),
+                          curve: Curves.easeInOut,
+                          child: _tracks(mini: true),
+                        ),
+                      ),
+                    ),
                   if (shown && !locked)
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -629,19 +652,13 @@ class _PlayerControlsState extends State<PlayerControls> {
     ],
   );
 
-  Widget _progress({bool full = false}) {
-    const trackHeight = 4.0;
-    // 时长未知时没有比例可算，缓冲段一律不画，否则会显示成整条。
-    final known = duration.inMilliseconds > 0;
-    final total = known ? duration.inMilliseconds : 1;
-    // 播放器自己知道缓冲到哪，垫在进度条下面当第二层轨道。
-    final buffered = known
-        ? (widget.player.state.buffer.inMilliseconds / total).clamp(0.0, 1.0)
-        : 0.0;
-
-    final elapsed = (preview ?? position).inMilliseconds
-        .clamp(0, total)
-        .toDouble();
+  Widget _tracks({bool mini = false}) {
+    final trackHeight = mini ? 3.0 : 4.0;
+    double fraction(Duration value) => duration > Duration.zero
+        ? (value.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0)
+        : 0;
+    final buffered = fraction(buffer);
+    final played = fraction(preview ?? position);
     Widget segment(double fraction, Color color, {Key? key}) =>
         FractionallySizedBox(
           key: key,
@@ -650,10 +667,46 @@ class _PlayerControlsState extends State<PlayerControls> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(trackHeight / 2),
+              borderRadius: mini
+                  ? BorderRadius.zero
+                  : BorderRadius.circular(trackHeight / 2),
             ),
           ),
         );
+
+    return SizedBox(
+      height: trackHeight,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          segment(
+            1,
+            mini
+                ? const Color(0x9952525b)
+                : Colors.white.withValues(alpha: .26),
+          ),
+          if (buffered > 0)
+            segment(
+              buffered,
+              Colors.white.withValues(alpha: mini ? .40 : .48),
+              key: ValueKey(mini ? 'fullscreen_mini_buffer' : 'player-buffer'),
+            ),
+          if (played > 0)
+            segment(
+              played,
+              mini ? const Color(0xf2ffffff) : Colors.white,
+              key: mini ? const ValueKey('fullscreen_mini_played') : null,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _progress({bool full = false}) {
+    final total = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
+    final elapsed = (preview ?? position).inMilliseconds
+        .clamp(0, total)
+        .toDouble();
 
     return Row(
       key: full ? const ValueKey('player-full-progress-row') : null,
@@ -668,25 +721,7 @@ class _PlayerControlsState extends State<PlayerControls> {
               fit: StackFit.expand,
               children: [
                 // 三段共用同一高度，避免 Slider 默认给已播段额外加粗。
-                Center(
-                  child: SizedBox(
-                    height: trackHeight,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        segment(1, Colors.white.withValues(alpha: .26)),
-                        if (buffered > 0)
-                          segment(
-                            buffered,
-                            Colors.white.withValues(alpha: .48),
-                            key: const ValueKey('player-buffer'),
-                          ),
-                        if (known && elapsed > 0)
-                          segment(elapsed / total, Colors.white),
-                      ],
-                    ),
-                  ),
-                ),
+                Center(child: _tracks()),
                 SliderTheme(
                   data: SliderThemeData(
                     trackHeight: 0,
