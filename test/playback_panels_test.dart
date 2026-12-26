@@ -88,10 +88,28 @@ void main() {
             )
             .first,
       );
-      expect(
-        ThemeData.estimateBrightnessForColor(material.color!),
-        Brightness.dark,
-      );
+      expect(material.type, MaterialType.transparency);
+      final decoration =
+          tester
+                  .widget<DecoratedBox>(
+                    find.byKey(const ValueKey('player-panel-gradient')),
+                  )
+                  .decoration
+              as BoxDecoration;
+      final gradient = decoration.gradient! as LinearGradient;
+      expect(gradient.begin, Alignment.centerLeft);
+      expect(gradient.end, Alignment.centerRight);
+      expect(gradient.colors.first.a, lessThan(.25));
+      expect(gradient.colors.last.a, inExclusiveRange(.8, 1));
+      for (var i = 1; i < gradient.colors.length; i++) {
+        expect(gradient.colors[i].a, greaterThan(gradient.colors[i - 1].a));
+        expect(
+          ThemeData.estimateBrightnessForColor(
+            gradient.colors[i].withValues(alpha: 1),
+          ),
+          Brightness.dark,
+        );
+      }
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());

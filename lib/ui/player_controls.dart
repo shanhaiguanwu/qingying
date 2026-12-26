@@ -630,8 +630,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   );
 
   Widget _progress({bool full = false}) {
-    // 没有圆形滑块，拖动时把轨道加粗当作反馈。
-    final trackHeight = sliderActive ? 6.0 : 4.0;
+    const trackHeight = 4.0;
     // 时长未知时没有比例可算，缓冲段一律不画，否则会显示成整条。
     final known = duration.inMilliseconds > 0;
     final total = known ? duration.inMilliseconds : 1;
@@ -639,6 +638,23 @@ class _PlayerControlsState extends State<PlayerControls> {
     final buffered = known
         ? (widget.player.state.buffer.inMilliseconds / total).clamp(0.0, 1.0)
         : 0.0;
+
+    final elapsed = (preview ?? position).inMilliseconds
+        .clamp(0, total)
+        .toDouble();
+    Widget segment(double fraction, Color color, {Key? key}) =>
+        FractionallySizedBox(
+          key: key,
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: fraction,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(trackHeight / 2),
+            ),
+          ),
+        );
+
     return Row(
       key: full ? const ValueKey('player-full-progress-row') : null,
       children: [
@@ -651,50 +667,30 @@ class _PlayerControlsState extends State<PlayerControls> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // 底轨和缓冲段自己画，滑块只负责已播放的部分和手势。
-                Padding(
-                  padding: EdgeInsets.zero,
-                  child: Center(
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: trackHeight,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .26),
-                                borderRadius: BorderRadius.circular(
-                                  trackHeight / 2,
-                                ),
-                              ),
-                            ),
+                // 三段共用同一高度，避免 Slider 默认给已播段额外加粗。
+                Center(
+                  child: SizedBox(
+                    height: trackHeight,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        segment(1, Colors.white.withValues(alpha: .26)),
+                        if (buffered > 0)
+                          segment(
+                            buffered,
+                            Colors.white.withValues(alpha: .48),
+                            key: const ValueKey('player-buffer'),
                           ),
-                          if (buffered > 0)
-                            Positioned.fill(
-                              child: FractionallySizedBox(
-                                key: const ValueKey('player-buffer'),
-                                alignment: Alignment.centerLeft,
-                                widthFactor: buffered,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: .48),
-                                    borderRadius: BorderRadius.circular(
-                                      trackHeight / 2,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                        if (known && elapsed > 0)
+                          segment(elapsed / total, Colors.white),
+                      ],
                     ),
                   ),
                 ),
                 SliderTheme(
                   data: SliderThemeData(
-                    trackHeight: trackHeight,
-                    activeTrackColor: Colors.white,
+                    trackHeight: 0,
+                    activeTrackColor: Colors.transparent,
                     inactiveTrackColor: Colors.transparent,
                     thumbColor: Colors.transparent,
                     overlayColor: Colors.transparent,
@@ -705,22 +701,13 @@ class _PlayerControlsState extends State<PlayerControls> {
                     key: const ValueKey('player-progress'),
                     padding: EdgeInsets.zero,
                     min: 0,
-                    max: duration.inMilliseconds > 0
-                        ? duration.inMilliseconds.toDouble()
-                        : 1,
-                    value: (preview ?? position).inMilliseconds
-                        .toDouble()
-                        .clamp(
-                          0,
-                          duration.inMilliseconds > 0
-                              ? duration.inMilliseconds.toDouble()
-                              : 1,
-                        ),
+                    max: total.toDouble(),
+                    value: elapsed,
                     onChangeStart:
                         !widget.allowSeeking || duration == Duration.zero
                         ? null
                         : (_) {
-                            setState(() => sliderActive = true);
+                            sliderActive = true;
                             hideTimer?.cancel();
                           },
                     onChanged: !widget.allowSeeking || duration == Duration.zero

@@ -60,26 +60,34 @@ void main() {
           textTheme: theme.textTheme.apply(fontFamily: 'SimHei'),
         ),
         home: Scaffold(
-          backgroundColor: Colors.black,
-          body: Builder(
-            builder: (context) => Center(
-              child: TextButton(
-                onPressed: () => showPlaybackPicker(
-                  context: context,
-                  film: film,
-                  line: 0,
-                  episode: 2,
-                  fullscreen: fullscreen,
-                  chooseSource: chooseSource,
-                ),
-                child: const Text('打开'),
-              ),
-            ),
-          ),
+          // 用有明暗变化的模拟画面检查抽屉透色，避免纯黑背景掩盖渐变。
+          body: fullscreen
+              ? const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xff243042),
+                        Color(0xff8196b0),
+                        Color(0xff303949),
+                      ],
+                    ),
+                  ),
+                  child: SizedBox.expand(),
+                )
+              : const ColoredBox(color: Colors.black, child: SizedBox.expand()),
         ),
       ),
     );
-    await tester.tap(find.text('打开'));
+    showPlaybackPicker(
+      context: tester.element(find.byType(Scaffold)),
+      film: film,
+      line: 0,
+      episode: 2,
+      fullscreen: fullscreen,
+      chooseSource: chooseSource,
+    );
     await tester.pumpAndSettle();
   }
 

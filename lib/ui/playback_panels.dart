@@ -163,11 +163,20 @@ Future<Object?> _openPicker({
         child: Theme(
           data: darkPanel,
           child: Material(
-            color: darkPanel.colorScheme.surface,
+            type: MaterialType.transparency,
             child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: Colors.white.withValues(alpha: .12)),
+              key: const ValueKey('player-panel-gradient'),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    Color(0x0809090b),
+                    Color(0x9909090b),
+                    Color(0xcc09090b),
+                    Color(0xed09090b),
+                  ],
+                  stops: [0, .18, .52, 1],
                 ),
               ),
               child: SafeArea(

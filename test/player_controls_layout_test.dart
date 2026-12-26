@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:qingying/ui/movie_page.dart';
@@ -127,6 +129,72 @@ void main() {
       ),
     );
     await tester.pump();
+  }
+
+  for (final full in [false, true]) {
+    testWidgets('播放、缓冲和底轨在拖动前后同为 4px（全屏 $full）', (tester) async {
+      final presentation = PlaybackPresentation();
+      await show(
+        tester,
+        presentation,
+        fullscreen: full,
+        size: full ? const Size(800, 450) : const Size(390, 220),
+        player: _LayoutPlayer(
+          state: PlayerState(
+            position: const Duration(seconds: 20),
+            buffer: const Duration(seconds: 70),
+            duration: const Duration(seconds: 100),
+          ),
+        ),
+      );
+      final slider = find.byKey(const ValueKey('player-progress'));
+      final rect = tester.getRect(slider);
+      expect(rect.height, greaterThanOrEqualTo(44));
+      Future<void> checkTracks() async {
+        expect(
+          tester.getSize(find.byKey(const ValueKey('player-buffer'))).height,
+          4,
+        );
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(boundaryKey),
+        );
+        final bytes = await tester.runAsync(() async {
+          final image = await boundary.toImage();
+          try {
+            return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          } finally {
+            image.dispose();
+          }
+        });
+        // 黑色画布上沿纵向取样，核对实际绘制的高度和三段的亮度。
+        final levels = <int>[];
+        for (final fraction in [.1, .55, .85]) {
+          final x = (rect.left + rect.width * fraction).floor();
+          final column = [
+            for (var y = rect.top.ceil(); y < rect.bottom.floor(); y++)
+              bytes!.getUint8((y * boundary.size.width.round() + x) * 4),
+          ];
+          expect(column.where((v) => v > 0), hasLength(4));
+          levels.add(column.reduce((a, b) => a > b ? a : b));
+        }
+        expect(levels[0], greaterThan(levels[1]));
+        expect(levels[1], greaterThan(levels[2]));
+      }
+
+      await checkTracks();
+      final drag = await tester.startGesture(
+        Offset(rect.left + rect.width * .2, rect.center.dy),
+      );
+      await drag.moveBy(Offset(rect.width * .2, 0));
+      await tester.pump();
+      expect(tester.widget<Slider>(slider).value, greaterThan(20000));
+      await checkTracks();
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 350));
+      await checkTracks();
+      await tester.pumpWidget(const SizedBox());
+      presentation.dispose();
+    });
   }
 
   testWidgets('宽屏提示留在侧栏，进度条和全屏按钮仍可操作', (tester) async {
