@@ -2161,6 +2161,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         client: dlna,
         url: openedUrl!,
         title: film.title,
+        headers: currentMedia?.headers ?? const {},
         start: player.state.position,
         onStarted: () async {
           health.pause(true);
@@ -2952,12 +2953,14 @@ class _Fact extends StatelessWidget {
 class _CastSheet extends StatefulWidget {
   final DlnaClient client;
   final String url, title;
+  final Map<String, String> headers;
   final Duration start;
   final Future<void> Function() onStarted;
   const _CastSheet({
     required this.client,
     required this.url,
     required this.title,
+    this.headers = const {},
     required this.start,
     required this.onStarted,
   });
@@ -3083,6 +3086,7 @@ class _CastSheetState extends State<_CastSheet> {
                                       widget.url,
                                       widget.title,
                                       start: widget.start,
+                                      headers: widget.headers,
                                     ),
                                   ).then((success) async {
                                     if (!success) return;

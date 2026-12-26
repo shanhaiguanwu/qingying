@@ -17,7 +17,7 @@
 
 ## 边界
 
-不支持直播、DRM、HLS 字节范围分片、加密 fMP4 及独立音轨缓存。系统亮度请在 Windows 设置中调整。Android 前台下载服务、Keystore 和画中画均使用各自的平台实现。
+通过跨平台统一下载计划（`hlsPlan`）已支持 `EXT-X-BYTERANGE` 字节范围分片；不支持直播、DRM、`#EXT-X-MAP` 初始化分片、`#EXT-X-GAP` 分片、加密 fMP4 及独立音轨缓存。系统亮度请在 Windows 设置中调整。Android 前台下载服务、Keystore 和画中画均使用各自的平台实现。
 
 初次 Windows 版本未使用 Windows 代码签名证书。Android 正式签名与密钥保持原样，不打包进入 Windows 发行文件。
 

@@ -10,6 +10,24 @@
 
 本机 PATH 未找到 Flutter/Dart，常用开发目录和用户目录的定向文件搜索也未发现 SDK。本轮未安装 SDK，未执行 flutter analyze、flutter test 或重新构建。真机使用已安装的 versionCode 4 / versionName 1.0.0；未校验已安装 APK 与仓库旁 dev.4 APK 的逐字节一致性。
 
+## 整改跟踪摘要（2026-12-26 更新）
+
+下表记录本文所列 P1/P2 代码隐患与构建签名问题在当前代码基线的修复状态（未具备服务端条件或真机交互前置条件的项如实标注）：
+
+| 编号 | 级别 | 问题 | 当前状态 | 修复与说明 |
+| --- | --- | --- | --- | --- |
+| 1 | P1 | Android 7/7.1 下载通知使用 API 26 构造方法 | 已修复（待 API 24/25 实测） | `DownloadService.kt` 按 `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O` 分支构建通知 |
+| 2 | P1 | 账号接口使用 HTTP，缺少传输层保护 | 未修复（待服务端条件） | 需原片源服务端确认 HTTPS 支持，当前不强行切换协议地址 |
+| 3 | P1 | 第一条线路为空时后续可用线路无法播放 | 已修复 | `lib/domain/models.dart`（`resumeLineIndex`）与 `lib/ui/movie_page.dart`（`_load`/`_open`）已跳过空线路并校验边界 |
+| 4 | P1 | Android 15/16 后台下载 `dataSync` 超时无收尾 | 已修复 | `DownloadService.kt` 已覆写 `onTimeout(startId, fgsType)`，保存 `paused` 状态、取消活动任务并 `stopForeground`/`stopSelf` |
+| 5 | P2 | HLS 重定向后相对分片/密钥仍用旧 URL | 已修复 | 跨平台 `HlsDownloadPlan`/`HlsPlanDownloader` 基于最终 URL 解析；`DownloadService.kt` 旧回退 `hls()` 路径亦保留重定向后 `finalUrl` |
+| 6 | P2 | 直链断点续传未核对资源版本与范围 | 已修复 | `DownloadService.kt` 直链续传补齐强 `ETag`/`Last-Modified`、`If-Range`、`Content-Range` 与 `Content-Length` 校验及 EOF 完整性检查；新 HLS 路径通过分片 SHA-256 校验复用 |
+| 7 | P2 | 评论异步返回后操作已销毁控制器 / `setState` | 已修复 | `lib/ui/comments_page.dart` 全量异步边界补齐 `if (!mounted) return;`；新增 `test/comments_page_test.dart` |
+| 8 | P2 | 投屏静默丢弃自定义播放请求头 | 已修复（明确提示，无局域网代理） | `lib/platform/dlna.dart` 的 `play()` 对非空自定义请求头抛出可读 `FormatException`，`movie_page.dart` 透传 `currentMedia?.headers`；新增 `test/dlna_client_test.dart` |
+| 9 | P2 | DLNA 响应体缺少超时/体积上限与绑定失败锁泄漏 | 已修复 | `lib/platform/dlna.dart` 将 `RawDatagramSocket.bind` 纳入 `try/finally` 释放 multicast 锁，响应体读取增加总超时与 `256 KiB` 上限；新增 `test/dlna_client_test.dart` |
+| 10 | P2 | Android 13+ 下载通知权限声明与请求 | 部分修复（已补声明） | `AndroidManifest.xml` 已补齐 `POST_NOTIFICATIONS` 声明；运行时动态授权引导待真机阶段补充 |
+| 构建 | P1 | 缺失正式签名配置时 Release 静默回退 debug 签名 | 已修复 | `android/app/build.gradle.kts` 缺失 `.local/release-signing.properties` 时 Release 任务显式抛 `GradleException`，仅显式传 `-PallowDebugReleaseSigning=true` 允许本地调试回退 |
+
 ## 代码确认的问题
 
 ### 1. P1：Android 7 下载通知使用了 Android 8 才提供的 API

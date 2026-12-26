@@ -11,14 +11,11 @@
 - [发布更新记录](../verification/RELEASE-UPDATES.md)：Android 和 Windows 发布、校验和签名状态。
 - [Android 签名事故记录](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)：1.1.0.31–33 的证书问题与 1.1.0.34 签名修复。
 
-## 历史记录
+## 审查与历史记录
 
-以下文档记录了项目迁移和早期 v20 环境，内容中的版本号、文件数量和本机路径不代表当前仓库状态：
+以下文档记录了历史代码审查与早期验证过程，内容中的历史版本号与旧环境状态不代表当前发布基线：
 
-- [Flutter 环境记录](FLUTTER_ENVIRONMENT.md)
-- [项目文件导览](PROJECT_FILES.md)
-- [GitHub 同步记录](GITHUB_SYNC.md)
-- [本地清理记录](LOCAL_CLEANUP.md)
-- [历史验证记录](VALIDATION.md)
+- [代码审查与真机测试记录（2026-10-21）](CODE_REVIEW_2026-10-21.md)：附 2026-12-26 整改跟踪状态表。
+- [历史验证记录](VALIDATION.md)：早期版本的功能与设备验证记录（最新验证见 [`verification/`](../verification/README.md)）。
 
-`docs/归档/` 下的对话记录和检查记录只用于追溯历史过程。当前版本、下载链接和构建命令以根目录 [README](../README.md) 为准。
+`docs/归档/` 下的对话记录和检查记录只用于追溯历史过程；开发环境、目录导览与 Git 协作流程请直接查阅根目录 [README](../README.md) 与 [开发流程](DEVELOPMENT.md)。

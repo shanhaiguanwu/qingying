@@ -47,6 +47,11 @@ if (signingRoot != rootProject.file("..")) {
     require(localSigningFile.isFile) { "Missing release signing configuration" }
 }
 if (localSigningFile.isFile) localSigningFile.inputStream().use { localSigning.load(it) }
+// Never silently fall back to the Android debug keystore for release builds.
+// Local debugging without the release keystore must opt in explicitly via
+// -PallowDebugReleaseSigning=true.
+val allowDebugReleaseSigning = providers.gradleProperty("allowDebugReleaseSigning")
+    .orNull?.toBoolean() == true
 // Opt-in side-by-side builds for reviewing UI without replacing an installation
 // signed with a release key that is unavailable on this machine.
 val layoutPreview = providers.gradleProperty("qingyingLayoutPreview")
@@ -93,8 +98,24 @@ android {
     buildTypes {
         release {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (localSigningFile.isFile) "localRelease" else "debug")
+            signingConfig = when {
+                localSigningFile.isFile -> signingConfigs.getByName("localRelease")
+                allowDebugReleaseSigning -> signingConfigs.getByName("debug")
+                else -> null
+            }
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val runningRelease = allTasks.any { task ->
+        task.project == project && task.name.contains("Release", ignoreCase = true)
+    }
+    if (runningRelease && !localSigningFile.isFile && !allowDebugReleaseSigning) {
+        throw GradleException(
+            "缺少正式签名配置 .local/release-signing.properties：正式 Release 构建禁止静默回退 debug 签名。" +
+                "请按 AGENTS.md 恢复正式签名配置与密钥，或仅在本地调试时显式传入 -PallowDebugReleaseSigning=true。"
+        )
     }
 }
 
