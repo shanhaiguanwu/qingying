@@ -79,6 +79,7 @@ void main() {
     double scale = 1,
     VoidCallback? onFull,
     VoidCallback? onNext,
+    ValueChanged<Duration>? onSeek,
     VoidCallback? onChooseQuality,
     VoidCallback? onChooseRenderProfile,
     String? qualityLabel,
@@ -111,7 +112,7 @@ void main() {
         qualityLabel: qualityLabel,
         renderProfileLabel: renderProfileLabel,
         switchingQuality: switchingQuality,
-        onSeek: (_) {},
+        onSeek: onSeek ?? (_) {},
         onPlaying: (_) {},
       ),
     );
@@ -396,6 +397,62 @@ void main() {
     presentation.dispose();
   });
 
+  for (final size in const [Size(800, 450), Size(1280, 720)]) {
+    testWidgets('全屏轨道靠近按钮，拖动热区与下一集互不干扰 $size', (tester) async {
+      final presentation = PlaybackPresentation();
+      var next = 0;
+      final seeks = <Duration>[];
+      await show(
+        tester,
+        presentation,
+        fullscreen: true,
+        size: size,
+        onNext: () => next++,
+        onSeek: seeks.add,
+        player: _LayoutPlayer(
+          state: PlayerState(
+            duration: const Duration(minutes: 42),
+            buffer: const Duration(minutes: 14),
+          ),
+        ),
+      );
+      final slider = tester.getRect(
+        find.byKey(const ValueKey('player-progress')),
+      );
+      final track = tester.getRect(find.byKey(const ValueKey('player-buffer')));
+      final actions = tester.getRect(
+        find.byKey(const ValueKey('player-full-actions')),
+      );
+      final button = tester.getRect(find.byTooltip('下一集'));
+      expect(slider.height, 44);
+      expect(slider.bottom, lessThanOrEqualTo(actions.top));
+      expect(track.height, 4);
+      expect(button.top - track.bottom, inInclusiveRange(8, 12));
+      expect(
+        tester.getCenter(find.text('42:00')).dy,
+        closeTo(track.center.dy, 1),
+      );
+      // 用相同横坐标点击轨道与相邻按钮，避开时间文字。
+      final x = slider
+          .intersect(
+            Rect.fromLTRB(button.left, slider.top, button.right, slider.bottom),
+          )
+          .center
+          .dx;
+      expect(x, inInclusiveRange(slider.left, slider.right));
+      await tester.tapAt(Offset(x, track.center.dy));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(seeks, hasLength(1));
+      expect(next, 0);
+      await tester.tapAt(Offset(x, button.top + 6));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(next, 1);
+      expect(seeks, hasLength(1));
+      await tester.pumpWidget(const SizedBox());
+      presentation.dispose();
+    });
+  }
+
   testWidgets('全屏顶部工具、左侧锁按钮和底部操作排列与证据一致', (tester) async {
     final presentation = PlaybackPresentation();
     var next = 0;
@@ -411,7 +468,7 @@ void main() {
     final actionRow = tester.getRect(
       find.byKey(const ValueKey('player-full-actions')),
     );
-    expect(actionRow.top - progressRow.bottom, closeTo(12, .01));
+    expect(progressRow.bottom, actionRow.top);
     final currentTime = tester.getRect(find.text('05:00'));
     final totalTime = tester.getRect(find.text('42:00'));
     expect(currentTime.left - progressRow.left, closeTo(16, .01));

@@ -708,11 +708,16 @@ class _PlayerControlsState extends State<PlayerControls> {
         .clamp(0, total)
         .toDouble();
 
+    // 仅下移全屏轨道和时间文字，保留完整的 44dp Slider 热区。
+    Widget trackContent(Widget child) => full
+        ? Padding(padding: const EdgeInsets.only(top: 24), child: child)
+        : child;
+
     return Row(
       key: full ? const ValueKey('player-full-progress-row') : null,
       children: [
         if (full) const SizedBox(width: 16),
-        Text(_time(preview ?? position), style: _timeStyle),
+        trackContent(Text(_time(preview ?? position), style: _timeStyle)),
         SizedBox(width: full ? 16 : 8),
         Expanded(
           child: SizedBox(
@@ -721,7 +726,7 @@ class _PlayerControlsState extends State<PlayerControls> {
               fit: StackFit.expand,
               children: [
                 // 三段共用同一高度，避免 Slider 默认给已播段额外加粗。
-                Center(child: _tracks()),
+                trackContent(Center(child: _tracks())),
                 SliderTheme(
                   data: SliderThemeData(
                     trackHeight: 0,
@@ -769,7 +774,7 @@ class _PlayerControlsState extends State<PlayerControls> {
           ),
         ),
         SizedBox(width: full ? 16 : 8),
-        Text(_time(duration), style: _timeStyle),
+        trackContent(Text(_time(duration), style: _timeStyle)),
         if (full) const SizedBox(width: 12),
       ],
     );
@@ -807,7 +812,6 @@ class _PlayerControlsState extends State<PlayerControls> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _progress(full: true),
-        const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(
