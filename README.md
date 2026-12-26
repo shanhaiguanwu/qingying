@@ -93,7 +93,7 @@ flutter test integration_test/windows_public_test.dart -d windows
 
 - 原片源、账号、评论、弹幕和云同步仍需更多真实账号、影片和网络环境验收。
 - DLNA 已通过虚拟电视验收，实体电视和独立真机仍需补充验证。
-- HLS 缓存不支持无结束标记流、字节范围分片、SAMPLE-AES、DRM 和加密 fMP4。
+- HLS 缓存通过跨平台统一下载计划（`hlsPlan`）已支持 `EXT-X-BYTERANGE` 字节范围分片；当前不支持无结束标记流（直播）、`#EXT-X-MAP` 初始化分片、`#EXT-X-GAP` 分片、SAMPLE-AES、DRM、加密 fMP4 及独立音轨/字幕缓存（未携带 `hlsPlan` 的旧回退路径仍不支持字节范围分片）。
 - 被压入正片画面、加密清单和多清晰度清单中的广告不会被剪切。
 
 ## 目录结构

@@ -39,7 +39,7 @@ class _CommentsPageState extends State<CommentsPage> {
   }
 
   Future<void> load({bool append = false}) async {
-    if (busy) return;
+    if (busy || !mounted) return;
     setState(() {
       busy = true;
       error = null;
@@ -85,6 +85,7 @@ class _CommentsPageState extends State<CommentsPage> {
         text,
         parent: widget.parent?.id,
       );
+      if (!mounted) return;
       input.clear();
       await load();
     } catch (e) {
@@ -123,14 +124,16 @@ class _CommentsPageState extends State<CommentsPage> {
         ],
       ),
     );
-    if (yes != true) return;
+    if (yes != true || !mounted) return;
     try {
       if (value == 'delete') {
         await widget.app.social!.deleteComment(comment.id);
+        if (!mounted) return;
         await load();
       } else {
         await widget.app.social!.reportComment(comment.id);
-        if (mounted) message(context, '已提交举报');
+        if (!mounted) return;
+        message(context, '已提交举报');
       }
     } catch (e) {
       if (mounted) setState(() => error = readableError(e));
@@ -198,6 +201,7 @@ class _CommentsPageState extends State<CommentsPage> {
                     ),
                   ),
                 );
+                if (!mounted) return;
                 await load();
               },
               child: Text(r.replies > 0 ? '${r.replies} 条回复' : '回复'),

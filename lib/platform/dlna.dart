@@ -1,10 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
 import 'native_bridge.dart';
+
+typedef DatagramSocketBinder =
+    Future<RawDatagramSocket> Function(Object host, int port);
+typedef MulticastToggler = Future<void> Function(bool enabled);
 
 class CastDevice {
   final String name, controlUrl, serviceType;
@@ -12,8 +17,36 @@ class CastDevice {
 }
 
 class DlnaClient {
-  final HttpClient http = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 6);
+  static const int defaultMaxResponseBytes = 256 * 1024;
+  static const Duration defaultDescriptionTimeout = Duration(seconds: 6);
+  static const Duration defaultActionTimeout = Duration(seconds: 10);
+
+  final HttpClient http;
+  final int maxResponseBytes;
+  final Duration descriptionTimeout;
+  final Duration actionTimeout;
+  final DatagramSocketBinder _bindSocket;
+  final MulticastToggler _setMulticast;
+
+  DlnaClient({
+    HttpClient? http,
+    this.maxResponseBytes = defaultMaxResponseBytes,
+    this.descriptionTimeout = defaultDescriptionTimeout,
+    this.actionTimeout = defaultActionTimeout,
+    DatagramSocketBinder? bindSocket,
+    MulticastToggler? setMulticast,
+  }) : http =
+           http ??
+           (HttpClient()..connectionTimeout = const Duration(seconds: 6)),
+       _bindSocket = bindSocket ?? RawDatagramSocket.bind,
+       _setMulticast = setMulticast ?? _defaultSetMulticast;
+
+  static Future<void> _defaultSetMulticast(bool enabled) async {
+    if (!NativeBridge.isWindows) {
+      await NativeBridge.invoke<void>('multicast', {'enabled': enabled});
+    }
+  }
+
   String _value(XmlElement element, String name) =>
       element.descendants
           .whereType<XmlElement>()
@@ -21,32 +54,109 @@ class DlnaClient {
           .map((e) => e.innerText)
           .firstOrNull ??
       '';
-  Future<List<CastDevice>> discover() async {
-    if (!NativeBridge.isWindows) {
-      await NativeBridge.invoke<void>('multicast', {'enabled': true});
+
+  Future<String> _readResponseText(
+    HttpClientResponse response, {
+    required Duration timeout,
+    required int maxBytes,
+  }) async {
+    if (response.contentLength > maxBytes) {
+      throw HttpException('DLNA 设备响应体积超过限制（上限 $maxBytes 字节）');
     }
-    final socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
-    final locations = <String>{};
-    final devices = <String, CastDevice>{};
-    final sub = socket.listen((event) {
-      if (event == RawSocketEvent.read) {
-        final d = socket.receive();
-        if (d != null) {
-          final text = latin1.decode(d.data);
-          final match = RegExp(
-            r'^location:\s*(.+)$',
-            caseSensitive: false,
-            multiLine: true,
-          ).firstMatch(text);
-          if (match != null) locations.add(match[1]!.trim());
-        }
-      }
-    });
-    const request =
-        'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n';
+    final deadline = DateTime.now().add(timeout);
+    final builder = BytesBuilder(copy: false);
+    final iterator = StreamIterator<List<int>>(response);
     try {
+      while (true) {
+        final remaining = deadline.difference(DateTime.now());
+        if (remaining <= Duration.zero) {
+          throw TimeoutException('读取 DLNA 设备响应超时', timeout);
+        }
+        final hasNext = await iterator.moveNext().timeout(
+          remaining,
+          onTimeout: () => throw TimeoutException('读取 DLNA 设备响应超时', timeout),
+        );
+        if (!hasNext) break;
+        final chunk = iterator.current;
+        if (builder.length + chunk.length > maxBytes) {
+          throw HttpException('DLNA 设备响应体积超过限制（上限 $maxBytes 字节）');
+        }
+        builder.add(chunk);
+      }
+    } finally {
+      unawaited(
+        iterator.cancel().catchError((Object _) {}),
+      );
+    }
+    return utf8.decode(builder.takeBytes(), allowMalformed: true);
+  }
+
+  Future<CastDevice?> fetchDescription(String url) async {
+    final uri = Uri.parse(url);
+    final req = await http.getUrl(uri).timeout(descriptionTimeout);
+    final response = await req.close().timeout(descriptionTimeout);
+    final body = await _readResponseText(
+      response,
+      timeout: descriptionTimeout,
+      maxBytes: maxResponseBytes,
+    );
+    final xml = XmlDocument.parse(body);
+    final device = xml.descendants
+        .whereType<XmlElement>()
+        .where((e) => e.name.local == 'device')
+        .firstOrNull;
+    if (device == null) return null;
+    final service = device.descendants
+        .whereType<XmlElement>()
+        .where(
+          (e) =>
+              e.name.local == 'service' &&
+              _value(e, 'serviceType').contains('AVTransport'),
+        )
+        .firstOrNull;
+    if (service == null) return null;
+    final type = _value(service, 'serviceType');
+    final control = _value(service, 'controlURL');
+    final base = xml.descendants
+        .whereType<XmlElement>()
+        .where((e) => e.name.local == 'URLBase')
+        .firstOrNull
+        ?.innerText;
+    final absolute = Uri.parse(
+      base?.isNotEmpty == true ? base! : url,
+    ).resolve(control).toString();
+    return CastDevice(_value(device, 'friendlyName'), absolute, type);
+  }
+
+  Future<List<CastDevice>> discover() async {
+    var multicastEnabled = false;
+    RawDatagramSocket? socket;
+    StreamSubscription<RawSocketEvent>? sub;
+    try {
+      await _setMulticast(true);
+      multicastEnabled = true;
+      socket = await _bindSocket(InternetAddress.anyIPv4, 0);
+      final boundSocket = socket;
+      final locations = <String>{};
+      final devices = <String, CastDevice>{};
+      sub = boundSocket.listen((event) {
+        if (event == RawSocketEvent.read) {
+          final d = boundSocket.receive();
+          if (d != null) {
+            final text = latin1.decode(d.data);
+            final match = RegExp(
+              r'^location:\s*(.+)$',
+              caseSensitive: false,
+              multiLine: true,
+            ).firstMatch(text);
+            if (match != null) locations.add(match[1]!.trim());
+          }
+        }
+      });
+      const request =
+          'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n';
       for (var i = 0; i < 3; i++) {
-        socket.send(
+        boundSocket.send(
           utf8.encode(request),
           InternetAddress('239.255.255.250'),
           1900,
@@ -57,52 +167,19 @@ class DlnaClient {
       await Future.wait(
         locations.take(30).map((url) async {
           try {
-            final uri = Uri.parse(url);
-            final req = await http.getUrl(uri);
-            final response = await req.close().timeout(
-              const Duration(seconds: 6),
-            );
-            final xml = XmlDocument.parse(
-              await response.transform(utf8.decoder).join(),
-            );
-            final device = xml.descendants
-                .whereType<XmlElement>()
-                .where((e) => e.name.local == 'device')
-                .firstOrNull;
-            if (device == null) return;
-            final service = device.descendants
-                .whereType<XmlElement>()
-                .where(
-                  (e) =>
-                      e.name.local == 'service' &&
-                      _value(e, 'serviceType').contains('AVTransport'),
-                )
-                .firstOrNull;
-            if (service == null) return;
-            final type = _value(service, 'serviceType');
-            final control = _value(service, 'controlURL');
-            final base = xml.descendants
-                .whereType<XmlElement>()
-                .where((e) => e.name.local == 'URLBase')
-                .firstOrNull
-                ?.innerText;
-            final absolute = Uri.parse(base?.isNotEmpty == true ? base! : url)
-                .resolve(control)
-                .toString();
-            devices[absolute] = CastDevice(
-              _value(device, 'friendlyName'),
-              absolute,
-              type,
-            );
+            final device = await fetchDescription(url);
+            if (device != null) devices[device.controlUrl] = device;
           } catch (_) {}
         }),
       );
       return devices.values.toList();
     } finally {
-      await sub.cancel();
-      socket.close();
-      if (!NativeBridge.isWindows) {
-        await NativeBridge.invoke<void>('multicast', {'enabled': false});
+      await sub?.cancel();
+      socket?.close();
+      if (multicastEnabled) {
+        try {
+          await _setMulticast(false);
+        } catch (_) {}
       }
     }
   }
@@ -112,6 +189,7 @@ class DlnaClient {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;');
+
   Future<Map<String, String>> query(
     CastDevice device,
     String action,
@@ -119,15 +197,22 @@ class DlnaClient {
   ) async {
     final body =
         '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:$action xmlns:u="${device.serviceType}"><InstanceID>0</InstanceID>${arguments.entries.map((e) => '<${e.key}>${escape(e.value)}</${e.key}>').join()}</u:$action></s:Body></s:Envelope>';
-    final req = await http.postUrl(Uri.parse(device.controlUrl));
+    final req = await http
+        .postUrl(Uri.parse(device.controlUrl))
+        .timeout(actionTimeout);
     req.headers.set(HttpHeaders.contentTypeHeader, 'text/xml; charset="utf-8"');
     req.headers.set('SOAPACTION', '"${device.serviceType}#$action"');
     req.write(body);
-    final response = await req.close().timeout(const Duration(seconds: 10));
-    final text = await response.transform(utf8.decoder).join();
+    final response = await req.close().timeout(actionTimeout);
+    final text = await _readResponseText(
+      response,
+      timeout: actionTimeout,
+      maxBytes: maxResponseBytes,
+    );
     if (response.statusCode >= 400) {
+      final clean = text.replaceAll(RegExp(r'<[^>]+>'), ' ').trim();
       throw HttpException(
-        '设备拒绝操作：${response.statusCode} ${text.replaceAll(RegExp(r'<[^>]+>'), ' ').trim().substring(0, text.replaceAll(RegExp(r'<[^>]+>'), ' ').trim().length.clamp(0, 120))}',
+        '设备拒绝操作：${response.statusCode} ${clean.substring(0, clean.length.clamp(0, 120))}',
       );
     }
     final document = XmlDocument.parse(text);
@@ -162,14 +247,12 @@ class DlnaClient {
     );
   }
 
-  Future<void> seek(
-    CastDevice device,
-    Duration position,
-  ) => action(device, 'Seek', {
-    'Unit': 'REL_TIME',
-    'Target':
-        '${position.inHours.toString().padLeft(2, '0')}:${(position.inMinutes % 60).toString().padLeft(2, '0')}:${(position.inSeconds % 60).toString().padLeft(2, '0')}',
-  });
+  Future<void> seek(CastDevice device, Duration position) =>
+      action(device, 'Seek', {
+        'Unit': 'REL_TIME',
+        'Target':
+            '${position.inHours.toString().padLeft(2, '0')}:${(position.inMinutes % 60).toString().padLeft(2, '0')}:${(position.inSeconds % 60).toString().padLeft(2, '0')}',
+      });
 
   Future<Map<String, String>> position(CastDevice device) =>
       query(device, 'GetPositionInfo', {});
@@ -181,7 +264,17 @@ class DlnaClient {
     String url,
     String title, {
     Duration start = Duration.zero,
+    Map<String, String> headers = const {},
   }) async {
+    final customHeaders = headers.entries
+        .where((e) => e.key.trim().isNotEmpty && e.value.trim().isNotEmpty)
+        .map((e) => e.key.trim())
+        .toList();
+    if (customHeaders.isNotEmpty) {
+      throw FormatException(
+        '当前线路需要自定义请求头（${customHeaders.join('、')}），标准 DLNA 投屏暂不支持携带请求头，请切换线路或在本机播放',
+      );
+    }
     final metadata =
         '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/"><item id="0" parentID="0" restricted="1"><dc:title>${escape(title)}</dc:title><upnp:class>object.item.videoItem</upnp:class><res protocolInfo="http-get:*:video/*:*">${escape(url)}</res></item></DIDL-Lite>';
     await action(device, 'SetAVTransportURI', {
