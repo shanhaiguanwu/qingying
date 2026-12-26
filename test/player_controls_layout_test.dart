@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import 'package:qingying/ui/movie_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:qingying/platform/native_bridge.dart';
@@ -80,11 +81,36 @@ void main() {
     String? renderProfileLabel,
     bool switchingQuality = false,
     Player? player,
+    Widget Function(Widget)? wrap,
   }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    final controls = Material(
+      color: Colors.black,
+      child: PlayerControls(
+        player: player ?? _LayoutPlayer(),
+        presentation: presentation,
+        title: '清影播放布局 · 测试影片 第一集',
+        fullscreen: fullscreen,
+        onFullscreen: onFull ?? () {},
+        onChoose: () {},
+        onChooseSource: () {},
+        onNext: onNext ?? () {},
+        onPictureInPicture: () {},
+        onSleep: () {},
+        onCast: () {},
+        onSkipSegments: () {},
+        onChooseQuality: onChooseQuality,
+        onChooseRenderProfile: onChooseRenderProfile,
+        qualityLabel: qualityLabel,
+        renderProfileLabel: renderProfileLabel,
+        switchingQuality: switchingQuality,
+        onSeek: (_) {},
+        onPlaying: (_) {},
+      ),
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
@@ -95,30 +121,7 @@ void main() {
           ),
           child: RepaintBoundary(
             key: boundaryKey,
-            child: Material(
-              color: Colors.black,
-              child: PlayerControls(
-                player: player ?? _LayoutPlayer(),
-                presentation: presentation,
-                title: '清影播放布局 · 测试影片 第一集',
-                fullscreen: fullscreen,
-                onFullscreen: onFull ?? () {},
-                onChoose: () {},
-                onChooseSource: () {},
-                onNext: onNext ?? () {},
-                onPictureInPicture: () {},
-                onSleep: () {},
-                onCast: () {},
-                onSkipSegments: () {},
-                onChooseQuality: onChooseQuality,
-                onChooseRenderProfile: onChooseRenderProfile,
-                qualityLabel: qualityLabel,
-                renderProfileLabel: renderProfileLabel,
-                switchingQuality: switchingQuality,
-                onSeek: (_) {},
-                onPlaying: (_) {},
-              ),
-            ),
+            child: wrap?.call(controls) ?? controls,
           ),
         ),
       ),
@@ -126,6 +129,93 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('宽屏提示留在侧栏，进度条和全屏按钮仍可操作', (tester) async {
+    final presentation = PlaybackPresentation();
+    final notices = PlaybackNotices();
+    var entered = false;
+    await show(
+      tester,
+      presentation,
+      fullscreen: false,
+      size: const Size(1280, 720),
+      onFull: () => entered = true,
+      wrap: (controls) => Scaffold(
+        body: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 48, bottom: 36),
+                child: controls,
+              ),
+            ),
+            notices.sidebar(const SizedBox.expand()),
+          ],
+        ),
+      ),
+    );
+    final surface = find.byKey(const ValueKey('player-gesture-surface'));
+    const text = '已切换为 720p · 测试';
+    notices.show(tester.element(surface), text, fullscreen: false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text(text), findsOneWidget);
+    final snack = tester.getRect(find.byType(SnackBar));
+    expect(snack.left, greaterThanOrEqualTo(tester.getRect(surface).right));
+    expect(
+      find.byKey(const ValueKey('player-progress')).hitTestable(),
+      findsOneWidget,
+    );
+    final full = find.byTooltip('全屏播放');
+    expect(full.hitTestable(), findsOneWidget);
+    await tester.tap(full);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text(text), findsOneWidget);
+    expect(entered, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
+  testWidgets('浅色应用全屏恢复入口和片头尾弹窗使用深色配色', (tester) async {
+    final intro = TextEditingController(), outro = TextEditingController();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light(),
+        home: Scaffold(
+          body: Column(
+            children: [
+              PlaybackRecoverySummary(
+                fullscreen: true,
+                lineName: '测试',
+                onPressed: () {},
+              ),
+              Expanded(
+                child: SkipSegmentsDialog(
+                  fullscreen: true,
+                  intro: intro,
+                  outro: outro,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final summary = find.byKey(const ValueKey('recovery-summary'));
+    expect(Theme.of(tester.element(summary)).brightness, Brightness.dark);
+    final style = tester.widget<TextButton>(summary).style!;
+    expect(style.backgroundColor!.resolve({}), const Color(0xc209090b));
+    expect(style.foregroundColor!.resolve({}), Colors.white);
+    expect(style.side!.resolve({})!.width, 1);
+    final cancel = find.widgetWithText(TextButton, '取消');
+    final theme = Theme.of(tester.element(cancel));
+    expect(theme.brightness, Brightness.dark);
+    expect(
+      tester.widget<TextButton>(cancel).style!.backgroundColor!.resolve({}),
+      theme.colorScheme.onSurface.withValues(alpha: .06),
+    );
+    await tester.pumpWidget(const SizedBox());
+    intro.dispose();
+    outro.dispose();
+  });
   if (Platform.isWindows) {
     testWidgets('桌面 M 静音并恢复原音量，锁定阻止快捷键', (tester) async {
       final presentation = PlaybackPresentation();
@@ -161,6 +251,9 @@ void main() {
       find.byKey(const ValueKey('player-progress')),
     );
     final full = tester.getCenter(find.byTooltip('全屏播放'));
+    final track = tester.getRect(find.byKey(const ValueKey('player-progress')));
+    expect(track.left - tester.getRect(find.text('05:00')).right, 8);
+    expect(tester.getRect(find.text('42:00')).left - track.right, 8);
     expect(play.dx, lessThan(progress.dx));
     expect(progress.dx, lessThan(full.dx));
     expect((play.dy - full.dy).abs(), lessThan(2));
@@ -199,6 +292,7 @@ void main() {
     expect(lock.dx, lessThan(60));
     expect(lock.dy, closeTo(225, 1));
     final tools = ['小窗播放', '定时停止', '画面比例', '投屏'];
+    expect(tester.getSize(find.byTooltip('画面比例')), const Size(44, 44));
     for (var i = 0; i < tools.length; i++) {
       final center = tester.getCenter(find.byTooltip(tools[i]));
       expect(center.dy, lessThan(80));

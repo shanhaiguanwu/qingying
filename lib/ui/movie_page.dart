@@ -48,6 +48,9 @@ class MoviePage extends StatefulWidget {
 }
 
 class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
+  final _notices = PlaybackNotices();
+  void _notify(String text) =>
+      _notices.show(context, text, fullscreen: fullscreen);
   late Film film;
   late final Player player;
   late final VideoController video;
@@ -724,7 +727,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       });
       await widget.app.setRenderProfile(result.appliedProfile);
       presentation.refresh();
-      if (mounted) message(context, '当前设备不支持该实验画质，已恢复为${_renderProfile.label}');
+      if (mounted) _notify('当前设备不支持该实验画质，已恢复为${_renderProfile.label}');
     } finally {
       _applyingRenderProfile = false;
     }
@@ -738,13 +741,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }) async {
     final target = VideoOutput.commandTarget(player);
     if (target == null) {
-      if (notify && mounted) message(context, '当前播放后端不支持画质参数调整');
+      if (notify && mounted) _notify('当前播放后端不支持画质参数调整');
       return;
     }
     final availability = _profileAvailability(profile);
     if (!availability.available) {
       if (notify && mounted) {
-        message(context, availability.reason ?? '当前设备不支持该实验画质');
+        _notify(availability.reason ?? '当前设备不支持该实验画质');
       }
       if (mounted) {
         setState(() => _renderProfile = fallback);
@@ -800,8 +803,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if ((notify || result.didFallback) &&
           mounted &&
           epoch == _playbackEpoch) {
-        message(
-          context,
+        _notify(
           result.didFallback
               ? '当前设备不支持该实验画质，已恢复为${result.appliedProfile.label}'
               : '画质已切换为${result.appliedProfile.label}',
@@ -824,7 +826,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     if (presentation.locked || _switchingQuality) return;
     final availability = _profileAvailability(profile);
     if (!availability.available) {
-      if (mounted) message(context, availability.reason ?? '当前设备不支持该实验画质');
+      if (mounted) _notify(availability.reason ?? '当前设备不支持该实验画质');
       return;
     }
     if (_renderProfile == profile) return;
@@ -1004,7 +1006,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       nextServer = null;
       unawaited(snapshotServer?.close());
       if (mounted) {
-        message(context, option == null ? '已切换为自动清晰度' : '已切换为 ${option.label}');
+        _notify(option == null ? '已切换为自动清晰度' : '已切换为 ${option.label}');
       }
     } catch (err) {
       switchError = err;
@@ -1049,8 +1051,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         });
         presentation.refresh();
         if (switchError != null && mounted) {
-          message(
-            context,
+          _notify(
             switchError is MediaAccessException
                 ? '切换清晰度失败（HTTP ${switchError.statusCode}），已保留当前清晰度'
                 : '切换清晰度失败，已保留当前清晰度',
@@ -1210,7 +1211,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       );
     } on TimeoutException {
       if (mounted && epoch == _playbackEpoch) {
-        message(context, '首帧超时，已保留标准画质');
+        _notify('首帧超时，已保留标准画质');
       }
       return;
     }
@@ -1425,7 +1426,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       position,
       player.state.duration.inMilliseconds,
     );
-    if (mounted) message(context, '已标记广告 · ${clock(player.state.position)}');
+    if (mounted) _notify('已标记广告 · ${clock(player.state.position)}');
   }
 
   /// 退出播放页时留一张最后一帧，继续观看卡片用它当封面。
@@ -1607,8 +1608,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           } else {
             health.openFailed(previous.$5!);
           }
-          message(
-            context,
+          _notify(
             err is MediaAccessException && err.regionRestricted
                 ? '此线路限制当前地区，已保留原线路'
                 : '切换失败，已保留原线路',
@@ -1835,7 +1835,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {});
     presentation.refresh();
-    message(context, '已设为本片优先线路');
+    _notify('已设为本片优先线路');
   }
 
   void _collapseRecoverySummary() {
@@ -1848,18 +1848,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     final snapshot = recoveryController.snapshot;
     if (snapshot.phase == RecoveryPhase.idle) return null;
     if (snapshot.phase == RecoveryPhase.succeeded && _recoverySummaryCompact) {
-      return Align(
-        alignment: Alignment.centerRight,
-        child: TextButton.icon(
-          key: const ValueKey('recovery-summary'),
-          onPressed: () {
-            if (!mounted) return;
-            setState(() => _recoverySummaryCompact = false);
-            presentation.refresh();
-          },
-          icon: const Icon(Icons.history_rounded, size: 18),
-          label: Text('恢复详情 · ${snapshot.selectedLineName ?? '当前线路'}'),
-        ),
+      return PlaybackRecoverySummary(
+        fullscreen: fullscreen,
+        lineName: snapshot.selectedLineName ?? '当前线路',
+        onPressed: () {
+          if (!mounted) return;
+          setState(() => _recoverySummaryCompact = false);
+          presentation.refresh();
+        },
       );
     }
     return PlaybackRecoveryPanel(
@@ -1971,62 +1967,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     final outro = TextEditingController(text: '${widget.app.skipOutro}');
     final values = await showSettledDialog<(int, int)>(
       context: context,
-      builder: (context) => Theme(
-        data: fullscreen ? playbackDarkTheme(context) : Theme.of(context),
-        child: AlertDialog(
-          title: const Text('跳过片头片尾'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('秒数设为 0 可关闭对应跳过'),
-                TextField(
-                  controller: intro,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '片头时长（0–300 秒）'),
-                ),
-                TextField(
-                  controller: outro,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '片尾时长（0–300 秒）'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                backgroundColor: Theme.of(context).colorScheme.onSurface
-                    .withValues(alpha: .06),
-              ),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              onPressed: () {
-                final start = int.tryParse(intro.text);
-                final end = int.tryParse(outro.text);
-                if (start != null &&
-                    end != null &&
-                    start >= 0 &&
-                    start <= 300 &&
-                    end >= 0 &&
-                    end <= 300) {
-                  Navigator.pop(context, (start, end));
-                }
-              },
-              child: const Text('保存'),
-            ),
-          ],
-        ),
+      builder: (_) => SkipSegmentsDialog(
+        fullscreen: fullscreen,
+        intro: intro,
+        outro: outro,
       ),
     );
     intro.dispose();
@@ -2046,14 +1990,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       }
       await NativeBridge.pip();
     } catch (error) {
-      if (mounted) message(context, readableError(error));
+      if (mounted) _notify(readableError(error));
     }
   }
 
   Future<void> _cast() async {
     if (openedUrl == null) return;
     if (!openedUrl!.startsWith('http')) {
-      message(context, '当前为本地文件，请使用电视支持的共享方式播放');
+      _notify('当前为本地文件，请使用电视支持的共享方式播放');
       return;
     }
     final dlna = DlnaClient();
@@ -2103,9 +2047,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             ? jsonEncode(prepared.downloadPlan!.toJson())
             : null,
       );
-      if (mounted) message(context, '已加入缓存，可在“片库 → 缓存”查看进度');
+      if (mounted) _notify('已加入缓存，可在“片库 → 缓存”查看进度');
     } catch (e) {
-      if (mounted) message(context, readableError(e));
+      if (mounted) _notify(readableError(e));
     }
   }
 
@@ -2138,7 +2082,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       });
     }
     if (mounted) {
-      message(context, minutes == 0 ? '已关闭定时' : '将在 $minutes 分钟后停止播放');
+      _notify(minutes == 0 ? '已关闭定时' : '将在 $minutes 分钟后停止播放');
     }
   }
 
@@ -2644,28 +2588,34 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           backgroundColor: t.background,
           appBar: wide ? null : header,
           body: loading || error != null
-              ? Column(
-                  children: [
-                    if (wide) SizedBox(height: 48, child: header),
-                    Expanded(
-                      child: loading
-                          ? const Center(child: CircularProgressIndicator())
-                          : EmptyView(
-                              title: '暂时无法加载',
-                              description: error!,
-                              action: FilledButton(
-                                onPressed: () {
-                                  setState(() {
-                                    loading = true;
-                                    error = null;
-                                  });
-                                  _load();
-                                },
-                                child: const Text('重试'),
+              ? SafeArea(
+                  top: wide,
+                  bottom: wide,
+                  left: wide,
+                  right: wide,
+                  child: Column(
+                    children: [
+                      if (wide) SizedBox(height: 48, child: header),
+                      Expanded(
+                        child: loading
+                            ? const Center(child: CircularProgressIndicator())
+                            : EmptyView(
+                                title: '暂时无法加载',
+                                description: error!,
+                                action: FilledButton(
+                                  onPressed: () {
+                                    setState(() {
+                                      loading = true;
+                                      error = null;
+                                    });
+                                    _load();
+                                  },
+                                  child: const Text('重试'),
+                                ),
                               ),
-                            ),
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 )
               : wide
               ? SafeArea(
@@ -2698,14 +2648,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                           ],
                         ),
                       ),
-                      Container(
-                        width: 360,
-                        decoration: BoxDecoration(
-                          color: t.card,
-                          border: Border(left: BorderSide(color: t.border)),
-                        ),
-                        child: content,
-                      ),
+                      _notices.sidebar(content),
                     ],
                   ),
                 )
@@ -3105,3 +3048,144 @@ Widget _sheetHeader(BuildContext context, String title) => Padding(
         ?.copyWith(fontWeight: FontWeight.w700),
   ),
 );
+
+/// 宽屏播放时由侧栏接收提示，避免遮挡视频下沿的进度条和全屏入口。
+class PlaybackNotices {
+  final _sidebar = GlobalKey<ScaffoldState>();
+  void show(BuildContext context, String text, {required bool fullscreen}) {
+    message(fullscreen ? context : (_sidebar.currentContext ?? context), text);
+  }
+
+  Widget sidebar(Widget content) => SizedBox(
+    width: 360,
+    child: ScaffoldMessenger(
+      child: Builder(
+        builder: (context) {
+          final t = QyTokens.of(context);
+          return Scaffold(
+            key: _sidebar,
+            backgroundColor: t.card,
+            body: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: t.border)),
+              ),
+              child: content,
+            ),
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class PlaybackRecoverySummary extends StatelessWidget {
+  const PlaybackRecoverySummary({
+    super.key,
+    required this.fullscreen,
+    required this.lineName,
+    required this.onPressed,
+  });
+  final bool fullscreen;
+  final String lineName;
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) {
+    final button = Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        key: const ValueKey('recovery-summary'),
+        onPressed: onPressed,
+        style: fullscreen
+            ? TextButton.styleFrom(
+                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xc209090b),
+                side: const BorderSide(color: Color(0x24ffffff)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              )
+            : null,
+        icon: const Icon(Icons.history_rounded, size: 18),
+        label: Text(
+          '恢复详情 · $lineName',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+    return fullscreen
+        ? Theme(data: playbackDarkTheme(context), child: button)
+        : button;
+  }
+}
+
+class SkipSegmentsDialog extends StatelessWidget {
+  const SkipSegmentsDialog({
+    super.key,
+    required this.fullscreen,
+    required this.intro,
+    required this.outro,
+  });
+  final bool fullscreen;
+  final TextEditingController intro, outro;
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: fullscreen ? playbackDarkTheme(context) : Theme.of(context),
+    child: Builder(
+      builder: (innerContext) => AlertDialog(
+        title: const Text('跳过片头片尾'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('秒数设为 0 可关闭对应跳过'),
+              TextField(
+                controller: intro,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '片头时长（0–300 秒）'),
+              ),
+              TextField(
+                controller: outro,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '片尾时长（0–300 秒）'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+              backgroundColor: Theme.of(innerContext).colorScheme.onSurface
+                  .withValues(alpha: .06),
+            ),
+            onPressed: () => Navigator.pop(innerContext),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () {
+              final start = int.tryParse(intro.text);
+              final end = int.tryParse(outro.text);
+              if (start != null &&
+                  end != null &&
+                  start >= 0 &&
+                  start <= 300 &&
+                  end >= 0 &&
+                  end <= 300) {
+                Navigator.pop(innerContext, (start, end));
+              }
+            },
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+    ),
+  );
+}

@@ -515,8 +515,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     borderRadius: BorderRadius.circular(8),
   );
   Widget _menuIcon(IconData icon) => Container(
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: _glass,
@@ -546,8 +546,7 @@ class _PlayerControlsState extends State<PlayerControls> {
     itemBuilder: (_) => VideoFitMode.values
         .map((mode) => PopupMenuItem(value: mode, child: Text(mode.label)))
         .toList(),
-    icon: _menuIcon(Icons.aspect_ratio_rounded),
-    padding: EdgeInsets.zero,
+    child: _menuIcon(Icons.aspect_ratio_rounded),
   );
 
   Widget _speedButton() => PopupMenuButton<double>(
@@ -645,7 +644,7 @@ class _PlayerControlsState extends State<PlayerControls> {
       children: [
         if (full) const SizedBox(width: 16),
         Text(_time(preview ?? position), style: _timeStyle),
-        if (full) const SizedBox(width: 16),
+        SizedBox(width: full ? 16 : 8),
         Expanded(
           child: SizedBox(
             height: 44,
@@ -747,7 +746,7 @@ class _PlayerControlsState extends State<PlayerControls> {
             ),
           ),
         ),
-        if (full) const SizedBox(width: 16),
+        SizedBox(width: full ? 16 : 8),
         Text(_time(duration), style: _timeStyle),
         if (full) const SizedBox(width: 12),
       ],
