@@ -135,12 +135,25 @@ void runVideoQualityTests() {
 
       Future<void> quality(String old, String next) async {
         await menu('清晰度（$old）');
+        final sheet = find.byType(BottomSheet);
+        await until(tester, () => sheet.evaluate().isNotEmpty);
         for (final h in [1080, 720, 480]) {
-          expect(find.textContaining('${h}p ·'), findsOneWidget);
+          expect(
+            find.descendant(
+              of: sheet,
+              matching: find.textContaining('${h}p ·'),
+            ),
+            findsOneWidget,
+          );
         }
         await tap(
           tester,
-          next == '自动' ? find.text(next) : find.textContaining('$next ·'),
+          find.descendant(
+            of: sheet,
+            matching: next == '自动'
+                ? find.text(next)
+                : find.textContaining('$next ·'),
+          ),
         );
       }
 
