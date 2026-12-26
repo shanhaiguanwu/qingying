@@ -59,7 +59,7 @@ const fsrUpscaleShaderSpec = VideoShaderSpec(
   licenseId: 'MIT (AMD FidelityFX FSR v1.1 mpv port by agyild)',
   sourceUrl: 'https://gist.github.com/agyild/82219c545228d70c5604f865ce0b0ce5',
   sha256: '9f178e6959025b4bf6cede2fab7c3bffd6c6893d1f0f445c0e0fb28def997442',
-  androidRealDeviceEnabled: false,
+  androidRealDeviceEnabled: true,
 );
 
 extension VideoRenderProfileInfo on VideoRenderProfile {
@@ -158,17 +158,8 @@ extension VideoRenderProfileInfo on VideoRenderProfile {
       return VideoProfileAvailability.ok;
     }
     if (isAndroid) {
-      if (this == VideoRenderProfile.sharpenEnhanced &&
-          (casScaledShaderSpec.androidRealDeviceEnabled ||
-              androidShaderVerified)) {
-        return androidShaderVerified
-            ? VideoProfileAvailability.ok
-            : const VideoProfileAvailability(
-                available: false,
-                reason: '需在真机完成 OpenGL ES 硬解互操作验证后启用',
-              );
-      }
-      if (this == VideoRenderProfile.fsrUpscale && androidShaderVerified) {
+      if (androidShaderVerified &&
+          shaders.every((s) => s.androidRealDeviceEnabled)) {
         return VideoProfileAvailability.ok;
       }
       return const VideoProfileAvailability(
@@ -374,6 +365,111 @@ class HlsQualityCatalog {
   }
 }
 
+/// Sample after probing, immediately before opening the target playlist.
+class QualitySwitchProgress {
+  QualitySwitchProgress({
+    required this.targetUri,
+    required this.wasPlaying,
+    required Duration position,
+    required Duration lastPosition,
+  }) : start = position > Duration.zero ? position : lastPosition;
+
+  final String targetUri;
+  final bool wasPlaying;
+  final Duration start;
+  Duration? _firstPosition;
+
+  bool confirmed({
+    required String? uri,
+    required bool hasFrame,
+    required Duration position,
+  }) {
+    if (uri != targetUri || !hasFrame) {
+      _firstPosition = null;
+      return false;
+    }
+    if (!wasPlaying) return true;
+    // The playlist can update before the old position is reset. Never count
+    // that first sample as progress, even if it is already ahead of start.
+    if (_firstPosition == null || position < _firstPosition!) {
+      _firstPosition = position;
+    }
+    const advance = Duration(milliseconds: 500);
+    return position >= start + advance && position >= _firstPosition! + advance;
+  }
+}
+
+class VideoProfileCancelled implements Exception {
+  const VideoProfileCancelled();
+}
+
+Future<void> confirmShaderOutput({
+  required String fileName,
+  required bool wasPlaying,
+  required Duration Function() position,
+  required Future<void> firstFrame,
+  required bool Function() hasVideo,
+  required Future<String> Function(String) getProperty,
+  required bool Function() isCurrent,
+  required bool Function() failed,
+}) async {
+  const limit = Duration(seconds: 7);
+  final clock = Stopwatch()..start();
+  final start = position();
+  var rendered = false;
+  var frameFailed = false;
+  if (wasPlaying) {
+    unawaited(
+      firstFrame.then<void>(
+        (_) {
+          rendered = true;
+        },
+        onError: (Object _) {
+          frameFailed = true;
+        },
+      ),
+    );
+  }
+  void checkActive() {
+    if (!isCurrent()) throw const VideoProfileCancelled();
+    if (failed() || frameFailed) throw StateError('实验画质输出失败');
+    if (clock.elapsed >= limit) throw TimeoutException('实验画质未能确认视频输出');
+  }
+
+  Future<String?> read(String key) async {
+    checkActive();
+    try {
+      return await getProperty(key).timeout(limit - clock.elapsed);
+    } catch (_) {
+      // mpv may not expose properties until the output has initialized.
+      return null;
+    }
+  }
+
+  final frame = wasPlaying
+      ? int.tryParse(await read('estimated-frame-number') ?? '')
+      : null;
+  while (true) {
+    checkActive();
+    final advanced =
+        rendered &&
+        hasVideo() &&
+        position() >= start + const Duration(milliseconds: 500) &&
+        (frame == null ||
+            (int.tryParse(await read('estimated-frame-number') ?? '') ??
+                    frame) >
+                frame);
+    if ((!wasPlaying || advanced) &&
+        await read('vo-configured') == 'yes' &&
+        (await read('glsl-shaders'))?.contains(fileName) == true) {
+      checkActive();
+      return;
+    }
+    checkActive();
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
 /// Abstract bridge for setting mpv properties and GLSL shader lists.
 abstract interface class VideoCommandTarget {
   Future<void> setProperty(String name, String value);
@@ -410,15 +506,19 @@ class VideoRenderProfileApplier {
     VideoRenderProfile profile, {
     VideoRenderProfile fallback = VideoRenderProfile.standard,
     Future<void> Function()? verifyShader,
+    bool Function()? isCurrent,
   }) async {
     try {
-      await _applyUnsafe(profile);
+      await _applyUnsafe(profile, isCurrent);
       if (profile.requiresShader) await verifyShader?.call();
       return VideoProfileApplyResult(
         appliedProfile: profile,
         didFallback: false,
       );
+    } on VideoProfileCancelled {
+      rethrow;
     } catch (error) {
+      if (isCurrent?.call() == false) throw const VideoProfileCancelled();
       final safeFallback = fallback.requiresShader
           ? VideoRenderProfile.standard
           : fallback;
@@ -441,9 +541,18 @@ class VideoRenderProfileApplier {
   Future<void> clearShaders() =>
       target.command(const ['change-list', 'glsl-shaders', 'clr', '']);
 
-  Future<void> _applyUnsafe(VideoRenderProfile profile) async {
+  Future<void> _applyUnsafe(
+    VideoRenderProfile profile,
+    bool Function()? isCurrent,
+  ) async {
+    void checkActive() {
+      if (isCurrent?.call() == false) throw const VideoProfileCancelled();
+    }
+
+    checkActive();
     await clearShaders();
     for (final entry in profile.mpvProperties.entries) {
+      checkActive();
       await target.setProperty(entry.key, entry.value);
     }
     if (profile.shaders.isEmpty) return;
@@ -457,6 +566,7 @@ class VideoRenderProfileApplier {
       throw StateError('实验 shader 资源不完整');
     }
     for (final path in paths) {
+      checkActive();
       await target.command(['change-list', 'glsl-shaders', 'append', path]);
     }
   }

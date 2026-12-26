@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/data/hls_manifest.dart';
 import 'package:qingying/platform/video_quality.dart';
@@ -33,6 +35,137 @@ class _FakeCommandTarget implements VideoCommandTarget {
 }
 
 void main() {
+  group('切换播放确认', () {
+    test('探测后采样最新位置，忽略旧 URI 和新列表中残留的位置', () {
+      const target = 'https://fixture.test/720.m3u8';
+      final progress = QualitySwitchProgress(
+        targetUri: target,
+        wasPlaying: true,
+        position: const Duration(seconds: 17),
+        lastPosition: const Duration(seconds: 10),
+      );
+      expect(progress.start, const Duration(seconds: 17));
+      bool observe(int ms, {String uri = target, bool frame = true}) =>
+          progress.confirmed(
+            uri: uri,
+            hasFrame: frame,
+            position: Duration(milliseconds: ms),
+          );
+      expect(observe(18000, uri: 'https://fixture.test/master.m3u8'), isFalse);
+      expect(observe(18100), isFalse);
+      expect(observe(17000, frame: false), isFalse);
+      expect(observe(17100), isFalse);
+      expect(observe(17599), isFalse);
+      expect(observe(17600), isTrue);
+    });
+
+    test('暂停切清晰度仍需匹配新流和有效视频帧', () {
+      final progress = QualitySwitchProgress(
+        targetUri: 'new',
+        wasPlaying: false,
+        position: Duration.zero,
+        lastPosition: const Duration(seconds: 3),
+      );
+      expect(progress.start, const Duration(seconds: 3));
+      bool observe(String uri, bool frame) => progress.confirmed(
+        uri: uri,
+        hasFrame: frame,
+        position: progress.start,
+      );
+      expect(observe('old', true), isFalse);
+      expect(observe('new', false), isFalse);
+      expect(observe('new', true), isTrue);
+    });
+
+    for (final profile in [
+      VideoRenderProfile.sharpenEnhanced,
+      VideoRenderProfile.fsrUpscale,
+    ]) {
+      test('暂停切 ${profile.label} 不等待推进，属性暂未就绪时重试', () async {
+        final target = _FakeCommandTarget();
+        final seen = <String>{};
+        final result =
+            await VideoRenderProfileApplier(
+              target: target,
+              resolveShaders: (specs) async => [specs.single.fileName],
+            ).apply(
+              profile,
+              verifyShader: () => confirmShaderOutput(
+                fileName: profile.shaders.single.fileName,
+                wasPlaying: false,
+                position: () => Duration.zero,
+                firstFrame: Completer<void>().future,
+                hasVideo: () => false,
+                getProperty: (key) async {
+                  if (seen.add(key)) throw StateError('not ready');
+                  return key == 'vo-configured' ? 'yes' : target.shaders.single;
+                },
+                isCurrent: () => true,
+                failed: () => false,
+              ),
+            );
+        expect(seen, unorderedEquals(['vo-configured', 'glsl-shaders']));
+        expect(result.didFallback, isFalse);
+        expect(result.appliedProfile, profile);
+      });
+    }
+
+    test('切集使待确认的 shader 失效，不清除 shader 或回写旧档位', () async {
+      final target = _FakeCommandTarget();
+      var current = true;
+      final result =
+          VideoRenderProfileApplier(
+            target: target,
+            resolveShaders: (specs) async => [specs.single.fileName],
+          ).apply(
+            VideoRenderProfile.fsrUpscale,
+            isCurrent: () => current,
+            fallback: VideoRenderProfile.highQuality,
+            verifyShader: () => confirmShaderOutput(
+              fileName: 'FSR.glsl',
+              wasPlaying: true,
+              position: () => Duration.zero,
+              firstFrame: Future.value(),
+              hasVideo: () => true,
+              getProperty: (key) async {
+                current = false;
+                throw StateError('old player');
+              },
+              isCurrent: () => current,
+              failed: () => false,
+            ),
+          );
+      await expectLater(result, throwsA(isA<VideoProfileCancelled>()));
+      expect(target.shaders, ['FSR.glsl']);
+      expect(target.log.where((line) => line.contains(' clr ')), hasLength(1));
+      expect(target.properties['scale'], 'bilinear');
+    });
+
+    test('播放态需推进 500ms 并收到新帧，帧号读取瞬时失败可重试', () async {
+      var samples = 0;
+      var frames = 0;
+      await confirmShaderOutput(
+        fileName: 'FSR.glsl',
+        wasPlaying: true,
+        position: () => Duration(milliseconds: 250 * samples++),
+        firstFrame: Future.value(),
+        hasVideo: () => true,
+        getProperty: (key) async {
+          if (key == 'estimated-frame-number') {
+            frames++;
+            if (frames == 2) throw StateError('not ready');
+            return frames == 1 ? '10' : '11';
+          }
+          return key == 'vo-configured' ? 'yes' : 'FSR.glsl';
+        },
+        isCurrent: () => true,
+        failed: () => false,
+      );
+      expect(frames, 3);
+      expect(samples, greaterThanOrEqualTo(4));
+    });
+  });
+
   group('HlsQualityCatalog', () {
     test('sorts by resolution descending and formats labels cleanly', () {
       final parsed = HlsManifestParser.parse(

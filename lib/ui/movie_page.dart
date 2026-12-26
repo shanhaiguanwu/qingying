@@ -67,7 +67,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   int _playbackEpoch = 0;
   bool _isEmulator = false;
   bool _androidGpuReady = false;
-  bool _testingShader = false;
+  int? _shaderEpoch;
+  bool get _testingShader => _shaderEpoch == _playbackEpoch;
   bool _shaderFailed = false;
   bool _hasNativePlayer = false;
   bool _switchingQuality = false;
@@ -732,38 +733,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _confirmShader(VideoRenderProfile profile, int epoch) async {
-    final native = player.platform as NativePlayer;
-    final start = player.state.position;
-    // The controller's first-frame future may already have completed on the
-    // previous profile. Check a fresh video frame as well when FPS is known.
-    final frame = int.tryParse(
-      await native.getProperty('estimated-frame-number'),
-    );
-    await video.waitUntilFirstFrameRendered;
-    while (mounted &&
-        epoch == _playbackEpoch &&
-        !_shaderFailed &&
-        _testingShader) {
-      if ((player.state.width ?? 0) > 0 &&
-          player.state.position >= start + const Duration(milliseconds: 500) &&
-          (frame == null ||
-              (int.tryParse(
-                        await native.getProperty('estimated-frame-number'),
-                      ) ??
-                      frame) >
-                  frame) &&
-          await native.getProperty('vo-configured') == 'yes' &&
-          (await native.getProperty('glsl-shaders'))
-              .contains(profile.shaders.single.fileName)) {
-        if (!_shaderFailed && mounted && epoch == _playbackEpoch) return;
-        break;
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-    throw StateError('实验画质未能确认视频输出');
-  }
-
   Future<void> _applyRenderProfile(
     VideoRenderProfile profile, {
     required VideoRenderProfile fallback,
@@ -788,9 +757,15 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
     if (_applyingRenderProfile) return;
     final epoch = _playbackEpoch;
-    _testingShader = profile.requiresShader;
+    bool isCurrent() => mounted && epoch == _playbackEpoch;
+    final wasPlaying = player.state.playing;
+    _shaderEpoch = profile.requiresShader ? epoch : null;
     _shaderFailed = false;
     _applyingRenderProfile = true;
+    if (_testingShader) {
+      setState(() {});
+      presentation.refresh();
+    }
     try {
       final result =
           await VideoRenderProfileApplier(
@@ -799,12 +774,21 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           ).apply(
             profile,
             fallback: fallback,
-            verifyShader: () => _confirmShader(
-              profile,
-              epoch,
-            ).timeout(const Duration(seconds: 7)),
+            isCurrent: isCurrent,
+            verifyShader: () => confirmShaderOutput(
+              fileName: profile.shaders.single.fileName,
+              wasPlaying: wasPlaying,
+              position: () => player.state.position,
+              firstFrame: wasPlaying
+                  ? video.waitUntilFirstFrameRendered
+                  : Future<void>.value(),
+              hasVideo: () => (player.state.width ?? 0) > 0,
+              getProperty: (player.platform as NativePlayer).getProperty,
+              isCurrent: isCurrent,
+              failed: () => _shaderFailed,
+            ),
           );
-      if (!mounted) return;
+      if (!mounted || epoch != _playbackEpoch) return;
       setState(() {
         _renderProfile = result.appliedProfile;
         if (!result.appliedProfile.requiresShader) {
@@ -813,6 +797,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       });
       if ((persist || result.didFallback) && epoch == _playbackEpoch) {
         await widget.app.setRenderProfile(result.appliedProfile);
+        if (!mounted || epoch != _playbackEpoch) return;
       }
       presentation.refresh();
       if ((notify || result.didFallback) &&
@@ -825,9 +810,16 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               : '画质已切换为${result.appliedProfile.label}',
         );
       }
+    } on VideoProfileCancelled {
+      // A newer playback request owns the player and presentation.
+      return;
     } finally {
-      _testingShader = false;
+      _shaderEpoch = null;
       _applyingRenderProfile = false;
+      if (mounted && profile.requiresShader) {
+        setState(() {});
+        presentation.refresh();
+      }
     }
   }
 
@@ -907,10 +899,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     final snapshotSelected = _selectedQuality;
     final snapshotMaster = _masterPlaylistUri!;
     final snapshotHealthFailure = health.failure;
-    final wasPlaying = player.state.playing;
-    final resumeMs = player.state.position > Duration.zero
-        ? player.state.position.inMilliseconds
-        : lastPlaybackPosition.inMilliseconds;
+    QualitySwitchProgress? progress;
     final baseEpisode = film.lines[line].episodes[episode];
     final targetUri = option?.uri ?? snapshotMaster;
 
@@ -928,7 +917,6 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     presentation.refresh();
 
     PlaylistServer? nextServer;
-    var openedNewStream = false;
     var committed = false;
     Object? switchError;
 
@@ -955,16 +943,20 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         return;
       }
 
-      final startMs = resumeMs > 0 ? resumeMs : 0;
-      health.reset(Duration(milliseconds: startMs));
-      openedNewStream = true;
+      progress = QualitySwitchProgress(
+        targetUri: nextServer?.url ?? candidate.url,
+        wasPlaying: player.state.playing,
+        position: player.state.position,
+        lastPosition: lastPlaybackPosition,
+      );
+      health.reset(progress.start);
       await player.open(
         Media(
-          nextServer?.url ?? candidate.url,
+          progress.targetUri,
           httpHeaders: candidate.headers,
-          start: startMs > 0 ? Duration(milliseconds: startMs) : null,
+          start: progress.start > Duration.zero ? progress.start : null,
         ),
-        play: wasPlaying,
+        play: progress.wasPlaying,
       );
       if (!stillCurrent()) {
         await nextServer?.close();
@@ -973,18 +965,20 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       }
       await player.setRate(rate);
 
-      final startPos = Duration(milliseconds: startMs);
       final deadline = DateTime.now().add(const Duration(seconds: 7));
       var confirmed = false;
       while (stillCurrent() && DateTime.now().isBefore(deadline)) {
         if (health.failure != null) break;
-        final pos = player.state.position;
-        final hasFrame =
-            (player.state.width ?? 0) > 0 &&
-            player.state.duration > Duration.zero;
-        if (wasPlaying
-            ? (hasFrame && pos >= startPos + const Duration(milliseconds: 500))
-            : hasFrame) {
+        final state = player.state;
+        final playlist = state.playlist;
+        final index = playlist.index;
+        if (progress.confirmed(
+          uri: index >= 0 && index < playlist.medias.length
+              ? playlist.medias[index].uri
+              : null,
+          hasFrame: (state.width ?? 0) > 0 && state.duration > Duration.zero,
+          position: state.position,
+        )) {
           confirmed = true;
           break;
         }
@@ -1029,22 +1023,22 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           _qualityStatus = null;
         });
         if (snapshotHealthFailure == null) {
-          health.reset(Duration(milliseconds: resumeMs));
-          health.pause(!wasPlaying);
+          health.reset(progress?.start ?? player.state.position);
+          health.pause(!(progress?.wasPlaying ?? player.state.playing));
         } else {
           health.openFailed(snapshotHealthFailure);
         }
-        if (openedNewStream) {
+        if (progress != null) {
           try {
             await player.open(
               Media(
                 snapshotServer?.url ?? snapshotOpenedUrl,
                 httpHeaders: snapshotMedia?.headers ?? baseEpisode.headers,
-                start: resumeMs > 0 ? Duration(milliseconds: resumeMs) : null,
+                start: progress.start > Duration.zero ? progress.start : null,
               ),
-              play: wasPlaying,
+              play: progress.wasPlaying,
             );
-            await player.setRate(rate);
+            if (stillCurrent()) await player.setRate(rate);
           } catch (_) {
             // Preserve previous state even if reopen could not confirm immediately.
           }
@@ -1181,13 +1175,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   Future<void> _initializeVideo() async {
-    _isEmulator = await VideoOutput.isEmulator();
-    final configuration = _isEmulator
-        ? const VideoControllerConfiguration(
-            vo: 'mediacodec_embed',
-            hwdec: 'mediacodec',
-          )
-        : const VideoControllerConfiguration();
+    final configuration = await VideoOutput.configuration();
+    _isEmulator = configuration.vo == 'mediacodec_embed';
     if (!mounted) return;
     video = VideoController(player, configuration: configuration);
     _hasNativePlayer = VideoOutput.commandTarget(player) != null;
@@ -1477,6 +1466,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       return;
     }
     final openEpoch = ++_playbackEpoch;
+    bool active() =>
+        mounted &&
+        openEpoch == _playbackEpoch &&
+        (stillCurrent?.call() ?? true);
     _switchingQuality = false;
     _qualityStatus = null;
     final previous = (
@@ -1494,7 +1487,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     var needsRecovery = false;
     changing = true;
     if (saveCurrent) await _save();
-    if (!mounted || (stillCurrent != null && !stillCurrent())) {
+    if (!active()) {
       changing = false;
       return;
     }
@@ -1526,16 +1519,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                   film.lines[l],
                   ep,
                 ));
-      if (!mounted ||
-          openEpoch != _playbackEpoch ||
-          (stillCurrent != null && !stillCurrent())) {
+      if (!active()) {
         return;
       }
       final media = await MediaProbe.prepare(
         source,
         filterAds: widget.app.filterAds,
       );
-      if (!mounted || (stillCurrent != null && !stillCurrent())) return;
+      if (!active()) return;
       final clean = media is CheckedEpisode && widget.app.filterAds
           ? media.playlist
           : null;
@@ -1547,7 +1538,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           // If loopback is unavailable, keep the original remote playback path.
         }
       }
-      if (!mounted || (stillCurrent != null && !stillCurrent())) {
+      if (!active()) {
         await nextServer?.close();
         return;
       }
@@ -1592,15 +1583,17 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       } finally {
         unawaited(previousServer?.close());
       }
-      if (!mounted || (stillCurrent != null && !stillCurrent())) return;
+      if (!active()) return;
       await player.setRate(rate);
+      if (!active()) return;
       await player.play();
+      if (!active()) return;
       if (!recoveryController.isActive) {
         recoveryController.dismissTerminal();
       }
       if (widget.app.danmakuEnabled) unawaited(_loadDanmaku());
     } catch (err) {
-      if (mounted) {
+      if (mounted && active()) {
         if (!handedToPlayer && previous.$4 != null && l != previous.$1) {
           setState(() {
             line = previous.$1;
@@ -1636,7 +1629,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         presentation.refresh();
       }
     }
-    if (allowFallback && mounted && (needsRecovery || health.failure != null)) {
+    if (allowFallback &&
+        active() &&
+        (needsRecovery || health.failure != null)) {
       await _recoverPlayback(resumeFrom: resume);
     }
   }
@@ -1947,7 +1942,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             qualityLabel: _currentQualityLabel,
             onChooseRenderProfile: _showRenderProfileSheet,
             renderProfileLabel: _renderProfile.shortLabel,
-            switchingQuality: _switchingQuality,
+            switchingQuality: _switchingQuality || _testingShader,
             onPictureInPicture: _pictureInPicture,
             onSleep: _sleep,
             onCast: _cast,
