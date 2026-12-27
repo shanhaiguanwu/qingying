@@ -133,10 +133,15 @@ void runVideoQualityTests() {
         await tap(tester, find.text(label));
       }
 
+      Finder pickerScope() {
+        final drawer = find.byKey(const ValueKey('fullscreen_side_drawer'));
+        return drawer.evaluate().isNotEmpty ? drawer : find.byType(BottomSheet);
+      }
+
       Future<void> quality(String old, String next) async {
         await menu('清晰度（$old）');
-        final sheet = find.byType(BottomSheet);
-        await until(tester, () => sheet.evaluate().isNotEmpty);
+        await until(tester, () => pickerScope().evaluate().isNotEmpty);
+        final sheet = pickerScope();
         for (final h in [1080, 720, 480]) {
           expect(
             find.descendant(
@@ -219,6 +224,27 @@ void runVideoQualityTests() {
         await tap(tester, find.byTooltip('全屏播放'));
         await until(tester, () => find.byTooltip('清晰度').evaluate().isNotEmpty);
         expect(find.text('720p'), findsWidgets);
+        await tap(tester, find.byTooltip('清晰度'));
+        final qualityDrawer = find.byKey(
+          const ValueKey('fullscreen_side_drawer'),
+        );
+        await until(tester, () => qualityDrawer.evaluate().isNotEmpty);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(
+          find.descendant(
+            of: qualityDrawer,
+            matching: find.textContaining('720p ·'),
+          ),
+          findsOneWidget,
+        );
+        await tap(tester, find.byTooltip('关闭面板'));
+        await until(tester, () => qualityDrawer.evaluate().isEmpty);
+        if (find.byTooltip('退出全屏播放').evaluate().isEmpty) {
+          await tap(
+            tester,
+            find.byKey(const ValueKey('player-gesture-surface')),
+          );
+        }
         await tap(tester, find.byTooltip('退出全屏播放'));
         var current = '720p';
         for (final next in ['480p', '1080p', '720p', '自动']) {
@@ -236,14 +262,35 @@ void runVideoQualityTests() {
         for (final profile in VideoRenderProfile.values) {
           if (profile.requiresShader && emulator) {
             await menu('画质（高清）');
-            expect(find.textContaining('模拟器兼容输出'), findsWidgets);
-            Navigator.pop(tester.element(find.text(profile.label).first));
+            await until(tester, () => pickerScope().evaluate().isNotEmpty);
+            final scope = pickerScope();
+            expect(
+              find.descendant(
+                of: scope,
+                matching: find.textContaining('模拟器兼容输出'),
+              ),
+              findsWidgets,
+            );
+            Navigator.pop(
+              tester.element(
+                find
+                    .descendant(of: scope, matching: find.text(profile.label))
+                    .first,
+              ),
+            );
             await tester.pump(const Duration(milliseconds: 400));
             break;
           }
           if (profile != VideoRenderProfile.standard) {
             await menu('画质（${state.renderProfile.label}）');
-            await tap(tester, find.text(profile.label));
+            await until(tester, () => pickerScope().evaluate().isNotEmpty);
+            await tap(
+              tester,
+              find.descendant(
+                of: pickerScope(),
+                matching: find.text(profile.label),
+              ),
+            );
             await until(tester, () => state.renderProfile == profile);
           }
           for (final entry in profile.mpvProperties.entries) {
@@ -269,7 +316,11 @@ void runVideoQualityTests() {
           expect(page.openedUrl, url);
         }
         await menu('画质（${state.renderProfile.label}）');
-        await tap(tester, find.text('标准'));
+        await until(tester, () => pickerScope().evaluate().isNotEmpty);
+        await tap(
+          tester,
+          find.descendant(of: pickerScope(), matching: find.text('标准')),
+        );
         await until(
           tester,
           () => state.renderProfile == VideoRenderProfile.standard,

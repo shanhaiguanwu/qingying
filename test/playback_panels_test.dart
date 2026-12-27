@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/domain/models.dart';
+import 'package:qingying/platform/video_quality.dart';
 import 'package:qingying/ui/playback_panels.dart';
 
 const film = Film(
@@ -280,5 +281,280 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+  });
+
+  final sampleQualities = [
+    HlsQualityOption(
+      uri: Uri.parse('https://example.test/1080/index.m3u8'),
+      width: 1920,
+      height: 1080,
+      bandwidth: 5800000,
+    ),
+    HlsQualityOption(
+      uri: Uri.parse('https://example.test/720/index.m3u8'),
+      width: 1280,
+      height: 720,
+      bandwidth: 2400000,
+    ),
+    HlsQualityOption(
+      uri: Uri.parse('https://example.test/480/index.m3u8'),
+      width: 854,
+      height: 480,
+      bandwidth: 900000,
+    ),
+  ];
+
+  void expectDrawerChrome(WidgetTester tester) {
+    final drawer = find.byKey(const ValueKey('fullscreen_side_drawer'));
+    expect(drawer, findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('player-right-panel'))).width,
+      360,
+    );
+    expect(
+      Theme.of(tester.element(find.byTooltip('关闭面板'))).brightness,
+      Brightness.dark,
+    );
+    final closeButton = tester.widget<IconButton>(
+      find.byWidgetPredicate((w) => w is IconButton && w.tooltip == '关闭面板'),
+    );
+    expect(closeButton.style?.side?.resolve({}), BorderSide.none);
+    final decoration =
+        tester
+                .widget<DecoratedBox>(
+                  find.byKey(const ValueKey('player-panel-gradient')),
+                )
+                .decoration
+            as BoxDecoration;
+    final gradient = decoration.gradient! as LinearGradient;
+    expect(gradient.begin, Alignment.centerLeft);
+    expect(gradient.end, Alignment.centerRight);
+    expect(gradient.colors.first.a, lessThan(.25));
+    expect(gradient.colors.last.a, inExclusiveRange(.8, 1));
+    final cards = find.descendant(
+      of: drawer,
+      matching: find.byWidgetPredicate(
+        (w) => w is Material && w.type != MaterialType.transparency,
+      ),
+    );
+    expect(cards, findsWidgets);
+    for (final widget in tester.widgetList<Material>(cards)) {
+      final shape = widget.shape;
+      if (shape is OutlinedBorder) {
+        expect(shape.side, BorderSide.none);
+      }
+    }
+  }
+
+  testWidgets('全屏清晰度、画质、倍速均走右侧渐变透明无描边抽屉并可切换或关闭', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 450);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    HlsQualityOption? pickedQuality;
+    var qualityPicked = false;
+    VideoRenderProfile? pickedProfile;
+    double? pickedSpeed;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light(useMaterial3: true),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Row(
+              children: [
+                TextButton(
+                  onPressed: () => showQualityPicker(
+                    context: context,
+                    options: sampleQualities,
+                    mode: HlsQualityMode.fixed,
+                    selected: sampleQualities[1],
+                    fullscreen: true,
+                    onSelected: (option) {
+                      qualityPicked = true;
+                      pickedQuality = option;
+                    },
+                  ),
+                  child: const Text('打开清晰度'),
+                ),
+                TextButton(
+                  onPressed: () => showRenderProfilePicker(
+                    context: context,
+                    current: VideoRenderProfile.highQuality,
+                    availabilityOf: (profile) =>
+                        profile == VideoRenderProfile.fsrUpscale
+                        ? const VideoProfileAvailability(
+                            available: false,
+                            reason: '当前设备暂不支持 FSR',
+                          )
+                        : VideoProfileAvailability.ok,
+                    fullscreen: true,
+                    onSelected: (profile) => pickedProfile = profile,
+                  ),
+                  child: const Text('打开画质'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    pickedSpeed = await showPlaybackSpeedPicker(
+                      context: context,
+                      currentRate: 1.25,
+                      fullscreen: true,
+                    );
+                  },
+                  child: const Text('打开倍速'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 1. 清晰度抽屉
+    await tester.tap(find.text('打开清晰度'));
+    await tester.pumpAndSettle();
+    expectDrawerChrome(tester);
+    expect(
+      find.byKey(const ValueKey('fullscreen_quality_drawer')),
+      findsOneWidget,
+    );
+    expect(find.text('自动'), findsOneWidget);
+    expect(find.text('1080p · 5.8 Mbps'), findsOneWidget);
+    expect(find.text('720p · 2.4 Mbps'), findsOneWidget);
+    expect(find.text('480p · 900 Kbps'), findsOneWidget);
+    await tester.tap(find.text('1080p · 5.8 Mbps'));
+    await tester.pumpAndSettle();
+    expect(qualityPicked, isTrue);
+    expect(pickedQuality?.shortLabel, '1080p');
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+
+    // 2. 画质抽屉（含不可用档位提示）
+    await tester.tap(find.text('打开画质'));
+    await tester.pumpAndSettle();
+    expectDrawerChrome(tester);
+    expect(
+      find.byKey(const ValueKey('fullscreen_render_profile_drawer')),
+      findsOneWidget,
+    );
+    for (final profile in VideoRenderProfile.values) {
+      expect(find.text(profile.label), findsOneWidget);
+    }
+    expect(find.text('当前设备暂不支持 FSR'), findsOneWidget);
+    await tester.tap(find.text(VideoRenderProfile.fsrUpscale.label));
+    await tester.pumpAndSettle();
+    expect(pickedProfile, isNull);
+    expect(
+      find.byKey(const ValueKey('fullscreen_render_profile_drawer')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(VideoRenderProfile.sharpenEnhanced.label));
+    await tester.pumpAndSettle();
+    expect(pickedProfile, VideoRenderProfile.sharpenEnhanced);
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+
+    // 3. 倍速抽屉（8 档，点击左侧关闭 + 选择切换）
+    await tester.tap(find.text('打开倍速'));
+    await tester.pumpAndSettle();
+    expectDrawerChrome(tester);
+    expect(
+      find.byKey(const ValueKey('fullscreen_speed_drawer')),
+      findsOneWidget,
+    );
+    for (final rate in playbackRates) {
+      expect(find.text('$rate×'), findsOneWidget);
+    }
+    await tester.tapAt(const Offset(100, 200));
+    await tester.pumpAndSettle();
+    expect(pickedSpeed, isNull);
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+
+    await tester.tap(find.text('打开倍速'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2.0×'));
+    await tester.pumpAndSettle();
+    expect(pickedSpeed, 2.0);
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+  });
+
+  testWidgets('非全屏竖屏下清晰度、画质、倍速均保持底部弹窗形态', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    HlsQualityOption? pickedQuality;
+    VideoRenderProfile? pickedProfile;
+    double? pickedSpeed;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light(useMaterial3: true),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Column(
+              children: [
+                TextButton(
+                  onPressed: () => showQualityPicker(
+                    context: context,
+                    options: sampleQualities,
+                    mode: HlsQualityMode.automatic,
+                    selected: null,
+                    fullscreen: false,
+                    onSelected: (option) => pickedQuality = option,
+                  ),
+                  child: const Text('竖屏清晰度'),
+                ),
+                TextButton(
+                  onPressed: () => showRenderProfilePicker(
+                    context: context,
+                    current: VideoRenderProfile.standard,
+                    availabilityOf: (_) => VideoProfileAvailability.ok,
+                    fullscreen: false,
+                    onSelected: (profile) => pickedProfile = profile,
+                  ),
+                  child: const Text('竖屏画质'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    pickedSpeed = await showPlaybackSpeedPicker(
+                      context: context,
+                      currentRate: 1.0,
+                      fullscreen: false,
+                    );
+                  },
+                  child: const Text('竖屏倍速'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('竖屏清晰度'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+    await tester.tap(find.text('720p · 2.4 Mbps'));
+    await tester.pumpAndSettle();
+    expect(pickedQuality?.shortLabel, '720p');
+
+    await tester.tap(find.text('竖屏画质'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+    await tester.tap(find.text(VideoRenderProfile.highQuality.label));
+    await tester.pumpAndSettle();
+    expect(pickedProfile, VideoRenderProfile.highQuality);
+
+    await tester.tap(find.text('竖屏倍速'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byKey(const ValueKey('fullscreen_side_drawer')), findsNothing);
+    await tester.tap(find.text('1.5×'));
+    await tester.pumpAndSettle();
+    expect(pickedSpeed, 1.5);
   });
 }

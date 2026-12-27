@@ -1063,57 +1063,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
 
   Future<void> _showQualitySheet() async {
     if (presentation.locked || _switchingQuality) return;
-    await showQySheet<void>(
-      fullscreen: fullscreen,
+    await showQualityPicker(
       context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sheetHeader(context, '清晰度'),
-              if (!_hasMultipleQualities)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                  child: Text('当前片源只有一个清晰度'),
-                )
-              else ...[
-                QySheetContainer.option(
-                  context,
-                  title: const Text('自动'),
-                  selected: _qualityMode == HlsQualityMode.automatic,
-                  trailing: _qualityMode == HlsQualityMode.automatic
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  onTap: () {
-                    Navigator.pop(context);
-                    unawaited(_switchQuality(null));
-                  },
-                ),
-                for (final option in _qualityOptions)
-                  QySheetContainer.option(
-                    context,
-                    title: Text(option.label),
-                    selected:
-                        _qualityMode == HlsQualityMode.fixed &&
-                        _selectedQuality?.key == option.key,
-                    trailing:
-                        _qualityMode == HlsQualityMode.fixed &&
-                            _selectedQuality?.key == option.key
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: () {
-                      Navigator.pop(context);
-                      unawaited(_switchQuality(option));
-                    },
-                  ),
-              ],
-            ],
-          ),
-        ),
-      ),
+      options: _hasMultipleQualities ? _qualityOptions : const [],
+      mode: _qualityMode,
+      selected: _selectedQuality,
+      fullscreen: fullscreen,
+      onSelected: (option) => unawaited(_switchQuality(option)),
     );
   }
 
@@ -1123,54 +1079,12 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
     await _probeGpu();
     if (!mounted) return;
-    await showQySheet<void>(
-      fullscreen: fullscreen,
+    await showRenderProfilePicker(
       context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _sheetHeader(context, '画质'),
-              for (final profile in VideoRenderProfile.values)
-                Builder(
-                  builder: (context) {
-                    final availability = _profileAvailability(profile);
-                    final selected = _renderProfile == profile;
-                    return QySheetContainer.option(
-                      context,
-                      title: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(profile.label),
-                          Text(
-                            availability.available
-                                ? profile.description
-                                : (availability.reason ?? '当前设备不可用'),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                      selected: selected,
-                      trailing: selected
-                          ? const Icon(Icons.check_rounded)
-                          : null,
-                      onTap: availability.available
-                          ? () {
-                              Navigator.pop(context);
-                              unawaited(_selectRenderProfile(profile));
-                            }
-                          : null,
-                    );
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
+      current: _renderProfile,
+      availabilityOf: _profileAvailability,
+      fullscreen: fullscreen,
+      onSelected: (profile) => unawaited(_selectRenderProfile(profile)),
     );
   }
 

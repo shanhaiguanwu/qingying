@@ -8,7 +8,10 @@ import 'dart:io';
 import 'package:media_kit/media_kit.dart';
 
 import '../platform/native_bridge.dart';
+import 'playback_panels.dart';
 import 'theme.dart';
+
+export 'playback_panels.dart' show playbackRates;
 
 enum VideoFitMode { original, wide, classic, cover, stretch }
 
@@ -53,8 +56,6 @@ class PlaybackPresentation extends ChangeNotifier {
 
   void refresh() => notifyListeners();
 }
-
-const playbackRates = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
 
 class PlayerControls extends StatefulWidget {
   final Player player;
@@ -607,38 +608,43 @@ class _PlayerControlsState extends State<PlayerControls> {
     ),
   );
 
-  Widget _speedButton() => PopupMenuButton<double>(
-    tooltip: '播放器倍速',
-    onOpened: () => hideTimer?.cancel(),
-    onCanceled: _hideLater,
-    initialValue: widget.presentation.rate,
-    onSelected: (value) {
-      widget.presentation.speed(value);
-      widget.player.setRate(value);
+  Future<void> _chooseSpeed() async {
+    if (widget.presentation.locked) return;
+    hideTimer?.cancel();
+    final selected = await showPlaybackSpeedPicker(
+      context: context,
+      currentRate: widget.presentation.rate,
+      fullscreen: widget.fullscreen,
+    );
+    if (!mounted) return;
+    if (selected != null) {
+      widget.presentation.speed(selected);
+      unawaited(widget.player.setRate(selected));
       _show();
-    },
-    itemBuilder: (_) => playbackRates
-        .map((rate) => PopupMenuItem(value: rate, child: Text('$rate×')))
-        .toList(),
-    borderRadius: _radius,
-    child: Container(
-      alignment: Alignment.center,
-      height: 44,
-      constraints: const BoxConstraints(minWidth: 44),
-      padding: const EdgeInsets.symmetric(horizontal: 11),
-      decoration: BoxDecoration(
-        color: widget.presentation.rate == 1 ? Colors.transparent : _active,
-        borderRadius: _radius,
-      ),
-      child: const Text(
-        '倍速',
-        style: TextStyle(
-          color: Colors.white,
+    } else {
+      _hideLater();
+    }
+  }
+
+  Widget _speedButton() => TextButton(
+    onPressed: _chooseSpeed,
+    style: _hudStyle(
+      background: widget.presentation.rate == 1 ? Colors.transparent : _active,
+    ).merge(
+      TextButton.styleFrom(
+        visualDensity: VisualDensity.standard,
+        foregroundColor: Colors.white,
+        disabledForegroundColor: Colors.white38,
+        minimumSize: const Size(48, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        textStyle: TextStyle(
+          fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
       ),
     ),
+    child: const Tooltip(message: '播放器倍速', child: Text('倍速')),
   );
 
   Widget _label(String label, String tooltip, VoidCallback? onPressed) =>
@@ -694,7 +700,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   );
 
   Widget _tracks({bool mini = false}) {
-    final trackHeight = mini ? 3.0 : 4.0;
+    final trackHeight = mini ? 2.0 : 4.0;
     double fraction(Duration value) => duration > Duration.zero
         ? (value.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0)
         : 0;
@@ -722,20 +728,19 @@ class _PlayerControlsState extends State<PlayerControls> {
         children: [
           segment(
             1,
-            mini
-                ? const Color(0x9952525b)
-                : Colors.white.withValues(alpha: .26),
+            Colors.white.withValues(alpha: mini ? .12 : .26),
+            key: mini ? const ValueKey('fullscreen_mini_track') : null,
           ),
           if (buffered > 0)
             segment(
               buffered,
-              Colors.white.withValues(alpha: mini ? .40 : .48),
+              Colors.white.withValues(alpha: mini ? .18 : .48),
               key: ValueKey(mini ? 'fullscreen_mini_buffer' : 'player-buffer'),
             ),
           if (played > 0)
             segment(
               played,
-              mini ? const Color(0xf2ffffff) : Colors.white,
+              mini ? Colors.white.withValues(alpha: .45) : Colors.white,
               key: mini ? const ValueKey('fullscreen_mini_played') : null,
             ),
         ],

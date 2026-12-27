@@ -143,8 +143,16 @@ void main() {
     await click(tester, find.byTooltip('全屏播放'));
     await until(tester, () => find.byTooltip('退出全屏播放').evaluate().isNotEmpty);
     await click(tester, find.byTooltip('播放器倍速'));
-    expect(find.widgetWithText(PopupMenuItem<double>, '1.75×'), findsOneWidget);
-    await click(tester, find.widgetWithText(PopupMenuItem<double>, '1.5×'));
+    final speedDrawer = find.byKey(const ValueKey('fullscreen_side_drawer'));
+    await until(tester, () => speedDrawer.evaluate().isNotEmpty);
+    expect(
+      find.descendant(of: speedDrawer, matching: find.text('1.75×')),
+      findsOneWidget,
+    );
+    await click(
+      tester,
+      find.descendant(of: speedDrawer, matching: find.text('1.5×')),
+    );
     await until(tester, () => player.state.rate == 1.5);
     final box = tester.getRect(getSurface());
     final hold = await tester.startGesture(

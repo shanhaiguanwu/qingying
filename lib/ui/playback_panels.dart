@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 
 import '../data/source_recovery.dart';
 import '../domain/models.dart';
+import '../platform/video_quality.dart';
 import 'theme.dart';
 import 'qy_primitives.dart';
 
 typedef PlaybackSelection = (int line, int episode, bool resume);
+
+const playbackRates = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
 
 /// Keep the actual provider and index for every episode. Only numbered
 /// episodes can be inserted into another line's sequence.
@@ -146,8 +149,25 @@ Future<Object?> _openPicker({
       ),
     );
   }
+  return showFullscreenSideDrawer<Object?>(
+    context: context,
+    title: chooseSource ? '播放源' : '选集',
+    panelKey: ValueKey(
+      chooseSource ? 'fullscreen_source_drawer' : 'fullscreen_episode_drawer',
+    ),
+    builder: (context) => picker(context, showTitle: false),
+  );
+}
+
+/// 全屏右侧渐变透明抽屉：统一供选集、播放源、清晰度、画质与倍速复用。
+Future<T?> showFullscreenSideDrawer<T>({
+  required BuildContext context,
+  required String title,
+  required WidgetBuilder builder,
+  Key? panelKey,
+}) {
   final darkPanel = playbackDarkTheme(context);
-  return showGeneralDialog<Object?>(
+  return showGeneralDialog<T>(
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
@@ -156,41 +176,45 @@ Future<Object?> _openPicker({
     transitionDuration: const Duration(milliseconds: 200),
     pageBuilder: (context, animation, secondaryAnimation) => Align(
       alignment: Alignment.centerRight,
-      child: SizedBox(
-        key: const ValueKey('player-right-panel'),
-        width: math.min(360, MediaQuery.sizeOf(context).width),
-        height: double.infinity,
-        child: Theme(
-          data: darkPanel,
-          child: Material(
-            type: MaterialType.transparency,
-            child: DecoratedBox(
-              key: const ValueKey('player-panel-gradient'),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Color(0x0809090b),
-                    Color(0x9909090b),
-                    Color(0xcc09090b),
-                    Color(0xed09090b),
-                  ],
-                  stops: [0, .18, .52, 1],
+      child: KeyedSubtree(
+        key: const ValueKey('fullscreen_side_drawer'),
+        child: SizedBox(
+          key: const ValueKey('player-right-panel'),
+          width: math.min(360, MediaQuery.sizeOf(context).width),
+          height: double.infinity,
+          child: Theme(
+            data: darkPanel,
+            child: Material(
+              type: MaterialType.transparency,
+              child: DecoratedBox(
+                key: const ValueKey('player-panel-gradient'),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0x0809090b),
+                      Color(0x9909090b),
+                      Color(0xcc09090b),
+                      Color(0xed09090b),
+                    ],
+                    stops: [0, .18, .52, 1],
+                  ),
                 ),
-              ),
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    Builder(
-                      builder: (context) => _panelHeader(
-                        context,
-                        title: chooseSource ? '播放源' : '选集',
-                        onClose: () => Navigator.of(context).pop(),
+                child: SafeArea(
+                  child: Column(
+                    key: panelKey,
+                    children: [
+                      Builder(
+                        builder: (context) => _panelHeader(
+                          context,
+                          title: title,
+                          onClose: () => Navigator.of(context).pop(),
+                        ),
                       ),
-                    ),
-                    Expanded(child: picker(context, showTitle: false)),
-                  ],
+                      Expanded(child: Builder(builder: builder)),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -207,6 +231,414 @@ Future<Object?> _openPicker({
           child: child,
         ),
   );
+}
+
+Future<void> showQualityPicker({
+  required BuildContext context,
+  required List<HlsQualityOption> options,
+  required HlsQualityMode mode,
+  required HlsQualityOption? selected,
+  required bool fullscreen,
+  required ValueChanged<HlsQualityOption?> onSelected,
+}) {
+  final hasMultiple = options.length > 1;
+  List<Widget> buildItems(BuildContext context) {
+    if (!hasMultiple) {
+      return [
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: fullscreen ? 4 : 8,
+            vertical: 8,
+          ),
+          child: Text(
+            '当前片源只有一个清晰度',
+            style: TextStyle(color: QyTokens.of(context).mutedForeground),
+          ),
+        ),
+      ];
+    }
+    final autoSelected = mode == HlsQualityMode.automatic;
+    return [
+      _PanelOptionCard(
+        key: const ValueKey('quality-option-auto'),
+        title: const Text('自动'),
+        subtitle: const Text('根据网络自适应切换'),
+        selected: autoSelected,
+        trailing: autoSelected ? const Icon(Icons.check_rounded) : null,
+        onTap: () {
+          Navigator.of(context).pop();
+          onSelected(null);
+        },
+      ),
+      for (final option in options)
+        Builder(
+          builder: (context) {
+            final isSelected =
+                mode == HlsQualityMode.fixed && selected?.key == option.key;
+            return _PanelOptionCard(
+              key: ValueKey('quality-option-${option.shortLabel}'),
+              title: Text(option.label),
+              selected: isSelected,
+              trailing: isSelected ? const Icon(Icons.check_rounded) : null,
+              onTap: () {
+                Navigator.of(context).pop();
+                onSelected(option);
+              },
+            );
+          },
+        ),
+    ];
+  }
+
+  if (fullscreen) {
+    return showFullscreenSideDrawer<void>(
+      context: context,
+      title: '清晰度',
+      panelKey: const ValueKey('fullscreen_quality_drawer'),
+      builder: (context) {
+        final items = buildItems(context);
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (_, index) => items[index],
+        );
+      },
+    );
+  }
+  return showQySheet<void>(
+    fullscreen: false,
+    context: context,
+    builder: (context) {
+      final items = buildItems(context);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sheetTitle(context, '清晰度'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      items[i],
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<void> showRenderProfilePicker({
+  required BuildContext context,
+  required VideoRenderProfile current,
+  required VideoProfileAvailability Function(VideoRenderProfile) availabilityOf,
+  required bool fullscreen,
+  required ValueChanged<VideoRenderProfile> onSelected,
+}) {
+  List<Widget> buildItems(BuildContext context) {
+    final t = QyTokens.of(context);
+    return [
+      for (final profile in VideoRenderProfile.values)
+        Builder(
+          builder: (context) {
+            final availability = availabilityOf(profile);
+            final selected = current == profile;
+            return _PanelOptionCard(
+              key: ValueKey('render-profile-option-${profile.key}'),
+              title: Text(profile.label),
+              subtitle: Text(
+                availability.available
+                    ? profile.description
+                    : (availability.reason ?? '当前设备不可用'),
+              ),
+              selected: selected,
+              enabled: availability.available,
+              trailing: selected
+                  ? const Icon(Icons.check_rounded)
+                  : !availability.available
+                  ? Icon(
+                      Icons.block_rounded,
+                      size: 16,
+                      color: t.mutedForeground,
+                    )
+                  : null,
+              onTap: availability.available
+                  ? () {
+                      Navigator.of(context).pop();
+                      onSelected(profile);
+                    }
+                  : null,
+            );
+          },
+        ),
+    ];
+  }
+
+  if (fullscreen) {
+    return showFullscreenSideDrawer<void>(
+      context: context,
+      title: '画质',
+      panelKey: const ValueKey('fullscreen_render_profile_drawer'),
+      builder: (context) {
+        final items = buildItems(context);
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (_, index) => items[index],
+        );
+      },
+    );
+  }
+  return showQySheet<void>(
+    fullscreen: false,
+    context: context,
+    builder: (context) {
+      final items = buildItems(context);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sheetTitle(context, '画质'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      items[i],
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Future<double?> showPlaybackSpeedPicker({
+  required BuildContext context,
+  required double currentRate,
+  required bool fullscreen,
+  List<double> rates = playbackRates,
+}) {
+  Widget buildGrid(BuildContext context) {
+    final t = QyTokens.of(context);
+    final rows = <Widget>[];
+    for (var i = 0; i < rates.length; i += 2) {
+      Widget item(double rate) {
+        final selected = (currentRate - rate).abs() < 0.001;
+        return _PanelOptionCard(
+          key: ValueKey('playback-speed-$rate'),
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  '$rate×',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (rate == 1.0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '正常',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: selected
+                        ? t.brand.withValues(alpha: .82)
+                        : t.mutedForeground,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          selected: selected,
+          trailing: selected ? const Icon(Icons.check_rounded) : null,
+          onTap: () => Navigator.of(context).pop(rate),
+        );
+      }
+
+      if (i > 0) rows.add(const SizedBox(height: 8));
+      rows.add(
+        Row(
+          children: [
+            Expanded(child: item(rates[i])),
+            const SizedBox(width: 8),
+            Expanded(
+              child: i + 1 < rates.length
+                  ? item(rates[i + 1])
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+
+  if (fullscreen) {
+    return showFullscreenSideDrawer<double>(
+      context: context,
+      title: '倍速',
+      panelKey: const ValueKey('fullscreen_speed_drawer'),
+      builder: (context) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+        child: buildGrid(context),
+      ),
+    );
+  }
+  return showQySheet<double>(
+    fullscreen: false,
+    context: context,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _sheetTitle(context, '倍速'),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: buildGrid(context),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _sheetTitle(BuildContext context, String title) => Padding(
+  padding: const EdgeInsets.fromLTRB(24, 4, 24, 10),
+  child: Text(
+    title,
+    style: Theme.of(context).textTheme.titleLarge
+        ?.copyWith(fontWeight: FontWeight.w700),
+  ),
+);
+
+class _PanelOptionCard extends StatelessWidget {
+  const _PanelOptionCard({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.selected = false,
+    this.enabled = true,
+    this.onTap,
+  });
+
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = QyTokens.of(context);
+    final background = selected
+        ? t.brandSoft
+        : enabled
+        ? t.muted
+        : t.muted.withValues(alpha: .55);
+    final foreground = selected
+        ? t.brand
+        : enabled
+        ? t.foreground
+        : t.mutedForeground;
+    final subtitleColor = selected
+        ? t.brand.withValues(alpha: .82)
+        : enabled
+        ? t.mutedForeground
+        : t.mutedForeground.withValues(alpha: .82);
+    return Material(
+      color: background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 50),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DefaultTextStyle.merge(
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: 14,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                        child: title,
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 3),
+                        DefaultTextStyle.merge(
+                          style: TextStyle(
+                            color: subtitleColor,
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                          child: subtitle!,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 10),
+                  IconTheme(
+                    data: IconThemeData(color: foreground, size: 18),
+                    child: trailing!,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 ThemeData panelTheme(ThemeData base) {
@@ -254,6 +686,7 @@ Widget _panelHeader(
           icon: const Icon(Icons.close_rounded, size: 20),
           style: IconButton.styleFrom(
             backgroundColor: scheme.onSurface.withValues(alpha: .08),
+            side: BorderSide.none,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
@@ -331,6 +764,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
         style: TextButton.styleFrom(
           foregroundColor: scheme.onSurface,
           backgroundColor: scheme.onSurface.withValues(alpha: .08),
+          side: BorderSide.none,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           minimumSize: const Size(48, 44),

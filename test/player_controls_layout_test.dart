@@ -164,7 +164,35 @@ void main() {
     );
     expect(
       rect,
-      Rect.fromLTWH(surface.left, surface.bottom - 3, surface.width, 3),
+      Rect.fromLTWH(surface.left, surface.bottom - 2, surface.width, 2),
+    );
+    Color segmentColor(String key) {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      return (box.decoration as BoxDecoration).color!;
+    }
+
+    expect(
+      segmentColor('fullscreen_mini_track'),
+      Colors.white.withValues(alpha: 0.12),
+    );
+    expect(
+      segmentColor('fullscreen_mini_buffer'),
+      Colors.white.withValues(alpha: 0.18),
+    );
+    expect(
+      segmentColor('fullscreen_mini_played'),
+      Colors.white.withValues(alpha: 0.45),
+    );
+    expect(
+      tester.widget<AnimatedOpacity>(mini).duration,
+      const Duration(milliseconds: 160),
     );
     for (final entry in {
       'fullscreen_mini_buffer': .7,
@@ -419,7 +447,7 @@ void main() {
             presentation.locked
                 ? 1
                 : full
-                  ? 13
+                ? 14
                 : 3,
           ),
         );
@@ -456,18 +484,16 @@ void main() {
 
       checkButtons();
       if (full) {
-        for (final tooltip in ['画面比例', '播放器倍速']) {
-          final target = find.byTooltip(tooltip);
-          final size = tester.getSize(target);
-          expect(size.width, greaterThanOrEqualTo(44));
-          expect(size.height, greaterThanOrEqualTo(44));
-          final container = tester.widget<Container>(
-            find.descendant(of: target, matching: find.byType(Container)).first,
-          );
-          final decoration = container.decoration! as BoxDecoration;
-          expect(decoration.border, isNull);
-          expect(decoration.color, Colors.transparent);
-        }
+        final target = find.byTooltip('画面比例');
+        final size = tester.getSize(target);
+        expect(size.width, greaterThanOrEqualTo(44));
+        expect(size.height, greaterThanOrEqualTo(44));
+        final container = tester.widget<Container>(
+          find.descendant(of: target, matching: find.byType(Container)).first,
+        );
+        final decoration = container.decoration! as BoxDecoration;
+        expect(decoration.border, isNull);
+        expect(decoration.color, Colors.transparent);
         await tester.tap(find.byTooltip('锁定触控'));
         await tester.pump(const Duration(milliseconds: 350));
         checkButtons();
@@ -813,6 +839,47 @@ void main() {
     expect(find.byTooltip('清晰度'), findsNothing);
     expect(find.byTooltip('画质'), findsNothing);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    presentation.dispose();
+  });
+
+  testWidgets('全屏点击倍速打开右侧渐变透明抽屉并无描边切换倍速', (tester) async {
+    final presentation = PlaybackPresentation();
+    final player = _LayoutPlayer();
+    await show(tester, presentation, fullscreen: true, player: player);
+    await tester.tap(find.byTooltip('播放器倍速'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final drawer = find.byKey(const ValueKey('fullscreen_side_drawer'));
+    expect(drawer, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('fullscreen_speed_drawer')),
+      findsOneWidget,
+    );
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.getSize(drawer).width, 360);
+    for (final rate in playbackRates) {
+      expect(
+        find.descendant(of: drawer, matching: find.text('$rate×')),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.descendant(of: drawer, matching: find.text('1.5×')));
+    await tester.pumpAndSettle();
+    expect(presentation.rate, 1.5);
+    expect(player.rates.last, 1.5);
+    expect(drawer, findsNothing);
+    final speedBtn = tester.widget<TextButton>(
+      find.ancestor(
+        of: find.byTooltip('播放器倍速'),
+        matching: find.byType(TextButton),
+      ),
+    );
+    expect(speedBtn.style!.side!.resolve({}), BorderSide.none);
+    expect(
+      speedBtn.style!.backgroundColor!.resolve({}),
+      isNot(Colors.transparent),
+    );
     await tester.pumpWidget(const SizedBox());
     presentation.dispose();
   });

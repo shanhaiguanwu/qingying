@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:qingying/platform/native_bridge.dart';
+import 'package:qingying/platform/video_quality.dart';
+import 'package:qingying/ui/playback_panels.dart';
 import 'package:qingying/ui/player_controls.dart';
 import 'package:qingying/ui/theme.dart';
 
@@ -30,8 +32,8 @@ class _FakeStreams implements PlayerStream {
   @override
   Stream<Duration> get position => const Stream.empty();
   @override
-  @override
   Stream<Duration> get buffer => const Stream.empty();
+  @override
   Stream<Duration> get duration => const Stream.empty();
   @override
   Stream<bool> get playing => const Stream.empty();
@@ -146,6 +148,53 @@ void main() {
     );
   }
 
+  Future<void> openDrawerScene(
+    WidgetTester tester,
+    void Function(BuildContext context) openDrawer,
+  ) async {
+    const size = Size(800, 450);
+    final theme = buildTheme(Brightness.dark);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: theme.copyWith(
+          textTheme: theme.textTheme.apply(fontFamily: 'SimHei'),
+        ),
+        home: const Scaffold(
+          // 模拟明暗视频画面背景，便于验收右侧渐变透明抽屉的透底效果。
+          body: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xff243042),
+                  Color(0xff8196b0),
+                  Color(0xff303949),
+                ],
+              ),
+            ),
+            child: SizedBox.expand(),
+          ),
+        ),
+      ),
+    );
+    openDrawer(tester.element(find.byType(Scaffold)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> shootApp(WidgetTester tester, String name) async {
+    expect(tester.takeException(), isNull, reason: name);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('.fixtures/player/$tag/$name.png'),
+    );
+  }
+
   testWidgets('全屏横屏', (tester) async {
     await show(tester, fullscreen: true, size: const Size(800, 450));
     await shoot(tester, 'fullscreen');
@@ -190,5 +239,71 @@ void main() {
   testWidgets('内嵌竖屏视频区', (tester) async {
     await show(tester, fullscreen: false, size: const Size(390, 219));
     await shoot(tester, 'inline');
+  });
+
+  testWidgets('全屏清晰度抽屉', (tester) async {
+    final options = [
+      HlsQualityOption(
+        uri: Uri.parse('https://example.test/1080/index.m3u8'),
+        width: 1920,
+        height: 1080,
+        bandwidth: 5800000,
+      ),
+      HlsQualityOption(
+        uri: Uri.parse('https://example.test/720/index.m3u8'),
+        width: 1280,
+        height: 720,
+        bandwidth: 2400000,
+      ),
+      HlsQualityOption(
+        uri: Uri.parse('https://example.test/480/index.m3u8'),
+        width: 854,
+        height: 480,
+        bandwidth: 900000,
+      ),
+    ];
+    await openDrawerScene(
+      tester,
+      (context) => showQualityPicker(
+        context: context,
+        options: options,
+        mode: HlsQualityMode.fixed,
+        selected: options[1],
+        fullscreen: true,
+        onSelected: (_) {},
+      ),
+    );
+    await shootApp(tester, 'quality-fullscreen');
+  });
+
+  testWidgets('全屏画质抽屉', (tester) async {
+    await openDrawerScene(
+      tester,
+      (context) => showRenderProfilePicker(
+        context: context,
+        current: VideoRenderProfile.highQuality,
+        availabilityOf: (profile) => profile == VideoRenderProfile.fsrUpscale
+            ? const VideoProfileAvailability(
+                available: false,
+                reason: '当前设备暂不支持该实验画质档位',
+              )
+            : VideoProfileAvailability.ok,
+        fullscreen: true,
+        onSelected: (_) {},
+      ),
+    );
+    await shootApp(tester, 'shader-fullscreen');
+  });
+
+  testWidgets('全屏倍速抽屉', (tester) async {
+    await openDrawerScene(
+      tester,
+      (context) => showPlaybackSpeedPicker(
+        context: context,
+        currentRate: 1.5,
+        fullscreen: true,
+      ),
+    );
+    await shootApp(tester, 'speed-fullscreen');
   });
 }
