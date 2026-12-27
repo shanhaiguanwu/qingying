@@ -285,11 +285,34 @@ void main() {
       for (final profile in VideoRenderProfile.values) {
         expect(videoRenderProfileFromKey(profile.key), profile);
       }
+      expect(VideoRenderProfile.highQuality.label, '高质量缩放');
+      expect(VideoRenderProfile.highQuality.shortLabel, '高质量');
+      expect(VideoRenderProfile.highQuality.description, contains('不切换片源码率'));
+      expect(VideoRenderProfile.standard.description, contains('不切换片源清晰度'));
     });
 
     test(
-      'availability gates emulator, non-native backends, and Android shaders',
+      'availability gates emulator (including highQuality), non-native backends, and Android shaders',
       () {
+        expect(
+          VideoRenderProfile.standard
+              .availability(
+                isWindows: false,
+                isAndroid: true,
+                isEmulator: true,
+                hasNativePlayer: true,
+              )
+              .available,
+          isTrue,
+        );
+        final emulatorHq = VideoRenderProfile.highQuality.availability(
+          isWindows: false,
+          isAndroid: true,
+          isEmulator: true,
+          hasNativePlayer: true,
+        );
+        expect(emulatorHq.available, isFalse);
+        expect(emulatorHq.reason, contains('模拟器兼容输出'));
         expect(
           VideoRenderProfile.sharpenEnhanced
               .availability(
@@ -422,6 +445,154 @@ void main() {
       expect(result.appliedProfile, VideoRenderProfile.highQuality);
       expect(target.shaders, isEmpty);
       expect(target.properties['scale'], 'spline36');
+    });
+  });
+
+  group('Shader 错误日志识别', () {
+    test('捕获 libmpv_render / vo/gpu / opengl 报错及无挂钩纹理告警', () {
+      final fatalCases = [
+        ('error', 'libmpv_render', "Unrecognized PARAM TYPE: 'CONSTANT float'!"),
+        ('error', 'libmpv_render', "Unrecognized PARAM TYPE: 'DYNAMIC float'!"),
+        ('warn', 'libmpv_render', 'Pass has no hooked textures (will be ignored)!'),
+        ('error', 'vo/gpu', "Unrecognized command 'PARAM'!"),
+        ('error', 'vo/gpu-next', 'Failed to compile shader'),
+        ('fatal', 'opengl', 'OpenGL error INVALID_ENUM'),
+        ('error', 'libmpv_render', 'shader link log (status=0): No compiled shaders.'),
+        ('error', 'cplayer', 'GLSL shader compile failed'),
+        ('warn', 'vo/gpu', 'Unrecognized directive'),
+      ];
+      for (final (level, prefix, text) in fatalCases) {
+        expect(
+          isRenderShaderErrorLog(level: level, prefix: prefix, text: text),
+          isTrue,
+          reason: 'Expected shader error for [$level] ($prefix) $text',
+        );
+      }
+      // Unrelated warnings/info logs must not trigger false fallback.
+      expect(
+        isRenderShaderErrorLog(
+          level: 'warn',
+          prefix: 'ffmpeg',
+          text: 'Unrecognized metadata tag in stream',
+        ),
+        isFalse,
+      );
+      expect(
+        isRenderShaderErrorLog(
+          level: 'v',
+          prefix: 'libmpv_render',
+          text: 'Disabling HDR peak computation',
+        ),
+        isFalse,
+      );
+      expect(looksLikeShaderErrorText('Pass has no hooked textures'), isTrue);
+      expect(looksLikeShaderErrorText('Failed to compile fragment'), isTrue);
+    });
+  });
+
+  group('Windows 渲染目标尺寸计算与防抖同步', () {
+    test('按物理像素与视频比例计算并裁剪为偶数尺寸', () {
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: 1280,
+          logicalHeight: 720,
+          devicePixelRatio: 1.0,
+          videoWidth: 640,
+          videoHeight: 360,
+        ),
+        const VideoRenderSize(1280, 720),
+      );
+      // 4:3 viewport with 16:9 video avoids letterboxing inside FBO and aligns even.
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: 1200,
+          logicalHeight: 900,
+          devicePixelRatio: 1.0,
+          videoWidth: 640,
+          videoHeight: 360,
+        ),
+        const VideoRenderSize(1200, 676),
+      );
+      // Cover mode fills height while keeping 16:9 ratio.
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: 1200,
+          logicalHeight: 900,
+          devicePixelRatio: 1.0,
+          videoWidth: 640,
+          videoHeight: 360,
+          cover: true,
+        ),
+        const VideoRenderSize(1600, 900),
+      );
+      // Clamps down proportionally to 4K ceiling.
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: 2560,
+          logicalHeight: 1440,
+          devicePixelRatio: 2.0,
+          videoWidth: 1920,
+          videoHeight: 1080,
+        ),
+        const VideoRenderSize(3840, 2160),
+      );
+      // Clamps up to minimum 320x180.
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: 200,
+          logicalHeight: 112,
+          devicePixelRatio: 1.0,
+          videoWidth: 640,
+          videoHeight: 360,
+        ),
+        const VideoRenderSize(320, 180),
+      );
+      // Rejects invalid dimensions.
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: 0,
+          logicalHeight: 720,
+          devicePixelRatio: 1.0,
+        ),
+        isNull,
+      );
+      expect(
+        computeWindowsRenderTargetSize(
+          logicalWidth: double.infinity,
+          logicalHeight: 720,
+          devicePixelRatio: 1.0,
+        ),
+        isNull,
+      );
+    });
+
+    test('防抖合并连续尺寸变化，过滤重复尺寸，force 时强制同步', () async {
+      final calls = <(VideoRenderSize, bool)>[];
+      final syncer = VideoViewportSizeSyncer(
+        delay: const Duration(milliseconds: 30),
+        onSync: (size, {required bool force}) async {
+          calls.add((size, force));
+        },
+      );
+      addTearDown(syncer.dispose);
+
+      syncer.schedule(const VideoRenderSize(800, 450));
+      syncer.schedule(const VideoRenderSize(1280, 720));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(calls, [(const VideoRenderSize(1280, 720), false)]);
+
+      // Identical size without force is ignored.
+      syncer.schedule(const VideoRenderSize(1280, 720));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(calls, hasLength(1));
+
+      // Identical size with force=true re-applies after videoParams reset.
+      syncer.schedule(const VideoRenderSize(1280, 720), force: true);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(calls, [
+        (const VideoRenderSize(1280, 720), false),
+        (const VideoRenderSize(1280, 720), true),
+      ]);
     });
   });
 }

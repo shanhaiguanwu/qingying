@@ -9,7 +9,7 @@ import 'package:qingying/platform/video_quality.dart';
 import 'package:qingying/platform/video_shader_store.dart';
 
 void main() {
-  test('bundled CAS-scaled and FSR shader assets match pinned SHA-256 and keep MIT headers', () async {
+  test('bundled CAS-scaled and FSR shader assets match pinned SHA-256, keep MIT headers, and stay vo_gpu GLES3 compatible', () async {
     for (final spec in [casScaledShaderSpec, fsrUpscaleShaderSpec]) {
       final file = File(spec.assetPath);
       expect(await file.exists(), isTrue, reason: 'missing ${spec.assetPath}');
@@ -19,7 +19,24 @@ void main() {
       final text = utf8.decode(bytes);
       expect(text, contains('Advanced Micro Devices, Inc.'));
       expect(text, contains('Permission is hereby granted, free of charge'));
+      // Must remain pure vo_gpu / OpenGL ES 3.0 Fragment Shaders hooking MAIN.
+      expect(text, contains('//!HOOK MAIN'));
+      expect(text, contains('//!BIND HOOKED'));
+      expect(text, isNot(contains('//!PARAM')));
+      expect(text, isNot(contains('//!COMPUTE')));
+      final code = text
+          .split('\n')
+          .where((line) => !line.trimLeft().startsWith('//'))
+          .join('\n');
+      expect(code, isNot(contains('linearize(')));
+      expect(code, isNot(contains('delinearize(')));
+      expect(code, isNot(contains('imageStore(')));
+      expect(code, isNot(contains('texelFetch(')));
+      expect(code, isNot(contains('textureGather(')));
     }
+    // CAS must not be gated behind an upscale-only //!WHEN so 1:1 playback sharpens.
+    final casText = await File(casScaledShaderSpec.assetPath).readAsString();
+    expect(casText, isNot(contains('//!WHEN')));
   });
 
   test('VideoShaderStore copies once, reuses matching hash, and replaces corrupted file', () async {

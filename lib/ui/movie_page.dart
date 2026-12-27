@@ -72,8 +72,17 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   bool get _testingShader => _shaderEpoch == _playbackEpoch;
   bool _shaderFailed = false;
   bool _hasNativePlayer = false;
+  bool _videoReady = false;
   bool _switchingQuality = false;
   bool _applyingRenderProfile = false;
+  int? _videoDisplayWidth;
+  int? _videoDisplayHeight;
+  Size? _lastViewportLogicalSize;
+  double? _lastViewportDpr;
+  String? _lastVideoParamsKey;
+  late final VideoViewportSizeSyncer _windowsSizeSyncer;
+  VideoRenderSize? _lastAppliedWindowsSize;
+  Future<void>? _windowsSizeInFlight;
   List<HlsQualityOption> _qualityOptions = const [];
   HlsQualityMode _qualityMode = HlsQualityMode.automatic;
   HlsQualityOption? _selectedQuality;
@@ -112,6 +121,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _recoveryMemory = PlaybackRecoveryMemory(widget.app.prefs);
+    _windowsSizeSyncer = VideoViewportSizeSyncer(
+      onSync: _applyWindowsRenderSize,
+    );
     widget.app.addListener(_appChangedForRecovery);
     health.addListener(_healthChanged);
     NativeBridge.listenToPictureInPicture();
@@ -121,12 +133,16 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       configuration: const PlayerConfiguration(
         title: '清影',
         bufferSize: 64 * 1024 * 1024,
+        logLevel: MPVLogLevel.warn,
       ),
     );
     subscriptions.add(
       player.stream.log.listen((log) {
-        if ((log.level == 'error' || log.level == 'fatal') &&
-            _looksLikeShaderError('${log.prefix} ${log.text}')) {
+        if (isRenderShaderErrorLog(
+          level: log.level,
+          prefix: log.prefix,
+          text: log.text,
+        )) {
           if (_testingShader) {
             _shaderFailed = true;
           } else if (_renderProfile.requiresShader) {
@@ -141,11 +157,44 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           _shaderFailed = true;
           return;
         }
-        if (_looksLikeShaderError(value) && _renderProfile.requiresShader) {
+        if (looksLikeShaderErrorText(value) && _renderProfile.requiresShader) {
           unawaited(_rollbackRenderProfileAfterRuntimeError(value));
           return;
         }
         health.report(value);
+      }),
+    );
+    subscriptions.add(
+      player.stream.videoParams.listen((params) {
+        final dw = params.dw;
+        final dh = params.dh;
+        if (dw == null || dh == null || dw <= 0 || dh <= 0) return;
+        final rotate = params.rotate ?? 0;
+        final swapped = rotate == 90 || rotate == 270;
+        final width = swapped ? dh : dw;
+        final height = swapped ? dw : dh;
+        final key = '${width}x$height@$rotate';
+        if (_lastVideoParamsKey == key) return;
+        _lastVideoParamsKey = key;
+        _videoDisplayWidth = width;
+        _videoDisplayHeight = height;
+        if (Platform.isWindows && _videoReady && _hasNativePlayer) {
+          // NativeVideoController resets native FBO size on every videoParams
+          // event, so force re-applying our target viewport size.
+          final viewport = _lastViewportLogicalSize;
+          final dpr = _lastViewportDpr;
+          final recomputed = viewport != null && dpr != null
+              ? computeWindowsRenderTargetSize(
+                  logicalWidth: viewport.width,
+                  logicalHeight: viewport.height,
+                  devicePixelRatio: dpr,
+                  videoWidth: width,
+                  videoHeight: height,
+                  cover: presentation.fit.fit == BoxFit.cover,
+                )
+              : (_lastAppliedWindowsSize ?? _windowsSizeSyncer.lastApplied);
+          _windowsSizeSyncer.schedule(recomputed, force: true);
+        }
       }),
     );
     subscriptions.add(
@@ -691,11 +740,39 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       ? _selectedQuality!.shortLabel
       : '自动';
 
-  bool _looksLikeShaderError(String value) {
-    final lower = value.toLowerCase();
-    return lower.contains('glsl') ||
-        lower.contains('shader') ||
-        lower.contains('libplacebo');
+  Future<void> _applyWindowsRenderSize(
+    VideoRenderSize size, {
+    required bool force,
+  }) async {
+    if (!mounted || !Platform.isWindows || !_videoReady || !_hasNativePlayer) {
+      return;
+    }
+    final previous = _windowsSizeInFlight;
+    if (previous != null) {
+      await previous;
+      if (!mounted) return;
+    }
+    final task = () async {
+      try {
+        if (force && _lastAppliedWindowsSize == size) {
+          await video.setSize(width: null, height: null);
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          if (!mounted) return;
+        }
+        await video.setSize(width: size.width, height: size.height);
+        _lastAppliedWindowsSize = size;
+      } catch (_) {
+        // Ignore transient controller disposal or unsupported backend races.
+      }
+    }();
+    _windowsSizeInFlight = task;
+    try {
+      await task;
+    } finally {
+      if (identical(_windowsSizeInFlight, task)) {
+        _windowsSizeInFlight = null;
+      }
+    }
   }
 
   VideoProfileAvailability _profileAvailability(VideoRenderProfile profile) =>
@@ -1093,6 +1170,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     _isEmulator = configuration.vo == 'mediacodec_embed';
     if (!mounted) return;
     video = VideoController(player, configuration: configuration);
+    _videoReady = true;
     _hasNativePlayer = VideoOutput.commandTarget(player) != null;
     final preferred = widget.app.renderProfile;
     _renderProfile = VideoRenderProfile.standard;
@@ -1644,6 +1722,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     sleepTimer?.cancel();
     healthTimer?.cancel();
     recoveryNoticeTimer?.cancel();
+    _windowsSizeSyncer.dispose();
     _save();
     for (final s in subscriptions) {
       s.cancel();
@@ -1804,12 +1883,47 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     builder: (context, _) => Stack(
       fit: StackFit.expand,
       children: [
-        Video(
-          controller: video,
-          controls: NoVideoControls,
-          fit: presentation.fit.fit,
-          aspectRatio: presentation.fit.aspectRatio,
-          pauseUponEnteringBackgroundMode: !NativeBridge.pictureInPicture.value,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (Platform.isWindows && _videoReady && _hasNativePlayer) {
+              final dpr = MediaQuery.devicePixelRatioOf(context);
+              _lastViewportLogicalSize = Size(
+                constraints.maxWidth,
+                constraints.maxHeight,
+              );
+              _lastViewportDpr = dpr;
+              final videoW = _videoDisplayWidth ?? player.state.width;
+              final videoH = _videoDisplayHeight ?? player.state.height;
+              if (videoW != null && videoH != null && videoW > 0 && videoH > 0) {
+                final target = computeWindowsRenderTargetSize(
+                  logicalWidth: constraints.maxWidth,
+                  logicalHeight: constraints.maxHeight,
+                  devicePixelRatio: dpr,
+                  videoWidth: videoW,
+                  videoHeight: videoH,
+                  cover: presentation.fit.fit == BoxFit.cover,
+                );
+                _windowsSizeSyncer.schedule(target);
+              }
+            }
+            return RepaintBoundary(
+              key: const ValueKey('video-render-boundary'),
+              child: Video(
+                controller: video,
+                controls: NoVideoControls,
+                fit: presentation.fit.fit,
+                aspectRatio: presentation.fit.aspectRatio,
+                filterQuality: switch (_renderProfile) {
+                  VideoRenderProfile.standard => FilterQuality.low,
+                  VideoRenderProfile.highQuality => FilterQuality.high,
+                  VideoRenderProfile.sharpenEnhanced ||
+                  VideoRenderProfile.fsrUpscale => FilterQuality.medium,
+                },
+                pauseUponEnteringBackgroundMode:
+                    !NativeBridge.pictureInPicture.value,
+              ),
+            );
+          },
         ),
         if (changing && openedUrl == null)
           const Center(

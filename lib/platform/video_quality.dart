@@ -46,9 +46,9 @@ const casScaledShaderSpec = VideoShaderSpec(
   id: 'cas_scaled',
   fileName: 'CAS-scaled.glsl',
   assetPath: 'assets/shaders/CAS-scaled.glsl',
-  licenseId: 'MIT (AMD FidelityFX CAS 1.2 mpv port by agyild)',
+  licenseId: 'MIT (AMD FidelityFX CAS Fragment Shader vo_gpu port)',
   sourceUrl: 'https://gist.github.com/agyild/bbb4e58298b2f86aa24da3032a0d2ee6',
-  sha256: '877eb3df4830fb8eada52706792e9abca9e658d5647d27a29aa589fac8f3a42b',
+  sha256: 'f24bc6e91fe66cb2519eeabde55c57c6e7060f44e48bc7ac7f48475c8bd447e9',
   androidRealDeviceEnabled: true,
 );
 
@@ -56,9 +56,9 @@ const fsrUpscaleShaderSpec = VideoShaderSpec(
   id: 'fsr_upscale',
   fileName: 'FSR.glsl',
   assetPath: 'assets/shaders/FSR.glsl',
-  licenseId: 'MIT (AMD FidelityFX FSR v1.1 mpv port by agyild)',
+  licenseId: 'MIT (AMD FidelityFX FSR v1.0 Fragment Shader vo_gpu port)',
   sourceUrl: 'https://gist.github.com/agyild/82219c545228d70c5604f865ce0b0ce5',
-  sha256: '9f178e6959025b4bf6cede2fab7c3bffd6c6893d1f0f445c0e0fb28def997442',
+  sha256: '003308f545b03fba6fa649adc209cc950ba4a50a2545f6fa0d2842d8cb88cb49',
   androidRealDeviceEnabled: true,
 );
 
@@ -72,23 +72,23 @@ extension VideoRenderProfileInfo on VideoRenderProfile {
 
   String get label => switch (this) {
     VideoRenderProfile.standard => '标准',
-    VideoRenderProfile.highQuality => '高清',
+    VideoRenderProfile.highQuality => '高质量缩放',
     VideoRenderProfile.sharpenEnhanced => '锐化增强（实验）',
     VideoRenderProfile.fsrUpscale => 'FSR 放大（实验）',
   };
 
   String get shortLabel => switch (this) {
     VideoRenderProfile.standard => '标准',
-    VideoRenderProfile.highQuality => '高清',
+    VideoRenderProfile.highQuality => '高质量',
     VideoRenderProfile.sharpenEnhanced => '锐化',
     VideoRenderProfile.fsrUpscale => 'FSR',
   };
 
   String get description => switch (this) {
-    VideoRenderProfile.standard => '兼容优先，使用双线性内置缩放',
-    VideoRenderProfile.highQuality => 'mpv 内置 spline36 / mitchell 高质量缩放',
-    VideoRenderProfile.sharpenEnhanced => '实验性 CAS-scaled 缩放与锐化，不与高清档位叠加',
-    VideoRenderProfile.fsrUpscale => '实验性 AMD FSR 放大与 RCAS 锐化，不与其他档位叠加',
+    VideoRenderProfile.standard => '兼容优先，使用基础缩放渲染（不切换片源清晰度）',
+    VideoRenderProfile.highQuality => 'mpv 内置 spline36 / mitchell 高质量缩放渲染（不切换片源码率）',
+    VideoRenderProfile.sharpenEnhanced => 'AMD CAS 对比度自适应锐化，原分辨率与缩放均可生效（不与高质量缩放叠加）',
+    VideoRenderProfile.fsrUpscale => 'AMD FSR 边缘重建放大与 RCAS 锐化，放大与原分辨率均可生效（不与其他档位叠加）',
   };
 
   bool get isExperimental =>
@@ -141,13 +141,16 @@ extension VideoRenderProfileInfo on VideoRenderProfile {
         reason: '当前播放后端不支持画质参数调整',
       );
     }
-    if (!isExperimental) return VideoProfileAvailability.ok;
+    if (this == VideoRenderProfile.standard) return VideoProfileAvailability.ok;
     if (isEmulator) {
-      return const VideoProfileAvailability(
+      return VideoProfileAvailability(
         available: false,
-        reason: 'Android 模拟器兼容输出不支持实验 shader',
+        reason: isExperimental
+            ? 'Android 模拟器兼容输出不支持实验 shader'
+            : 'Android 模拟器兼容输出不支持高质量缩放渲染',
       );
     }
+    if (!isExperimental) return VideoProfileAvailability.ok;
     if (!shadersAvailable) {
       return const VideoProfileAvailability(
         available: false,
@@ -401,6 +404,208 @@ class QualitySwitchProgress {
 
 class VideoProfileCancelled implements Exception {
   const VideoProfileCancelled();
+}
+
+/// Checks whether a free-form error string indicates a GLSL/user-shader failure.
+bool looksLikeShaderErrorText(String value) {
+  final lower = value.toLowerCase();
+  return lower.contains('glsl') ||
+      lower.contains('shader') ||
+      lower.contains('libplacebo') ||
+      lower.contains('pass has no hooked textures') ||
+      lower.contains('failed to compile') ||
+      lower.contains('shader link log') ||
+      lower.contains('unrecognized param');
+}
+
+/// Classifies an mpv log line as a render/shader failure that must trigger
+/// fallback while testing or running an experimental shader profile.
+bool isRenderShaderErrorLog({
+  required String level,
+  required String prefix,
+  required String text,
+}) {
+  final normalizedLevel = level.trim().toLowerCase();
+  final normalizedPrefix = prefix.trim().toLowerCase();
+  final lowerText = text.trim().toLowerCase();
+  final isRenderPrefix =
+      normalizedPrefix == 'libmpv_render' ||
+      normalizedPrefix == 'vo/gpu' ||
+      normalizedPrefix == 'vo/gpu-next' ||
+      normalizedPrefix == 'opengl' ||
+      normalizedPrefix.startsWith('vo/gpu');
+
+  if (normalizedLevel == 'error' || normalizedLevel == 'fatal') {
+    if (isRenderPrefix) return true;
+    return looksLikeShaderErrorText('$prefix $text') ||
+        (normalizedPrefix.isEmpty && lowerText.contains('unrecognized'));
+  }
+  if (normalizedLevel == 'warn') {
+    if (lowerText.contains('pass has no hooked textures') ||
+        lowerText.contains('failed to compile') ||
+        lowerText.contains('shader link log') ||
+        lowerText.contains('glsl')) {
+      return true;
+    }
+    if ((isRenderPrefix || normalizedPrefix.isEmpty) &&
+        lowerText.contains('unrecognized')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+class VideoRenderSize {
+  const VideoRenderSize(this.width, this.height);
+
+  final int width;
+  final int height;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VideoRenderSize &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode => Object.hash(width, height);
+
+  @override
+  String toString() => '${width}x$height';
+}
+
+/// Computes an even-aligned physical-pixel FBO size for Windows `video.setSize`.
+///
+/// Fits the video's native aspect ratio when [videoWidth] and [videoHeight] are
+/// known so mpv does not bake letterbox bars into the texture (preserving
+/// Flutter BoxFit modes), while clamping to [minWidth]..[maxWidth] and
+/// [minHeight]..[maxHeight].
+VideoRenderSize? computeWindowsRenderTargetSize({
+  required double logicalWidth,
+  required double logicalHeight,
+  required double devicePixelRatio,
+  int? videoWidth,
+  int? videoHeight,
+  bool cover = false,
+  int minWidth = 320,
+  int minHeight = 180,
+  int maxWidth = 3840,
+  int maxHeight = 2160,
+}) {
+  if (!logicalWidth.isFinite ||
+      !logicalHeight.isFinite ||
+      !devicePixelRatio.isFinite ||
+      logicalWidth <= 0 ||
+      logicalHeight <= 0 ||
+      devicePixelRatio <= 0) {
+    return null;
+  }
+
+  final physW = logicalWidth * devicePixelRatio;
+  final physH = logicalHeight * devicePixelRatio;
+  if (!physW.isFinite || !physH.isFinite || physW <= 0 || physH <= 0) {
+    return null;
+  }
+
+  double targetW = physW;
+  double targetH = physH;
+  if (videoWidth != null &&
+      videoHeight != null &&
+      videoWidth > 0 &&
+      videoHeight > 0) {
+    final videoAspect = videoWidth / videoHeight;
+    final viewAspect = physW / physH;
+    if (cover) {
+      if (viewAspect >= videoAspect) {
+        targetW = physW;
+        targetH = physW / videoAspect;
+      } else {
+        targetH = physH;
+        targetW = physH * videoAspect;
+      }
+    } else {
+      if (viewAspect >= videoAspect) {
+        targetH = physH;
+        targetW = physH * videoAspect;
+      } else {
+        targetW = physW;
+        targetH = physW / videoAspect;
+      }
+    }
+  }
+
+  if (targetW > maxWidth || targetH > maxHeight) {
+    final scale = (maxWidth / targetW) < (maxHeight / targetH)
+        ? (maxWidth / targetW)
+        : (maxHeight / targetH);
+    targetW *= scale;
+    targetH *= scale;
+  }
+
+  int alignEven(double value, int min, int max) {
+    final clamped = value.round().clamp(min, max);
+    if (clamped.isEven) return clamped;
+    return clamped + 1 <= max ? clamped + 1 : clamped - 1;
+  }
+
+  return VideoRenderSize(
+    alignEven(targetW, minWidth, maxWidth),
+    alignEven(targetH, minHeight, maxHeight),
+  );
+}
+
+/// Debounces Windows render target size updates and avoids redundant calls.
+class VideoViewportSizeSyncer {
+  VideoViewportSizeSyncer({
+    required this.onSync,
+    this.delay = const Duration(milliseconds: 150),
+  });
+
+  final Future<void> Function(VideoRenderSize size, {required bool force})
+  onSync;
+  final Duration delay;
+
+  Timer? _timer;
+  VideoRenderSize? _lastApplied;
+  VideoRenderSize? _pending;
+  bool _pendingForce = false;
+  bool _disposed = false;
+
+  VideoRenderSize? get lastApplied => _lastApplied;
+
+  void schedule(VideoRenderSize? size, {bool force = false}) {
+    if (_disposed || size == null) return;
+    if (!force &&
+        _pending == null &&
+        _lastApplied == size &&
+        !_pendingForce) {
+      return;
+    }
+    if (!force && _pending == size && !_pendingForce) {
+      return;
+    }
+    _pending = size;
+    _pendingForce = _pendingForce || force;
+    _timer?.cancel();
+    _timer = Timer(delay, () {
+      if (_disposed) return;
+      final next = _pending;
+      final mustForce = _pendingForce;
+      _pending = null;
+      _pendingForce = false;
+      if (next == null) return;
+      if (!mustForce && _lastApplied == next) return;
+      _lastApplied = next;
+      unawaited(onSync(next, force: mustForce));
+    });
+  }
+
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    _timer = null;
+    _pending = null;
+  }
 }
 
 Future<void> confirmShaderOutput({

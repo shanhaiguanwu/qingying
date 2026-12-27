@@ -757,7 +757,7 @@ void main() {
                 multiple: multiple,
                 switching: switching,
                 qualityLabel: '自动',
-                profileLabel: '高清',
+                profileLabel: '高质量缩放',
               ),
             ),
           ),
@@ -772,7 +772,7 @@ void main() {
     await tester.tap(find.text('清晰度（自动）'));
     await tester.pumpAndSettle();
     expect(actions, isEmpty);
-    await tester.tap(find.text('画质（高清）'));
+    await tester.tap(find.text('画质（高质量缩放）'));
     await tester.pumpAndSettle();
     await open(switching: true);
     expect(find.text('正在切换清晰度…'), findsOneWidget);
@@ -795,10 +795,10 @@ void main() {
       onChooseQuality: () => qualityTaps++,
       onChooseRenderProfile: () => renderTaps++,
       qualityLabel: '720p',
-      renderProfileLabel: '高清',
+      renderProfileLabel: '高质量',
     );
     expect(find.text('720p'), findsOneWidget);
-    expect(find.text('高清'), findsOneWidget);
+    expect(find.text('高质量'), findsOneWidget);
     await tester.tap(find.byTooltip('清晰度'));
     await tester.pump(const Duration(milliseconds: 350));
     await tester.tap(find.byTooltip('画质'));
@@ -813,7 +813,7 @@ void main() {
       onChooseQuality: () => qualityTaps++,
       onChooseRenderProfile: () => renderTaps++,
       qualityLabel: '720p',
-      renderProfileLabel: '高清',
+      renderProfileLabel: '高质量',
       switchingQuality: true,
     );
     expect(find.text('切换中'), findsOneWidget);

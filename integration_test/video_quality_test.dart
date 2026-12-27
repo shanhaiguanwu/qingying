@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:media_kit/media_kit.dart';
@@ -122,6 +125,19 @@ void runVideoQualityTests() {
           .controller
           .player;
       final native = player.platform as NativePlayer;
+      final renderShaderErrors = <String>[];
+      var recordRenderErrors = true;
+      final logSub = player.stream.log.listen((log) {
+        if (recordRenderErrors &&
+            isRenderShaderErrorLog(
+              level: log.level,
+              prefix: log.prefix,
+              text: log.text,
+            )) {
+          renderShaderErrors.add('[${log.level}] (${log.prefix}) ${log.text}');
+        }
+      });
+      addTearDown(logSub.cancel);
       await until(
         tester,
         () =>
@@ -260,8 +276,8 @@ void runVideoQualityTests() {
         final url = player.state.playlist.medias.first.uri;
         final emulator = await VideoOutput.isEmulator();
         for (final profile in VideoRenderProfile.values) {
-          if (profile.requiresShader && emulator) {
-            await menu('画质（高清）');
+          if (profile != VideoRenderProfile.standard && emulator) {
+            await menu('画质（${state.renderProfile.label}）');
             await until(tester, () => pickerScope().evaluate().isNotEmpty);
             final scope = pickerScope();
             expect(
@@ -292,6 +308,8 @@ void runVideoQualityTests() {
               ),
             );
             await until(tester, () => state.renderProfile == profile);
+            // Allow actual GPU frames to render with the newly active profile.
+            await tester.pump(const Duration(milliseconds: 600));
           }
           for (final entry in profile.mpvProperties.entries) {
             expect(await native.getProperty(entry.key), entry.value);
@@ -303,17 +321,174 @@ void runVideoQualityTests() {
           }
           expect(player.state.playlist.medias.first.uri, url);
         }
+        expect(
+          renderShaderErrors,
+          isEmpty,
+          reason: 'Unexpected render/shader logs: $renderShaderErrors',
+        );
+
+        // Windows real rendered pixel-diff verification: capture ONLY the
+        // isolated Video RepaintBoundary (no PlayerControls/overlay) while
+        // paused on a static 480p frame rendered to the upscaled viewport FBO.
+        if (Platform.isWindows && !emulator) {
+          Future<({Uint8List rgba, int width, int height})> captureVideoRect() async {
+            final boundary =
+                tester.renderObject(
+                      find.byKey(const ValueKey('video-render-boundary')),
+                    )
+                    as RenderRepaintBoundary;
+            final image = await boundary.toImage(pixelRatio: 1.0);
+            try {
+              final data = await image.toByteData(
+                format: ui.ImageByteFormat.rawRgba,
+              );
+              return (
+                rgba: Uint8List.fromList(data!.buffer.asUint8List()),
+                width: image.width,
+                height: image.height,
+              );
+            } finally {
+              image.dispose();
+            }
+          }
+
+          ({int changed, int maxDiff, double nonBlackRatio}) compareFrames(
+            Uint8List a,
+            Uint8List b,
+          ) {
+            expect(a.length, b.length);
+            var changed = 0;
+            var maxDiff = 0;
+            var nonBlack = 0;
+            final total = b.length ~/ 4;
+            for (var i = 0; i < b.length; i += 4) {
+              if (b[i] > 5 || b[i + 1] > 5 || b[i + 2] > 5) nonBlack++;
+              final dr = (a[i] - b[i]).abs();
+              final dg = (a[i + 1] - b[i + 1]).abs();
+              final db = (a[i + 2] - b[i + 2]).abs();
+              final d = dr > dg ? (dr > db ? dr : db) : (dg > db ? dg : db);
+              if (d > 0) {
+                changed++;
+                if (d > maxDiff) maxDiff = d;
+              }
+            }
+            return (
+              changed: changed,
+              maxDiff: maxDiff,
+              nonBlackRatio: total == 0 ? 0.0 : nonBlack / total,
+            );
+          }
+
+          // Switch to 480p so Windows viewport renders at >1x scale (exercising
+          // highQuality spline36 + FSR EASU/RCAS + CAS on the same static frame).
+          await quality('自动', '480p');
+          await until(
+            tester,
+            () =>
+                page.openedUrl == '$base/480/index.m3u8' &&
+                player.state.height == 480,
+          );
+          await tester.pump(const Duration(milliseconds: 500));
+          await menu('画质（${state.renderProfile.label}）');
+          await until(tester, () => pickerScope().evaluate().isNotEmpty);
+          await tap(
+            tester,
+            find.descendant(of: pickerScope(), matching: find.text('标准')),
+          );
+          await until(
+            tester,
+            () => state.renderProfile == VideoRenderProfile.standard,
+          );
+          await player.pause();
+          await tester.pump(const Duration(milliseconds: 800));
+          final stdShot = await captureVideoRect();
+          await tester.pump(const Duration(milliseconds: 400));
+          final stdControl = await captureVideoRect();
+          final ctrlDiff = compareFrames(stdShot.rgba, stdControl.rgba);
+          expect(
+            ctrlDiff.nonBlackRatio,
+            greaterThan(0.2),
+            reason: 'Expected non-black video frame for standard profile',
+          );
+          expect(
+            ctrlDiff.changed,
+            0,
+            reason:
+                'Static paused standard frame must stay stable (${ctrlDiff.changed} px drifted)',
+          );
+
+          for (final profile in [
+            VideoRenderProfile.highQuality,
+            VideoRenderProfile.sharpenEnhanced,
+            VideoRenderProfile.fsrUpscale,
+          ]) {
+            await menu('画质（${state.renderProfile.label}）');
+            await until(tester, () => pickerScope().evaluate().isNotEmpty);
+            await tap(
+              tester,
+              find.descendant(
+                of: pickerScope(),
+                matching: find.text(profile.label),
+              ),
+            );
+            await until(tester, () => state.renderProfile == profile);
+            await tester.pump(const Duration(milliseconds: 800));
+            final shot = await captureVideoRect();
+            final diff = compareFrames(stdShot.rgba, shot.rgba);
+            debugPrint(
+              'E2E pixel diff [${profile.label} vs standard]: '
+              'changed=${diff.changed}/${shot.width * shot.height}, '
+              'maxDiff=${diff.maxDiff}, '
+              'nonBlack=${(diff.nonBlackRatio * 100).toStringAsFixed(1)}%',
+            );
+            expect(
+              diff.nonBlackRatio,
+              greaterThan(0.2),
+              reason: '${profile.label} rendered a black frame',
+            );
+            expect(
+              diff.changed,
+              greaterThan(0),
+              reason: '${profile.label} produced 0 changed pixels vs standard',
+            );
+            expect(
+              diff.maxDiff,
+              greaterThanOrEqualTo(4),
+              reason:
+                  '${profile.label} max pixel diff (${diff.maxDiff}) too small vs standard',
+            );
+          }
+          expect(
+            renderShaderErrors,
+            isEmpty,
+            reason:
+                'Unexpected render/shader logs during pixel diff: $renderShaderErrors',
+          );
+          await player.play();
+          await tester.pump(const Duration(milliseconds: 400));
+        }
+
         if (state.renderProfile.requiresShader) {
-          // Inject only a decoder event, without adding an app-side debug API.
+          recordRenderErrors = false;
+          // Inject a real libmpv_render parse error to verify fallback triggers.
           // ignore: invalid_use_of_protected_member
-          native.errorController.add('GLSL shader compile failed');
+          native.logController.add(
+            const PlayerLog(
+              prefix: 'libmpv_render',
+              level: 'error',
+              text: "Unrecognized PARAM TYPE: 'CONSTANT float'!",
+            ),
+          );
           await until(
             tester,
             () => state.renderProfile == VideoRenderProfile.highQuality,
           );
           expect(await native.getProperty('glsl-shaders'), isEmpty);
           expect(provider.resolutions, 1);
-          expect(page.openedUrl, url);
+          expect(
+            page.openedUrl,
+            Platform.isWindows && !emulator ? '$base/480/index.m3u8' : url,
+          );
         }
         await menu('画质（${state.renderProfile.label}）');
         await until(tester, () => pickerScope().evaluate().isNotEmpty);
