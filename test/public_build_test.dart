@@ -10,6 +10,9 @@ import 'package:sqflite/sqflite.dart';
 
 class _UnusedDatabase implements Database {
   @override
+  Future<void> close() async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

@@ -82,10 +82,11 @@ void main() {
       await tester.pump();
       await until(() => find.text('服务端刚上新的影片').evaluate().isNotEmpty);
       expect(requests.where((p) => p == 1).length, greaterThanOrEqualTo(2));
-      final loadMore = find.text('加载更多');
-      await tester.ensureVisible(loadMore);
-      await tester.tap(loadMore);
-      await tester.pump();
+      // 短列表会自动预取下一页，较长列表需要上滑到末尾。
+      if (!requests.contains(2)) {
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.pump();
+      }
       await until(
         () => requests.contains(2) && find.text('第二页影片').evaluate().isNotEmpty,
       );

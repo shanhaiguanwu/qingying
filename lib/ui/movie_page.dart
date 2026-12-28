@@ -54,6 +54,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   late Film film;
   late final Player player;
   late final VideoController video;
+  late final Future<void> _videoInitialization;
   final subscriptions = <StreamSubscription>[];
   Timer? saveTimer, sleepTimer, healthTimer, recoveryNoticeTimer;
   final health = PlaybackHealth();
@@ -236,7 +237,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       const Duration(seconds: 1),
       (_) => _observePlayback(player.state.position),
     );
-    _initializeVideo();
+    _startPlayback();
   }
 
   void _observePlayback(Duration position) {
@@ -815,6 +816,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     required VideoRenderProfile fallback,
     required bool persist,
     required bool notify,
+    bool initializing = false,
   }) async {
     final target = VideoOutput.commandTarget(player);
     if (target == null) {
@@ -834,7 +836,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     }
     if (_applyingRenderProfile) return;
     final epoch = _playbackEpoch;
-    bool isCurrent() => mounted && epoch == _playbackEpoch;
+    // The initial profile belongs to the player, even if resolving the first
+    // episode has already advanced the playback epoch.
+    bool isCurrent() => mounted && (initializing || epoch == _playbackEpoch);
     final wasPlaying = player.state.playing;
     _shaderEpoch = profile.requiresShader ? epoch : null;
     _shaderFailed = false;
@@ -865,21 +869,19 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               failed: () => _shaderFailed,
             ),
           );
-      if (!mounted || epoch != _playbackEpoch) return;
+      if (!isCurrent()) return;
       setState(() {
         _renderProfile = result.appliedProfile;
         if (!result.appliedProfile.requiresShader) {
           _lastWorkingRenderProfile = result.appliedProfile;
         }
       });
-      if ((persist || result.didFallback) && epoch == _playbackEpoch) {
+      if (persist || result.didFallback) {
         await widget.app.setRenderProfile(result.appliedProfile);
-        if (!mounted || epoch != _playbackEpoch) return;
+        if (!isCurrent()) return;
       }
       presentation.refresh();
-      if ((notify || result.didFallback) &&
-          mounted &&
-          epoch == _playbackEpoch) {
+      if (notify || result.didFallback) {
         _notify(
           result.didFallback
               ? '当前设备不支持该实验画质，已恢复为${result.appliedProfile.label}'
@@ -1165,34 +1167,33 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _initializeVideo() async {
+  Future<void> _initializeVideo(VideoRenderProfile preferred) async {
     final configuration = await VideoOutput.configuration();
     _isEmulator = configuration.vo == 'mediacodec_embed';
     if (!mounted) return;
     video = VideoController(player, configuration: configuration);
-    _videoReady = true;
+    setState(() => _videoReady = true);
     _hasNativePlayer = VideoOutput.commandTarget(player) != null;
-    final preferred = widget.app.renderProfile;
-    _renderProfile = VideoRenderProfile.standard;
-    _lastWorkingRenderProfile = VideoRenderProfile.standard;
-    if (!preferred.requiresShader &&
-        preferred != VideoRenderProfile.standard &&
-        _profileAvailability(preferred).available) {
+    if (_hasNativePlayer) {
+      final initial = !preferred.requiresShader &&
+              _profileAvailability(preferred).available
+          ? preferred
+          : VideoRenderProfile.standard;
       await _applyRenderProfile(
-        preferred,
+        initial,
         fallback: VideoRenderProfile.standard,
         persist: false,
         notify: false,
-      );
-    } else if (_hasNativePlayer) {
-      await _applyRenderProfile(
-        VideoRenderProfile.standard,
-        fallback: VideoRenderProfile.standard,
-        persist: false,
-        notify: false,
+        initializing: true,
       );
     }
-    if (!mounted) return;
+  }
+
+  Future<void> _startPlayback() async {
+    final preferred = widget.app.renderProfile;
+    // Resolve the source while the native renderer starts. Only opening media
+    // needs to wait for the renderer and its initial profile.
+    _videoInitialization = _initializeVideo(preferred);
     await _load();
     if (!mounted || openedUrl == null || !_hasNativePlayer) return;
     if (!preferred.requiresShader || _isEmulator) return;
@@ -1528,6 +1529,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           // If loopback is unavailable, keep the original remote playback path.
         }
       }
+      await _videoInitialization;
       if (!active()) {
         await nextServer?.close();
         return;
@@ -1727,7 +1729,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     for (final s in subscriptions) {
       s.cancel();
     }
-    unawaited(_captureLastFrame().whenComplete(player.dispose));
+    unawaited(
+      _captureLastFrame().whenComplete(
+        () => VideoOutput.disposePlayer(
+          player,
+          controller: _videoReady ? video : null,
+        ),
+      ),
+    );
     unawaited(_playlistServer?.close());
     health.dispose();
     recoveryController.dispose();
@@ -1885,7 +1894,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            if (Platform.isWindows && _videoReady && _hasNativePlayer) {
+            if (!_videoReady) return const SizedBox.shrink();
+            if (Platform.isWindows && _hasNativePlayer) {
               final dpr = MediaQuery.devicePixelRatioOf(context);
               _lastViewportLogicalSize = Size(
                 constraints.maxWidth,
@@ -1931,7 +1941,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
               child: CircularProgressIndicator(color: Colors.white),
             ),
           ),
-        if (!NativeBridge.pictureInPicture.value)
+        if (_videoReady && !NativeBridge.pictureInPicture.value)
           PlayerControls(
             player: player,
             presentation: presentation,
@@ -2618,7 +2628,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         return Scaffold(
           backgroundColor: t.background,
           appBar: wide ? null : header,
-          body: loading || error != null
+          body: loading || !_videoReady || error != null
               ? SafeArea(
                   top: wide,
                   bottom: wide,
@@ -2628,7 +2638,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                     children: [
                       if (wide) SizedBox(height: 48, child: header),
                       Expanded(
-                        child: loading
+                        child: loading || !_videoReady
                             ? const Center(child: CircularProgressIndicator())
                             : EmptyView(
                                 title: '暂时无法加载',

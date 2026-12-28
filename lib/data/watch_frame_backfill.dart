@@ -117,6 +117,7 @@ class WatchFrameBackfill {
     final episode = line.episodes[entry.episode];
     final revision = WatchFrames.revision;
     Player? player;
+    VideoController? controller;
     PlaylistServer? server;
     try {
       final source = await app.provider
@@ -153,7 +154,7 @@ class WatchFrameBackfill {
           bufferSize: 16 * 1024 * 1024,
         ),
       );
-      final controller = VideoController(
+      controller = VideoController(
         player,
         configuration: await VideoOutput.configuration(),
       );
@@ -193,7 +194,9 @@ class WatchFrameBackfill {
       return false;
     } finally {
       try {
-        await player?.dispose();
+        if (player != null) {
+          await VideoOutput.disposePlayer(player, controller: controller);
+        }
       } on Object {
         // Disposal is best-effort after a failed capture.
       }

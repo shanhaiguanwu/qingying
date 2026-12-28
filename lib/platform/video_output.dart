@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+// media_kit_video 2.0.1 exposes the surface listener and its lock only here.
+// ignore: implementation_imports
+import 'package:media_kit_video/src/video_controller/android_video_controller/real.dart';
 
 import 'native_bridge.dart';
 import 'video_quality.dart';
@@ -18,6 +23,26 @@ class MediaKitVideoCommandTarget implements VideoCommandTarget {
 }
 
 class VideoOutput {
+  static Future<void> disposePlayer(
+    Player player, {
+    required VideoController? controller,
+  }) async {
+    try {
+      if (Platform.isAndroid && controller != null) {
+        final output = await controller.platform.future;
+        if (output is AndroidVideoController) {
+          // A surface update can seek after several asynchronous property writes.
+          // Detach both producers, then wait for already queued updates to finish.
+          output.wid.removeListener(output.widListener);
+          await output.videoParamsSubscription?.cancel();
+          await output.lock.synchronized(() {});
+        }
+      }
+    } finally {
+      await player.dispose();
+    }
+  }
+
   static Future<bool> supportsAndroidShaders(Player player) async {
     final native = player.platform;
     if (native is! NativePlayer) return false;
