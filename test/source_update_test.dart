@@ -91,8 +91,12 @@ void main() {
   late SharedPreferences prefs;
   late AppState app;
   OriginalProvider provider() => app.provider as OriginalProvider;
-  AppState create() {
-    final state = AppState(prefs, LibraryStore(UnusedDatabase()));
+  AppState create({String localHost = ''}) {
+    final state = AppState(
+      prefs,
+      LibraryStore(UnusedDatabase()),
+      localCatalogHost: localHost,
+    );
     state.source = originalSource;
     state.provider = state.createProvider(originalSource);
     return state;
@@ -102,6 +106,86 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     app = create();
+  });
+
+  if (const bool.hasEnvironment('ORIGINAL_CATALOG_HOST')) {
+    test('本地构建配置能加载目录候选，保留内置片源身份', () {
+      final route = OriginalRoute.fromLocalHost(OriginalRoute.localCatalogHost);
+      expect(route, isNotNull);
+      expect(route!.url != originalSource.endpoint, isTrue);
+      expect(route.version, OriginalRoute.bundled.version);
+      expect(OriginalRoute.restore(route.encoded)?.url == route.url, isTrue);
+      expect(provider().config.identity, originalSource.identity);
+    });
+  }
+
+  if (const bool.fromEnvironment('LIVE_ORIGINAL_TEST')) {
+    test('本地候选通过真实目录验证', () async {
+      // Flutter tests normally replace every HTTP response with a mock 400.
+      final overrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = overrides);
+      final local = OriginalRoute.fromLocalHost(OriginalRoute.localCatalogHost);
+      expect(local, isNotNull);
+      final primary = create(localHost: OriginalRoute.localCatalogHost).provider
+          as OriginalProvider;
+      addTearDown(() => primary.client.close(force: true));
+      expect(await primary.checkUpdate(), isTrue, reason: primary.updateStatus);
+      final saved = OriginalRoute.restore(prefs.getString(OriginalRoute.cacheKey));
+      expect(saved?.url == local!.url, isTrue);
+    });
+  }
+
+  test('内置入口失效时优先验证本地候选，成功后只切换目录请求', () async {
+    final local = OriginalRoute.restore(jsonEncode({
+      ...candidate,
+      'host': 'https://x.dsx.ac/ndsx.php',
+      'version': '4.5.1',
+      'version_number': '4501',
+    }))!;
+    final primary = provider();
+    String? saved;
+    primary.enableUpdates(null, (value) => saved = value, localCandidate: local);
+    app.session = AccountSession(app.sourceId, 'fixture-token', {});
+    final calls = <String>[];
+    primary.client.httpClientAdapter = FixtureAdapter((o) async {
+      expect(o.method, 'POST');
+      final request = plainRequest(o);
+      final method = request['method'] as String;
+      calls.add(method);
+      if (o.uri.host == Uri.parse(originalSource.endpoint).host) {
+        if (method == 'current_user_info') {
+          expect(request['data']['token'], 'fixture-token');
+          return {'code': 1, 'data': {}};
+        }
+        throw const HttpException('reset');
+      }
+      expect(o.uri.host, Uri.parse(local.url).host);
+      expect(request['data']['token'], '');
+      return reply(method);
+    });
+    await primary.categories();
+    expect(calls, ['nav', 'nav', 'index_recommend', 'video_detail', 'nav']);
+    expect(OriginalRoute.restore(saved)?.url, local.url);
+    await primary.request('current_user_info');
+  });
+
+  test('本地候选验证失败时继续检查社区目录，不保存失败入口', () async {
+    final local = OriginalRoute.restore(jsonEncode({
+      ...candidate,
+      'host': 'https://x.dsx.ac/ndsx.php',
+    }))!;
+    final primary = provider();
+    final saved = <String?>[];
+    primary.enableUpdates(null, saved.add, localCandidate: local);
+    primary.client.httpClientAdapter = FixtureAdapter((o) async {
+      if (o.method == 'GET') return feed(candidate);
+      if (o.uri.host == Uri.parse(local.url).host) return {'code': 999};
+      return reply(plainRequest(o)['method']);
+    });
+    expect(await primary.checkUpdate(), isTrue);
+    expect(saved, hasLength(1));
+    expect(OriginalRoute.restore(saved.single)?.url, isNot(local.url));
   });
 
   test('原入口连接被重置时验证新入口，重试并跨重启保留片库身份和账号隔离', () async {

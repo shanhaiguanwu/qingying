@@ -8,6 +8,11 @@ import 'original_protocol.dart';
 /// or code from the external directory.
 class OriginalRoute {
   static const cacheKey = 'original.route.v7.4501';
+  static const localCatalogHost = String.fromEnvironment('ORIGINAL_CATALOG_HOST');
+  static OriginalRoute? fromLocalHost(String host) => _parse({
+    ...bundled._fields,
+    'host': host,
+  }, bundled);
   static const endpoint = 'http://appp.dsx.ac/ndsx.php/v7/logs';
   static final bundled = OriginalRoute._({
     'host': endpoint.split('/v7/').first,
@@ -64,7 +69,7 @@ class OriginalRoute {
       fields[key] = value.toString();
     }
     if (!RegExp(
-          r'^https?://[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.dsx\.ac/ndsx\.php$',
+          r'^https?://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.dsx\.ac/ndsx\.php$',
         ).hasMatch(fields['host']!) ||
         !RegExp(r'^\d{1,3}\.\d{1,3}\.\d{1,3}$').hasMatch(fields['version']!) ||
         !RegExp(r'^\d{4,8}$').hasMatch(fields['version_number']!) ||

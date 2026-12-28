@@ -32,6 +32,7 @@ const hasPrimaryConfig =
 class AppState extends ChangeNotifier {
   final SharedPreferences prefs;
   final LibraryStore library;
+  final String localCatalogHost;
   final AppUpdater updater;
   late final AdSourceMarkStore adSourceMarks;
   late CatalogProvider provider;
@@ -78,7 +79,12 @@ class AppState extends ChangeNotifier {
       ? SocialApi(provider as OriginalProvider)
       : null;
   int skipIntro = 0, skipOutro = 0;
-  AppState(this.prefs, this.library, {AppUpdater? updateService})
+  AppState(
+    this.prefs,
+    this.library, {
+    AppUpdater? updateService,
+    this.localCatalogHost = OriginalRoute.localCatalogHost,
+  })
     : updater = updateService ?? AppUpdater(prefs) {
     adSourceMarks = AdSourceMarkStore(prefs);
     dark = prefs.getBool('dark') ?? false;
@@ -139,15 +145,19 @@ class AppState extends ChangeNotifier {
       (episode) => MediaProbe.check(episode, filterAds: filterAds),
     );
     if (autoUpdateSource) {
-      original.enableUpdates(prefs.getString(OriginalRoute.cacheKey), (route) {
-        if (!identical(this.original, original)) return;
-        if (route == null) {
-          prefs.remove(OriginalRoute.cacheKey);
-        } else {
-          prefs.setString(OriginalRoute.cacheKey, route);
-        }
-        notifyListeners();
-      });
+      original.enableUpdates(
+        prefs.getString(OriginalRoute.cacheKey),
+        (route) {
+          if (!identical(this.original, original)) return;
+          if (route == null) {
+            prefs.remove(OriginalRoute.cacheKey);
+          } else {
+            prefs.setString(OriginalRoute.cacheKey, route);
+          }
+          notifyListeners();
+        },
+        localCandidate: OriginalRoute.fromLocalHost(localCatalogHost),
+      );
     }
     return original;
   }

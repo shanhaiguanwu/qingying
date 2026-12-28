@@ -51,6 +51,7 @@ class OriginalProvider extends CatalogProvider {
     'secret_parse_api_url',
   };
   OriginalRoute _route = OriginalRoute.bundled;
+  OriginalRoute? _localCandidate;
   Future<bool>? _checking;
   DateTime? _lastCheck;
   void Function(String?)? _saveRoute;
@@ -62,10 +63,15 @@ class OriginalProvider extends CatalogProvider {
   String? lastRecoveryError;
   bool get checking => _checking != null;
 
-  void enableUpdates(String? cached, void Function(String?) save) {
+  void enableUpdates(
+    String? cached,
+    void Function(String?) save, {
+    OriginalRoute? localCandidate,
+  }) {
     if (config.identity != originalSource.identity) return;
     _saveRoute = save;
     _route = OriginalRoute.restore(cached) ?? OriginalRoute.bundled;
+    _localCandidate = localCandidate;
   }
 
   static bool _recoverable(Object error) {
@@ -186,6 +192,14 @@ class OriginalProvider extends CatalogProvider {
         _saveRoute!(null);
         return true;
       }
+      final local = _localCandidate;
+      if (json == null &&
+          failed == OriginalRoute.bundled &&
+          local != null &&
+          await _probe(local, cancel)) {
+        _activate(local, manual: manual);
+        return true;
+      }
       final routes = json == null
           ? await failed.discover(client, cancel)
           : failed.candidates(json);
@@ -196,10 +210,7 @@ class OriginalProvider extends CatalogProvider {
       for (final next in routes) {
         if (cancel.isCancelled) break;
         if (!await _probe(next, cancel)) continue;
-        _route = next;
-        if (manual) _manualRevision++;
-        updateStatus = '已验证并切换至 $version';
-        _saveRoute!(next.encoded);
+        _activate(next, manual: manual);
         return true;
       }
       updateStatus = cancel.isCancelled
@@ -216,6 +227,13 @@ class OriginalProvider extends CatalogProvider {
     } finally {
       timer.cancel();
     }
+  }
+
+  void _activate(OriginalRoute next, {required bool manual}) {
+    _route = next;
+    if (manual) _manualRevision++;
+    updateStatus = '已验证并切换至 $version';
+    _saveRoute!(next.encoded);
   }
 
   Future<Map<String, dynamic>> request(
