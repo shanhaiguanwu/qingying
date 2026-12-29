@@ -13,6 +13,8 @@ import '../domain/models.dart';
 import '../data/social_api.dart';
 import 'qy_primitives.dart';
 import 'theme.dart';
+import '../data/catalog.dart';
+import '../data/line_probe.dart';
 import '../data/media_probe.dart';
 import '../data/line_probe_player.dart';
 import '../data/hybrid_catalog.dart';
@@ -147,23 +149,27 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     _probeFilterAds = widget.app.filterAds;
     _probeAccount = _probeAccountIdentity();
     lineProbe = LineProbeSession(
-      resolve: (film, line, episode) => widget.app.provider.resolveEpisode(
-        recoveryFilmForLine(film, line),
-        line,
-        episode,
-      ),
-      freshResolve: (film, line, episode) {
-        final provider = widget.app.provider;
-        final targetFilm = recoveryFilmForLine(film, line);
-        if (provider is HybridCatalog) {
-          provider.invalidate(targetFilm, line, episode);
-        }
-        return provider.resolveEpisode(targetFilm, line, episode);
+      resolve: _resolveLineProbeCandidate(fresh: false),
+      freshResolve: _resolveLineProbeCandidate(fresh: true),
+      mediaCheck: (episode) {
+        final snapshot = _lineProbeContextSnapshot();
+        return runGuardedLineProbeResolve(
+          snapshot: snapshot,
+          read: _lineProbeContextSnapshot,
+          action: () => MediaProbe.check(
+            episode,
+            filterAds: snapshot.filterAds,
+          ),
+        );
       },
-      mediaCheck: (episode) =>
-          MediaProbe.check(episode, filterAds: widget.app.filterAds),
-      confirmPlayback: (media, alive) =>
-          LineProbePlayer.confirm(media, alive: alive),
+      confirmPlayback: (media, alive) {
+        final snapshot = _lineProbeContextSnapshot();
+        return runGuardedLineProbeResolve(
+          snapshot: snapshot,
+          read: _lineProbeContextSnapshot,
+          action: () => LineProbePlayer.confirm(media, alive: alive),
+        );
+      },
       sourceId: () => widget.app.sourceId,
       filterAds: () => widget.app.filterAds,
       canStartBackground: _lineProbeCanRunBackground,
@@ -386,13 +392,106 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     return (session.sourceId, session.token, session.userId);
   }
 
+  LineProbeContextSnapshot _lineProbeContextSnapshot() =>
+      LineProbeContextSnapshot(
+        provider: widget.app.provider,
+        filterAds: widget.app.filterAds,
+        source: widget.app.sourceId,
+        identity: _probeAccountIdentity(),
+      );
+
+  LineProbeResolve _resolveLineProbeCandidate({required bool fresh}) =>
+      (film, line, episode) {
+        // Bind provider, ad option, source and private session identity at
+        // launch; a result returning after any change is discarded instead of
+        // being written back to caches or the session.
+        final snapshot = _lineProbeContextSnapshot();
+        final targetFilm = recoveryFilmForLine(film, line);
+        return runGuardedLineProbeResolve(
+          snapshot: snapshot,
+          read: _lineProbeContextSnapshot,
+          action: () {
+            final provider = snapshot.provider;
+            if (provider is! CatalogProvider) {
+              return Future<Episode>.error(const LineProbeContextChanged());
+            }
+            if (fresh && provider is HybridCatalog) {
+              // Atomically invalidate this exact candidate key and resolve a
+              // fresh address with the same captured ad-filter snapshot.
+              return provider.resolveEpisodeFresh(
+                targetFilm,
+                line,
+                episode,
+              );
+            }
+            return provider.resolveEpisode(targetFilm, line, episode);
+          },
+        );
+      };
+
   bool _lineProbeCanRunBackground() {
     if (!mounted || widget.local) return false;
     if (findingSource || recoveryController.isActive) return false;
     if (openedUrl == null || health.failure != null) return false;
+    if (!player.state.playing) return false;
     if (!film.playable) return false;
     if (line < 0 || line >= film.lines.length) return false;
     return episode >= 0 && episode < film.lines[line].episodes.length;
+  }
+
+  /// Starts a background round only when the main player is healthy and
+  /// playing for exactly this provider, epoch and film/line/episode identity.
+  /// Append-only supplemental films are allowed because the candidate
+  /// identity (line metadata + matched episode media) still matches.
+  bool _startLineProbeIfHealthy({
+    required Film targetFilm,
+    required int targetLine,
+    required int targetEpisode,
+    required int expectedEpoch,
+    required Object expectedProvider,
+  }) {
+    final currentFilm = film;
+    var candidateMatches = false;
+    if (targetLine >= 0 &&
+        targetLine < currentFilm.lines.length &&
+        targetLine < targetFilm.lines.length) {
+      final currentLine = currentFilm.lines[targetLine];
+      final targetLineObj = targetFilm.lines[targetLine];
+      if (playbackLineKey(currentLine) == playbackLineKey(targetLineObj) &&
+          currentLine.name == targetLineObj.name &&
+          mapEquals(currentLine.metadata, targetLineObj.metadata) &&
+          targetEpisode >= 0 &&
+          targetEpisode < currentLine.episodes.length &&
+          targetEpisode < targetLineObj.episodes.length) {
+        final currentMedia = currentLine.episodes[targetEpisode];
+        final targetMedia = targetLineObj.episodes[targetEpisode];
+        candidateMatches =
+            currentMedia.name == targetMedia.name &&
+            currentMedia.url == targetMedia.url &&
+            mapEquals(currentMedia.headers, targetMedia.headers);
+      }
+    }
+    final allowed = lineProbeShouldStartRound(
+      mounted: mounted,
+      localPlayback: widget.local,
+      findingSource: findingSource,
+      recoveryActive: recoveryController.isActive,
+      healthyOpened: openedUrl != null,
+      hasFailure: health.failure != null,
+      playing: player.state.playing,
+      providerMatches: identical(widget.app.provider, expectedProvider),
+      epochMatches: _playbackEpoch == expectedEpoch,
+      contextMatches:
+          mounted &&
+          currentFilm.id == targetFilm.id &&
+          line == targetLine &&
+          episode == targetEpisode,
+      filmPlayable: currentFilm.playable,
+      candidateMatches: candidateMatches,
+    );
+    if (!allowed) return false;
+    lineProbe.start(currentFilm, targetLine, targetEpisode);
+    return true;
   }
 
   bool get _canRetryLineProbe =>
@@ -419,9 +518,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       lineProbe.invalidate();
     } else if (filterChanged) {
       lineProbe.invalidate();
-      if (_lineProbeCanRunBackground()) {
-        lineProbe.start(film, line, episode);
-      }
+      _startLineProbeIfHealthy(
+        targetFilm: film,
+        targetLine: line,
+        targetEpisode: episode,
+        expectedEpoch: _playbackEpoch,
+        expectedProvider: provider,
+      );
     }
     if (_uiRecoveryAttemptId != null &&
         !identical(widget.app.provider, _recoveryProvider)) {
@@ -749,6 +852,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
           _recoveryOrigin = null;
           setState(() => findingSource = false);
           if (recovered != null) {
+            final scanFilm = film;
+            final scanLine = line;
+            final scanEpisode = episode;
+            final scanEpoch = _playbackEpoch;
             recovery.succeed(
               message: '已切换至 ${recovered.line.name}，已保留集数和进度',
               selectedLineName: recovered.line.name,
@@ -760,7 +867,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
             _restartLineProbeAfterRecovery(
               attemptId: recovery.attemptId,
               provider: provider,
-              epoch: _playbackEpoch,
+              epoch: scanEpoch,
+              targetFilm: scanFilm,
+              targetLine: scanLine,
+              targetEpisode: scanEpisode,
             );
             unawaited(
               _recoveryMemory.recordSuccess(
@@ -809,6 +919,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     required int attemptId,
     required Object provider,
     required int epoch,
+    required Film targetFilm,
+    required int targetLine,
+    required int targetEpisode,
   }) {
     if (widget.local || !mounted) return;
     if (!identical(widget.app.provider, provider)) return;
@@ -819,8 +932,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       return;
     }
     if (findingSource || recoveryController.isActive) return;
-    if (openedUrl == null || health.failure != null || !film.playable) return;
-    lineProbe.start(film, line, episode);
+    _startLineProbeIfHealthy(
+      targetFilm: targetFilm,
+      targetLine: targetLine,
+      targetEpisode: targetEpisode,
+      expectedEpoch: epoch,
+      expectedProvider: provider,
+    );
   }
 
   Future<void> _cancelRecovery({bool restore = true}) async {
@@ -1611,11 +1729,18 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       return;
     }
     final openEpoch = ++_playbackEpoch;
-    // A new line or episode retires the previous verification round.
-    lineProbe.cancel();
+    final openFilm = film;
+    final openProvider = widget.app.provider;
+    // A new line or episode retires the previous verification round. When
+    // _open is the recovery's own tryPlay path, recovery already cancelled the
+    // background round and owns the session; do not disturb it.
+    if (!recoveryController.isActive) {
+      lineProbe.cancel();
+    }
     bool active() =>
         mounted &&
         openEpoch == _playbackEpoch &&
+        identical(widget.app.provider, openProvider) &&
         (stillCurrent?.call() ?? true);
     _switchingQuality = false;
     _qualityStatus = null;
@@ -1737,12 +1862,20 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (!recoveryController.isActive) {
         recoveryController.dismissTerminal();
       }
-      if (!widget.local && !recoveryController.isActive) {
-        lineProbe.start(film, l, e);
-      }
+      _startLineProbeIfHealthy(
+        targetFilm: openFilm,
+        targetLine: l,
+        targetEpisode: e,
+        expectedEpoch: openEpoch,
+        expectedProvider: openProvider,
+      );
     } catch (err) {
       if (mounted && active()) {
-        if (!handedToPlayer && previous.$4 != null && l != previous.$1) {
+        if (!handedToPlayer &&
+            previous.$4 != null &&
+            l != previous.$1 &&
+            !recoveryController.isActive &&
+            !findingSource) {
           setState(() {
             line = previous.$1;
             episode = previous.$2;
@@ -1764,14 +1897,18 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
                 ? '此线路限制当前地区，已保留原线路'
                 : '切换失败，已保留原线路',
           );
-          // The original player is still healthy and playing: resume the
-          // verification round for the restored selection. Without a healthy
-          // original player recovery takes over and starts its own round.
-          if (previous.$5 == null &&
-              !widget.local &&
-              !recoveryController.isActive) {
-            lineProbe.start(film, previous.$1, previous.$2);
-          }
+          // Only resume the verification round when the restored original
+          // player is still healthy and actually playing; the guard also
+          // checks provider, playback epoch and the restored candidate
+          // identity. Failed switches without a healthy player stay stopped
+          // (recovery takes over when allowed).
+          _startLineProbeIfHealthy(
+            targetFilm: openFilm,
+            targetLine: previous.$1,
+            targetEpisode: previous.$2,
+            expectedEpoch: openEpoch,
+            expectedProvider: openProvider,
+          );
         } else {
           health.openFailed(readableError(err));
           needsRecovery = allowFallback;
@@ -1828,8 +1965,14 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       return;
     }
     final before = film;
-    final selected = (line, episode);
     final provider = widget.app.provider;
+    final ctx = _PickerContext(
+      film: before,
+      line: line,
+      episode: episode,
+      epoch: _playbackEpoch,
+      provider: provider,
+    );
     final routes = <String, PlaybackSelection>{};
     for (final item in playbackSources(
       before,
@@ -1861,43 +2004,30 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     final item = routes[name];
     if (!mounted ||
         item == null ||
-        item.$1 == line ||
-        selected != (line, episode) ||
         findingSource ||
         changing ||
         !identical(provider, widget.app.provider) ||
-        film.id != before.id ||
-        item.$1 < 0 ||
-        item.$1 >= film.lines.length ||
-        item.$1 >= before.lines.length ||
-        item.$2 < 0 ||
-        item.$2 >= film.lines[item.$1].episodes.length ||
-        item.$2 >= before.lines[item.$1].episodes.length) {
+        !_samePlaybackContext(ctx)) {
       return;
     }
-    final latestLine = film.lines[item.$1];
-    final originLine = before.lines[item.$1];
-    final latestMedia = latestLine.episodes[item.$2];
-    final originMedia = originLine.episodes[item.$2];
-    // Re-check TTL eligibility, candidate identity and deduplicated alignment
-    // after the speed test dialog closes.
-    if (!lineProbe.allowLine(item.$1) ||
-        playbackLineKey(latestLine) != playbackLineKey(originLine) ||
-        latestLine.name != originLine.name ||
-        latestMedia.name != originMedia.name ||
-        latestMedia.url != originMedia.url ||
-        !mapEquals(latestMedia.headers, originMedia.headers) ||
-        !playbackSources(
-          film,
-          line,
-          episode,
-          allowLine: lineProbe.allowLine,
-        ).any((v) => v.$1 == item.$1 && v.$2 == item.$2)) {
+    final latest = _playbackPickerSnapshot();
+    // Map the selected speed-test route by stable line/media identity onto the
+    // latest snapshot, then re-check TTL/allowLine, context and matched episode.
+    final canonical = resolvePlaybackSelection(
+      latest: latest,
+      fromFilm: before,
+      selection: item,
+      allowLine: lineProbe.allowLine,
+    );
+    if (canonical == null ||
+        !canonical.$3 ||
+        canonical.$1 == line ||
+        !_selectionAllowed(ctx, canonical, latest, latest.film)) {
       return;
     }
     await _open(
-      item.$1,
-      item.$2,
+      canonical.$1,
+      canonical.$2,
       resume: player.state.position > Duration.zero
           ? player.state.position.inMilliseconds
           : lastPlaybackPosition.inMilliseconds,
@@ -2005,6 +2135,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       epoch: _playbackEpoch,
       provider: widget.app.provider,
     );
+    Film? lastSnapshotFilm;
     final selected = await showPlaybackPicker(
       context: context,
       film: film,
@@ -2016,24 +2147,38 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       updates: lineProbe,
       statusText: lineProbe.statusText,
       onRetry: _canRetryLineProbe ? lineProbe.retry : null,
-      readSnapshot: () => _playbackPickerSnapshot(),
-      validateSelection: (selection) => _selectionAllowed(ctx, selection),
+      readSnapshot: () {
+        final snapshot = _playbackPickerSnapshot();
+        lastSnapshotFilm = snapshot.film;
+        return snapshot;
+      },
+      validateSelection: (selection, snapshot) =>
+          _selectionAllowed(ctx, selection, snapshot, snapshot.film),
     );
     if (selected == null || !mounted) return;
-    // A supplemental film replacement keeps the same context only when it is
-    // append-only; every choice is re-checked after the route returns.
-    if (!_selectionAllowed(ctx, selected)) return;
-    if (selected.$3) {
-      if (selected.$1 == line) return;
+    // Re-map by stable candidate identity through the latest snapshot and
+    // re-check context, TTL eligibility and matched episode after the route
+    // returns. Any supplemental film replacement must remain append-only.
+    final latest = _playbackPickerSnapshot();
+    final canonical = resolvePlaybackSelection(
+      latest: latest,
+      fromFilm: lastSnapshotFilm ?? ctx.film,
+      selection: selected,
+      allowLine: lineProbe.allowLine,
+    );
+    if (canonical == null) return;
+    if (!_selectionAllowed(ctx, canonical, latest, latest.film)) return;
+    if (canonical.$3) {
+      if (canonical.$1 == line) return;
       await _open(
-        selected.$1,
-        selected.$2,
+        canonical.$1,
+        canonical.$2,
         resume: player.state.position > Duration.zero
             ? player.state.position.inMilliseconds
             : lastPlaybackPosition.inMilliseconds,
       );
     } else {
-      await _open(selected.$1, selected.$2);
+      await _open(canonical.$1, canonical.$2);
     }
   }
 
@@ -2074,11 +2219,37 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     return true;
   }
 
-  bool _selectionAllowed(_PickerContext ctx, PlaybackSelection selection) {
+  bool _selectionAllowed(
+    _PickerContext ctx,
+    PlaybackSelection selection,
+    PlaybackPickerSnapshot snapshot,
+    Film fromFilm,
+  ) {
     if (!mounted) return false;
     if (ctx.epoch != _playbackEpoch) return false;
     if (!identical(widget.app.provider, ctx.provider)) return false;
+    if (findingSource ||
+        recoveryController.isActive ||
+        _uiRecoveryAttemptId != null) {
+      return false;
+    }
     if (!_samePlaybackContext(ctx)) return false;
+    if (!identical(snapshot.film, film) ||
+        snapshot.line != line ||
+        snapshot.episode != episode ||
+        snapshot.film.id != ctx.film.id) {
+      return false;
+    }
+    final latest = _playbackPickerSnapshot();
+    // The selection must still resolve to the exact same canonical row in the
+    // latest snapshot by stable line metadata and episode media identity.
+    final canonical = resolvePlaybackSelection(
+      latest: latest,
+      fromFilm: fromFilm,
+      selection: selection,
+      allowLine: lineProbe.allowLine,
+    );
+    if (canonical != selection) return false;
     final lineIndex = selection.$1;
     final episodeIndex = selection.$2;
     if (lineIndex < 0 || lineIndex >= film.lines.length) return false;
@@ -2087,22 +2258,27 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       return false;
     }
     if (!selection.$3) {
-      // Episode selection keeps its original episode identity checks.
-      return true;
+      return episodeChoices(film, line).any(
+        (choice) =>
+            choice.$1 == lineIndex &&
+            choice.$2 == episodeIndex &&
+            !choice.$3,
+      );
     }
     if (lineIndex < ctx.film.lines.length) {
       final originLine = ctx.film.lines[lineIndex];
       if (playbackLineKey(originLine) != playbackLineKey(candidateLine) ||
-          originLine.name != candidateLine.name) {
+          originLine.name != candidateLine.name ||
+          !mapEquals(originLine.metadata, candidateLine.metadata)) {
         return false;
       }
       if (lineIndex != line) {
-        final matched = recoveryEpisode(
-          film.lines[line],
-          episode,
-          candidateLine,
+        final originMatched = recoveryEpisode(
+          ctx.film.lines[ctx.line],
+          ctx.episode,
+          originLine,
         );
-        if (matched != episodeIndex ||
+        if (originMatched != episodeIndex ||
             episodeIndex >= originLine.episodes.length) {
           return false;
         }
@@ -2117,8 +2293,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
         return false;
       }
     }
-    // Latest availability and deduplicated source alignment.
-    if (lineIndex != line && !lineProbe.allowLine(lineIndex)) return false;
+    // resolvePlaybackSelection already enforced allowLine/TTL, current-episode
+    // matching and deduplicated playbackSources alignment.
     return playbackSources(
       film,
       line,

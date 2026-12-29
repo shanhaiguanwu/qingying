@@ -7,6 +7,7 @@ import 'package:qingying/data/line_probe_player.dart';
 import 'package:qingying/data/media_probe.dart';
 import 'package:qingying/domain/models.dart';
 import 'package:qingying/ui/line_probe_session.dart';
+import 'package:qingying/ui/playback_panels.dart';
 
 const film = Film(
   id: '1',
@@ -831,6 +832,91 @@ void main() {
       expect(session.verifiedAlternative(0), (1, 0, true));
       session.dispose();
     });
+  });
+
+  test('会话到期后常开面板与测速晚回按稳定身份拒绝失效候选并保留当前项', () async {
+    var now = Duration.zero;
+    final timers = _SessionTimers();
+    var confirms = 0, fresh = 0;
+    final session = sessionOf(
+      clock: () => now,
+      scheduleTimer: timers.schedule,
+      freshResolve: (f, l, e) async {
+        fresh++;
+        return Episode(e.name, e.url, e.headers);
+      },
+      confirmPlayback: (media, _) async {
+        confirms++;
+        return media.url == 'a'
+            ? LineProbePlayback.confirmed
+            : LineProbePlayback.rejected;
+      },
+    );
+    session.start(film, 0, 0);
+    await _tick();
+    expect(session.allowLine(1), isTrue);
+    PlaybackPickerSnapshot snapshot() =>
+        const PlaybackPickerSnapshot(film: film, line: 0, episode: 0);
+    const backupSelection = (1, 0, true);
+    const currentSelection = (0, 0, true);
+    // Within TTL the backup candidate resolves to its canonical selection.
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot(),
+        fromFilm: film,
+        selection: backupSelection,
+        allowLine: session.allowLine,
+      ),
+      backupSelection,
+    );
+    // At exactly 45s the backup loses TTL eligibility immediately; a stale
+    // gesture or speed-test late return must be rejected, while the playing
+    // line stays selectable.
+    now = const Duration(seconds: 45);
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot(),
+        fromFilm: film,
+        selection: backupSelection,
+        allowLine: session.allowLine,
+      ),
+      isNull,
+    );
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot(),
+        fromFilm: film,
+        selection: currentSelection,
+        allowLine: session.allowLine,
+      ),
+      currentSelection,
+    );
+    // Expiry revalidation removes the old verdict before publishing the new
+    // one; while in flight the stale gesture remains rejected.
+    timers.active!.fire();
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot(),
+        fromFilm: film,
+        selection: backupSelection,
+        allowLine: session.allowLine,
+      ),
+      isNull,
+    );
+    await _tick();
+    expect(fresh, 1);
+    expect(confirms, 3);
+    expect(session.allowLine(1), isTrue);
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot(),
+        fromFilm: film,
+        selection: backupSelection,
+        allowLine: session.allowLine,
+      ),
+      backupSelection,
+    );
+    session.dispose();
   });
 
   test('已通过的备用线路可被恢复优先使用', () async {

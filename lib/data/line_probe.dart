@@ -101,6 +101,82 @@ enum LineProbePlayback {
   unavailable,
 }
 
+/// Immutable snapshot of the source configuration that a probe resolution
+/// was started with. The provider is compared by identity; [identity] is an
+/// opaque, private account/session key and is never logged.
+class LineProbeContextSnapshot {
+  final Object provider;
+  final bool filterAds;
+  final String source;
+  final Object? identity;
+
+  const LineProbeContextSnapshot({
+    required this.provider,
+    required this.filterAds,
+    required this.source,
+    required this.identity,
+  });
+
+  bool matches(LineProbeContextSnapshot other) =>
+      identical(provider, other.provider) &&
+      filterAds == other.filterAds &&
+      source == other.source &&
+      identity == other.identity;
+}
+
+/// The source configuration changed while a probe resolve was in flight. The
+/// service maps this to pending and never writes it into any cache.
+class LineProbeContextChanged implements Exception {
+  const LineProbeContextChanged();
+  @override
+  String toString() => 'LineProbeContextChanged';
+}
+
+/// Runs [action] only while the configuration read by [read] still matches
+/// [snapshot] before and after the async work. A stale result is discarded by
+/// throwing [LineProbeContextChanged].
+Future<T> runGuardedLineProbeResolve<T>({
+  required LineProbeContextSnapshot snapshot,
+  required LineProbeContextSnapshot Function() read,
+  required Future<T> Function() action,
+}) async {
+  if (!snapshot.matches(read())) throw const LineProbeContextChanged();
+  final result = await action();
+  if (!snapshot.matches(read())) throw const LineProbeContextChanged();
+  return result;
+}
+
+/// Pure guard for starting or restarting a background probe round. A round
+/// may only begin from a mounted, non-local, healthy playing main player that
+/// is not already recovering and whose provider, playback epoch, film/line/
+/// episode context and candidate identity all still match the snapshot.
+bool lineProbeShouldStartRound({
+  required bool mounted,
+  required bool localPlayback,
+  required bool findingSource,
+  required bool recoveryActive,
+  required bool healthyOpened,
+  required bool hasFailure,
+  required bool playing,
+  required bool providerMatches,
+  required bool epochMatches,
+  required bool contextMatches,
+  required bool filmPlayable,
+  required bool candidateMatches,
+}) =>
+    mounted &&
+    !localPlayback &&
+    !findingSource &&
+    !recoveryActive &&
+    healthyOpened &&
+    !hasFailure &&
+    playing &&
+    providerMatches &&
+    epochMatches &&
+    contextMatches &&
+    filmPlayable &&
+    candidateMatches;
+
 typedef LineProbeResolve =
     Future<Episode> Function(Film film, PlayLine line, Episode episode);
 typedef LineProbeMediaCheck = Future<Episode> Function(Episode episode);
@@ -445,6 +521,9 @@ class LineProbeService {
         checked = await mediaCheck(resolved);
         if (!current()) return const LineProbeResult.pending();
       } catch (error) {
+        if (error is LineProbeContextChanged) {
+          return const LineProbeResult.pending();
+        }
         if (!current()) return const LineProbeResult.pending();
         final failure = LineProbeFailure(
           LineProbeStage.checkingMedia,
@@ -490,6 +569,9 @@ class LineProbeService {
           return const LineProbeResult.pending();
       }
     } catch (error) {
+      if (error is LineProbeContextChanged) {
+        return const LineProbeResult.pending();
+      }
       if (!current()) return const LineProbeResult.pending();
       final result = LineProbeResult.failed(
         LineProbeFailure(LineProbeStage.confirmingPlayback, error),

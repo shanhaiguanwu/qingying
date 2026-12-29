@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -754,4 +755,263 @@ void main() {
       isNot(base),
     );
   });
+
+  test('Android 帧计数兜底：静态帧、零值与无效样本不递增，真实递增才确认', () {
+    final gate = LineProbeFrameCounterGate();
+    // Null / negative / repeated zero never establish an increment.
+    expect(gate.observe(null), isFalse);
+    expect(gate.observe(-1), isFalse);
+    expect(gate.hasBaseline, isFalse);
+    expect(gate.observe(0), isFalse);
+    expect(gate.hasBaseline, isTrue);
+    expect(gate.baseline, 0);
+    expect(gate.observe(0), isFalse);
+    expect(gate.observe(0), isFalse);
+    expect(gate.observe(null), isFalse);
+    expect(gate.incremented, isFalse);
+    // A real strict increase after the baseline confirms.
+    expect(gate.observe(1), isTrue);
+    expect(gate.incremented, isTrue);
+    expect(gate.observe(1), isFalse, reason: 'static frame must not keep passing');
+    expect(gate.observe(0), isFalse);
+    // Static single frame at a non-zero value also never passes.
+    gate.reset();
+    expect(gate.hasBaseline, isFalse);
+    expect(gate.observe(30), isFalse);
+    expect(gate.observe(30), isFalse);
+    expect(gate.observe(30), isFalse);
+    expect(gate.incremented, isFalse);
+    expect(gate.observe(31), isTrue);
+  });
+
+  test('临时资源租约在超时、迟到完成、关闭异常与重复关闭下只释放一次', () async {
+    final gate = Completer<int>();
+    var closes = 0;
+    final lease = LineProbeServerLease<int>(
+      open: () => gate.future,
+      close: (value) async {
+        closes++;
+        throw StateError('close failed');
+      },
+    );
+    await lease.wait(const Duration(milliseconds: 10));
+    expect(lease.value, isNull);
+    gate.complete(7);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    expect(closes, 1, reason: 'late completion after timeout is closed once');
+    expect(lease.value, isNull);
+    await lease.close();
+    await lease.close();
+    expect(closes, 1);
+
+    // Normal completion: close errors are swallowed and repeated close is a no-op.
+    var normalCloses = 0;
+    final normal = LineProbeServerLease<int>(
+      open: () async => 3,
+      close: (value) async {
+        normalCloses++;
+        throw StateError('dispose error');
+      },
+    );
+    await normal.wait(const Duration(seconds: 1));
+    expect(normal.value, 3);
+    await normal.close();
+    await normal.close();
+    expect(normalCloses, 1);
+    expect(normal.isClosed, isTrue);
+
+    // Open failure behaves like an unavailable temporary server.
+    final failing = LineProbeServerLease<int>(
+      open: () => Future<int>.error(const SocketException('offline')),
+      close: (value) async {},
+    );
+    await failing.wait(const Duration(milliseconds: 50));
+    expect(failing.value, isNull);
+    await failing.close();
+  });
+
+  test('探测配置快照在解析前后变化时丢弃结果且服务不写失败缓存', () async {
+    final provider = Object();
+    var ads = true;
+    var source = 'source';
+    var identity = 'account-a';
+    LineProbeContextSnapshot read() => LineProbeContextSnapshot(
+      provider: provider,
+      filterAds: ads,
+      source: source,
+      identity: identity,
+    );
+    final snapshot = read();
+    final gate = Completer<Episode>();
+    final resolving = runGuardedLineProbeResolve<Episode>(
+      snapshot: snapshot,
+      read: read,
+      action: () => gate.future,
+    );
+    // Context changes while the resolver is in flight.
+    ads = false;
+    gate.complete(const Episode('正片', 'https://a.test/fresh.mp4'));
+    await expectLater(resolving, throwsA(isA<LineProbeContextChanged>()));
+    // Before-action mismatch does not even call the resolver.
+    var calls = 0;
+    await expectLater(
+      runGuardedLineProbeResolve<Episode>(
+        snapshot: snapshot,
+        read: read,
+        action: () async {
+          calls++;
+          return const Episode('正片', 'https://a.test/never.mp4');
+        },
+      ),
+      throwsA(isA<LineProbeContextChanged>()),
+    );
+    expect(calls, 0);
+    // Provider / identity / source changes are all mismatches.
+    for (final changed in [
+      LineProbeContextSnapshot(
+        provider: provider,
+        filterAds: false,
+        source: source,
+        identity: identity,
+      ),
+      LineProbeContextSnapshot(
+        provider: Object(),
+        filterAds: true,
+        source: source,
+        identity: identity,
+      ),
+      LineProbeContextSnapshot(
+        provider: provider,
+        filterAds: true,
+        source: 'other',
+        identity: identity,
+      ),
+      LineProbeContextSnapshot(
+        provider: provider,
+        filterAds: true,
+        source: source,
+        identity: 'account-b',
+      ),
+    ]) {
+      expect(snapshot.matches(changed), isFalse);
+    }
+
+    // The service maps a context-changed resolver error to pending and writes
+    // neither a passed nor a failed verdict.
+    final service = serviceOf(
+      resolve: (f, l, e) async => throw const LineProbeContextChanged(),
+    );
+    final candidate = candidateOf('https://a.test/v.mp4');
+    final result = await probeOf(service, candidate);
+    expect(result.status, LineProbeStatus.pending);
+    final key = lineProbeKey(candidate, source: 'source', filterAds: true);
+    expect(service.cached(key), isNull);
+    expect(service.remainingTtl(key), isNull);
+  });
+
+  test('播放确认异常与取消后的边界：有效时失败、取消后 pending 并释放名额', () async {
+    var active = 0;
+    var peak = 0;
+    final service = serviceOf(
+      confirmPlayback: (media, alive) async {
+        active++;
+        if (active > peak) peak = active;
+        try {
+          if (media.url.contains('boom')) {
+            throw TimeoutException('decoder timeout');
+          }
+          if (media.url.contains('late-error')) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            throw StateError('cancelled late error');
+          }
+          return LineProbePlayback.confirmed;
+        } finally {
+          active--;
+        }
+      },
+    );
+    final boom = candidateOf('https://a.test/boom.mp4');
+    final boomResult = await probeOf(service, boom);
+    expect(boomResult.status, LineProbeStatus.failed);
+    expect(boomResult.failure?.stage, LineProbeStage.confirmingPlayback);
+    final boomKey = lineProbeKey(boom, source: 'source', filterAds: true);
+    expect(service.cached(boomKey)?.status, LineProbeStatus.failed);
+
+    // A late error after cancellation must stay pending and not write cache.
+    final cancelledCandidate = candidateOf('https://a.test/late-error.mp4');
+    final cancelled = probeOf(service, cancelledCandidate);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    service.cancelInFlight();
+    final cancelledResult = await cancelled;
+    expect(cancelledResult.status, LineProbeStatus.pending);
+    final cancelledKey = lineProbeKey(
+      cancelledCandidate,
+      source: 'source',
+      filterAds: true,
+    );
+    expect(service.cached(cancelledKey), isNull);
+    expect(service.remainingTtl(cancelledKey), isNull);
+
+    final ok = await probeOf(service, candidateOf('https://a.test/ok.mp4'));
+    expect(ok.passed, isTrue);
+    expect(peak, 1);
+  });
+
+  test('后台探测启动守卫：恢复中禁止，切线失败回退健康播放可启动，无健康播放保持停止', () {
+    bool allowed({
+      bool recoveryActive = false,
+      bool healthyOpened = true,
+      bool hasFailure = false,
+      bool playing = true,
+      bool providerMatches = true,
+      bool epochMatches = true,
+      bool contextMatches = true,
+      bool filmPlayable = true,
+      bool candidateMatches = true,
+      bool findingSource = false,
+      bool mounted = true,
+    }) => lineProbeShouldStartRound(
+      mounted: mounted,
+      localPlayback: false,
+      findingSource: findingSource,
+      recoveryActive: recoveryActive,
+      healthyOpened: healthyOpened,
+      hasFailure: hasFailure,
+      playing: playing,
+      providerMatches: providerMatches,
+      epochMatches: epochMatches,
+      contextMatches: contextMatches,
+      filmPlayable: filmPlayable,
+      candidateMatches: candidateMatches,
+    );
+    // Recovery active: a side path must never start a new round.
+    expect(
+      allowed(recoveryActive: true, healthyOpened: true, playing: true),
+      isFalse,
+    );
+    expect(allowed(findingSource: true), isFalse);
+    // Switch failed and the original healthy player is still playing.
+    expect(
+      allowed(
+        recoveryActive: false,
+        healthyOpened: true,
+        hasFailure: false,
+        playing: true,
+      ),
+      isTrue,
+    );
+    // No healthy playback: failed switch without a playing original.
+    expect(allowed(healthyOpened: false), isFalse);
+    expect(allowed(hasFailure: true), isFalse);
+    expect(allowed(playing: false), isFalse);
+    expect(allowed(filmPlayable: false), isFalse);
+    expect(allowed(mounted: false), isFalse);
+    // Identity/context must still match the snapshot.
+    expect(allowed(providerMatches: false), isFalse);
+    expect(allowed(epochMatches: false), isFalse);
+    expect(allowed(contextMatches: false), isFalse);
+    expect(allowed(candidateMatches: false), isFalse);
+  });
+
 }

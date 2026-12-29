@@ -422,6 +422,305 @@ void main() {
     session.dispose();
   });
 
+
+  test('本地校验失败不静默回落原始清单，fresh 解析绕过缓存并真正刷新地址', () async {
+    final main = _CacheMain();
+    final catalog = HybridCatalog(main, filterAds: () => true);
+    const film = Film(id: 'local-check', title: '校验测试');
+
+    // Direct line without site metadata fails locally instead of returning the
+    // raw episode URL.
+    const badDirect = PlayLine('直连坏线', [
+      Episode('第1集', 'https://media.test/raw.m3u8'),
+    ]);
+    await expectLater(
+      catalog.resolveEpisode(film, badDirect, badDirect.episodes.single),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('不支持直连播放'),
+        ),
+      ),
+    );
+    expect(main.calls, 0);
+
+    // A primary line with corrupted primaryId metadata must not silently fall
+    // back to the direct/super resolution path.
+    const badPrimary = PlayLine(
+      '原始坏元数据',
+      [Episode('第1集', 'opaque-id')],
+      {'primaryId': 123, 'code': 'covip'},
+    );
+    await expectLater(
+      catalog.resolveEpisode(film, badPrimary, badPrimary.episodes.single),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('原始标识'),
+        ),
+      ),
+    );
+    expect(main.calls, 0, reason: 'local validation failures never call the primary');
+
+    // A parser-driven line returning the unchanged opaque identifier is a fake
+    // refresh and must fail instead of caching the raw episode.
+    final staleMain = _CacheMain()
+      ..onResolve = (call, episode) async =>
+          Episode(episode.name, episode.url, episode.headers);
+    final staleCatalog = HybridCatalog(staleMain, filterAds: () => true);
+    const parsed = PlayLine(
+      '解析线路',
+      [Episode('第1集', 'opaque-original-id')],
+      {
+        'primaryId': '77',
+        'code': 'covip',
+        'parse_api': 'https://parser.test/?url=',
+      },
+    );
+    await expectLater(
+      staleCatalog.resolveEpisode(film, parsed, parsed.episodes.single),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('未刷新媒体地址'),
+        ),
+      ),
+    );
+    expect(staleMain.calls, 1);
+
+    // Fresh resolution bypasses ready cache and failure cooldown, and really
+    // changes the resolved media address.
+    final refreshingMain = _CacheMain();
+    final refreshing = HybridCatalog(refreshingMain, filterAds: () => true);
+    final line = _cacheFilm().lines.single;
+    final episode = line.episodes.single;
+    final first = await refreshing.resolveEpisode(
+      _cacheFilm(),
+      line,
+      episode,
+    );
+    expect(first.url, 'https://media.test/v1.mp4');
+    expect(
+      (await refreshing.resolveEpisode(_cacheFilm(), line, episode)).url,
+      'https://media.test/v1.mp4',
+    );
+    expect(refreshingMain.calls, 1);
+    final refreshed = await refreshing.resolveEpisodeFresh(
+      _cacheFilm(),
+      line,
+      episode,
+    );
+    expect(refreshed.url, 'https://media.test/v2.mp4');
+    expect(refreshingMain.calls, 2);
+    expect(
+      (await refreshing.resolveEpisode(_cacheFilm(), line, episode)).url,
+      'https://media.test/v2.mp4',
+    );
+    expect(refreshingMain.calls, 2);
+  });
+
+  test('解析任务绑定发起时的广告过滤快照并写入对应键', () async {
+    final gates = <int, Completer<Episode>>{};
+    final main = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates[call] = gate;
+        return gate.future;
+      };
+    var ads = true;
+    final catalog = HybridCatalog(main, filterAds: () => ads);
+    final film = _cacheFilm();
+    final line = film.lines.single;
+    final episode = line.episodes.single;
+
+    final p1 = catalog.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main.calls, 1);
+    // Settings change while the task is in flight: result still belongs to the
+    // ads snapshot captured at launch.
+    ads = false;
+    gates[1]!.complete(
+      Episode(episode.name, 'https://media.test/ads-true.mp4', episode.headers),
+    );
+    expect((await p1).url, 'https://media.test/ads-true.mp4');
+    final p2 = catalog.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main.calls, 2, reason: 'different ad option has an independent key');
+    gates[2]!.complete(
+      Episode(episode.name, 'https://media.test/ads-false.mp4', episode.headers),
+    );
+    expect((await p2).url, 'https://media.test/ads-false.mp4');
+    ads = true;
+    expect(
+      (await catalog.resolveEpisode(film, line, episode)).url,
+      'https://media.test/ads-true.mp4',
+    );
+    expect(main.calls, 2);
+
+    // Fresh resolution captures the current ad option and writes only to its
+    // own key even when the setting toggles before completion.
+    ads = false;
+    final fresh = catalog.resolveEpisodeFresh(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main.calls, 3);
+    ads = true;
+    gates[3]!.complete(
+      Episode(episode.name, 'https://media.test/ads-false-fresh.mp4', episode.headers),
+    );
+    expect((await fresh).url, 'https://media.test/ads-false-fresh.mp4');
+    expect(
+      (await catalog.resolveEpisode(film, line, episode)).url,
+      'https://media.test/ads-true.mp4',
+    );
+    expect(main.calls, 3);
+    ads = false;
+    expect(
+      (await catalog.resolveEpisode(film, line, episode)).url,
+      'https://media.test/ads-false-fresh.mp4',
+    );
+    expect(main.calls, 3);
+  });
+
+  test('旧请求 A 晚成功/晚失败不覆盖、不删除新请求 B 的 ready/pending/failed 缓存', () async {
+    Future<void> flush() => Future<void>.delayed(const Duration(milliseconds: 10));
+
+    // Scenario 1: A pending -> invalidate -> B pending; A late success must
+    // not remove B pending or write A into ready.
+    final gates1 = <int, Completer<Episode>>{};
+    final main1 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates1[call] = gate;
+        return gate.future;
+      };
+    final catalog1 = HybridCatalog(main1, filterAds: () => true);
+    final film = _cacheFilm();
+    final line = film.lines.single;
+    final episode = line.episodes.single;
+    final oldA = catalog1.resolveEpisode(film, line, episode);
+    await flush();
+    expect(main1.calls, 1);
+    catalog1.invalidate(film, line, episode);
+    final newB = catalog1.resolveEpisode(film, line, episode);
+    await flush();
+    expect(main1.calls, 2);
+    gates1[1]!.complete(
+      Episode(episode.name, 'https://media.test/old-a.mp4', episode.headers),
+    );
+    expect((await oldA).url, 'https://media.test/old-a.mp4');
+    final joinedB = catalog1.resolveEpisode(film, line, episode);
+    await flush();
+    expect(main1.calls, 2, reason: 'new B pending must remain intact after old A');
+    gates1[2]!.complete(
+      Episode(episode.name, 'https://media.test/new-b.mp4', episode.headers),
+    );
+    expect((await newB).url, 'https://media.test/new-b.mp4');
+    expect((await joinedB).url, 'https://media.test/new-b.mp4');
+    expect(
+      (await catalog1.resolveEpisode(film, line, episode)).url,
+      'https://media.test/new-b.mp4',
+    );
+    expect(main1.calls, 2);
+
+    // Scenario 2: A pending -> invalidate -> B pending; A late failure must
+    // not delete B pending, create failedRecently or start another request.
+    final gates2 = <int, Completer<Episode>>{};
+    final main2 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates2[call] = gate;
+        return gate.future;
+      };
+    final catalog2 = HybridCatalog(
+      main2,
+      filterAds: () => true,
+      failedCooldown: const Duration(milliseconds: 30),
+    );
+    final oldFail = catalog2.resolveEpisode(film, line, episode);
+    await flush();
+    catalog2.invalidate(film, line, episode);
+    final newPending = catalog2.resolveEpisode(film, line, episode);
+    await flush();
+    expect(main2.calls, 2);
+    gates2[1]!.completeError(const FormatException('old late failure'));
+    await expectLater(oldFail, throwsFormatException);
+    final joinedAfterFailure = catalog2.resolveEpisode(film, line, episode);
+    await flush();
+    expect(main2.calls, 2, reason: 'old failure must not remove new pending');
+    gates2[2]!.complete(
+      Episode(episode.name, 'https://media.test/newer.mp4', episode.headers),
+    );
+    expect((await newPending).url, 'https://media.test/newer.mp4');
+    expect((await joinedAfterFailure).url, 'https://media.test/newer.mp4');
+    expect(
+      (await catalog2.resolveEpisode(film, line, episode)).url,
+      'https://media.test/newer.mp4',
+    );
+
+    // Scenario 3: B fails (failedRecently) -> old A late success must not
+    // overwrite ready or clear B's failure cooldown.
+    final gates3 = <int, Completer<Episode>>{};
+    final main3 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates3[call] = gate;
+        return gate.future;
+      };
+    final catalog3 = HybridCatalog(
+      main3,
+      filterAds: () => true,
+      failedCooldown: const Duration(milliseconds: 80),
+    );
+    final oldSuccess = catalog3.resolveEpisode(film, line, episode);
+    await flush();
+    catalog3.invalidate(film, line, episode);
+    final newFailed = catalog3.resolveEpisode(film, line, episode);
+    await flush();
+    gates3[2]!.completeError(const FormatException('new B failed'));
+    await expectLater(newFailed, throwsFormatException);
+    gates3[1]!.complete(
+      Episode(episode.name, 'https://media.test/old-success.mp4', episode.headers),
+    );
+    expect((await oldSuccess).url, 'https://media.test/old-success.mp4');
+    await expectLater(
+      catalog3.resolveEpisode(film, line, episode),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('刚刚解析失败'),
+        ),
+      ),
+    );
+    expect(main3.calls, 2);
+
+    // Scenario 4: invalidated old A failure without a new task must not create
+    // a failure cooldown for the next request.
+    final gates4 = <int, Completer<Episode>>{};
+    final main4 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates4[call] = gate;
+        return gate.future;
+      };
+    final catalog4 = HybridCatalog(main4, filterAds: () => true);
+    final staleFailure = catalog4.resolveEpisode(film, line, episode);
+    await flush();
+    catalog4.invalidate(film, line, episode);
+    gates4[1]!.completeError(const FormatException('stale failure'));
+    await expectLater(staleFailure, throwsFormatException);
+    final next = catalog4.resolveEpisode(film, line, episode);
+    await flush();
+    expect(main4.calls, 2);
+    gates4[2]!.complete(
+      Episode(episode.name, 'https://media.test/after-stale.mp4', episode.headers),
+    );
+    expect((await next).url, 'https://media.test/after-stale.mp4');
+  });
+
   test('慢站未返回前显示主源并在随后补齐', () async {
     waiting = Completer<void>();
     final preview = Completer<CatalogPage>();

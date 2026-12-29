@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../domain/models.dart';
 import 'direct_catalog.dart';
+import 'media_probe.dart';
 import 'original_catalog.dart';
 import 'source_recovery.dart';
 
@@ -271,21 +272,63 @@ class HybridCatalog extends DirectCatalog {
 
   // Keep validated media only in this provider, never in history or on disk.
   final _ready = <String, (Stopwatch, Episode)>{};
-  final _pending = <String, Future<Episode>>{};
+  final _pending = <String, _PendingResolve>{};
   final _failedRecently = <String, Stopwatch>{};
+  // Per-key invalidation version. Every task captures the version at start and
+  // may only write/delete caches while it still owns both the version and the
+  // current _pending entry for that key.
+  final _keyVersions = <String, int>{};
   String _key(Film f, PlayLine l, Episode e, bool ads) =>
       jsonEncode([f.id, l.metadata, e.toJson(), ads]);
 
-  void invalidate(Film film, PlayLine line, Episode episode) {
-    final key = _key(film, line, episode, filterAds());
+  bool _owns(String key, _PendingResolve task) =>
+      identical(_pending[key], task) &&
+      (_keyVersions[key] ?? 0) == task.version;
+
+  void _invalidateKey(String key) {
+    _keyVersions[key] = (_keyVersions[key] ?? 0) + 1;
     _ready.remove(key);
     _failedRecently.remove(key);
     _pending.remove(key);
   }
 
+  void invalidate(Film film, PlayLine line, Episode episode) {
+    _invalidateKey(_key(film, line, episode, filterAds()));
+  }
+
   void _purgeExpired() {
     _failedRecently.removeWhere((_, v) => v.elapsed >= failedCooldown);
     _ready.removeWhere((_, v) => v.$1.elapsed >= readyTtl);
+  }
+
+  static bool _isDirectMedia(String url) {
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        ['http', 'https'].contains(uri.scheme) &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty &&
+        RegExp(r'\.(m3u8|mp4)$', caseSensitive: false).hasMatch(uri.path);
+  }
+
+  Episode _validateResolved(
+    Episode resolved,
+    PlayLine line,
+    Episode requested,
+  ) {
+    if (resolved.url.trim().isEmpty) {
+      throw const FormatException('线路解析未返回有效媒体地址');
+    }
+    final parserDriven =
+        (line.metadata['parse_api']?.toString().trim().isNotEmpty ?? false) ||
+        line.metadata['parse_secret'] == true;
+    if (!_isDirectMedia(requested.url) &&
+        parserDriven &&
+        resolved.url == requested.url) {
+      // Never let a failed/unrefreshed parser silently hand back the opaque
+      // original identifier as if it had been refreshed.
+      throw const FormatException('线路解析未刷新媒体地址，请稍后重试');
+    }
+    return resolved;
   }
 
   Future<(int, int, Episode)?> fastest(
@@ -317,32 +360,51 @@ class HybridCatalog extends DirectCatalog {
   }
 
   @override
-  Future<Episode> resolveEpisode(Film film, PlayLine line, Episode episode) {
+  Future<Episode> resolveEpisode(Film film, PlayLine line, Episode episode) =>
+      _resolveEpisode(film, line, episode, refresh: false);
+
+  /// Manual retry / expired revalidation: atomically invalidate this exact
+  /// candidate key and start a fresh resolve with the same ad-filter snapshot.
+  Future<Episode> resolveEpisodeFresh(
+    Film film,
+    PlayLine line,
+    Episode episode,
+  ) => _resolveEpisode(film, line, episode, refresh: true);
+
+  Future<Episode> _resolveEpisode(
+    Film film,
+    PlayLine line,
+    Episode episode, {
+    required bool refresh,
+  }) {
     // Snapshot the ad option with the request: a later settings change uses a
     // different key and the old task must not write into the new cache.
     final ads = filterAds();
     final key = _key(film, line, episode, ads);
+    if (refresh) _invalidateKey(key);
     _purgeExpired();
-    if (_failedRecently.containsKey(key)) {
-      return Future.error(const FormatException('线路刚刚解析失败，请稍后重试'));
+    if (!refresh) {
+      if (_failedRecently.containsKey(key)) {
+        return Future.error(const FormatException('线路刚刚解析失败，请稍后重试'));
+      }
+      final cached = _ready[key];
+      if (cached != null) return Future.value(cached.$2);
+      final existing = _pending[key];
+      if (existing != null) return existing.future;
     }
-    final cached = _ready[key];
-    if (cached != null) return Future.value(cached.$2);
-    final existing = _pending[key];
-    if (existing != null) return existing;
-    late final Future<Episode> future;
-    future = _resolve(film, line, episode)
+    final pending = _PendingResolve(_keyVersions[key] ?? 0);
+    final future = _resolve(film, line, episode, ads)
         .timeout(const Duration(seconds: 8))
         .then(
           (media) {
-            // Only the request still owning this key may write its result.
-            if (!identical(_pending[key], future)) return media;
+            // Only the task still owning this key/version may write its result.
+            if (!_owns(key, pending)) return media;
             if (_ready.length >= 12) _ready.remove(_ready.keys.first);
             _ready[key] = (Stopwatch()..start(), media);
             return media;
           },
           onError: (Object error, StackTrace trace) {
-            if (identical(_pending[key], future)) {
+            if (_owns(key, pending)) {
               if (_failedRecently.length >= 12) {
                 _failedRecently.remove(_failedRecently.keys.first);
               }
@@ -352,25 +414,55 @@ class HybridCatalog extends DirectCatalog {
           },
         )
         .whenComplete(() {
-          if (identical(_pending[key], future)) _pending.remove(key);
+          if (_owns(key, pending)) _pending.remove(key);
         });
-    _pending[key] = future;
+    pending.future = future;
+    _pending[key] = pending;
     return future;
   }
 
-  Future<Episode> _resolve(Film film, PlayLine line, Episode episode) async {
-    final id = line.metadata['primaryId'];
-    if (id is! String) return super.resolveEpisode(film, line, episode);
-    final original = PlayLine(line.name, line.episodes, {
-      ...line.metadata,
-      'code': line.metadata['originalCode'],
-    });
-    return primary.resolveEpisode(
-      Film(id: id, title: film.title),
-      original,
-      episode,
+  Future<Episode> _resolve(
+    Film film,
+    PlayLine line,
+    Episode episode,
+    bool ads,
+  ) async {
+    if (line.metadata.containsKey('primaryId')) {
+      final id = line.metadata['primaryId'];
+      if (id is! String || id.isEmpty) {
+        // A primary line with corrupted metadata must fail locally instead of
+        // silently falling back to a direct/raw episode path.
+        throw const FormatException('此线路缺少有效的原始标识，请切换线路');
+      }
+      final original = PlayLine(line.name, line.episodes, {
+        ...line.metadata,
+        'code': line.metadata['originalCode'],
+      });
+      final resolved = await primary.resolveEpisode(
+        Film(id: id, title: film.title),
+        original,
+        episode,
+      );
+      return _validateResolved(resolved, line, episode);
+    }
+    // Direct lines validate the enabled site and media URL locally and always
+    // run a fresh MediaProbe check with the captured ad-filter snapshot.
+    if (line.metadata['siteId'] == null ||
+        !enabledSites.contains(line.metadata['code']) ||
+        !_isDirectMedia(episode.url)) {
+      throw const FormatException('此线路不支持直连播放');
+    }
+    return MediaProbe.check(
+      Episode(episode.name, episode.url, episode.headers),
+      filterAds: ads,
     );
   }
+}
+
+class _PendingResolve {
+  final int version;
+  late final Future<Episode> future;
+  _PendingResolve(this.version);
 }
 
 Film supplement(Film first, Film? extra) {

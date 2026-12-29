@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
+import '../data/playback_recovery_memory.dart';
 import '../data/source_recovery.dart';
 import '../domain/models.dart';
 import '../platform/video_quality.dart';
@@ -106,6 +107,61 @@ List<PlaybackSelection> playbackSources(
   return result;
 }
 
+typedef PlaybackSelectionValidator =
+    bool Function(PlaybackSelection selection, PlaybackPickerSnapshot snapshot);
+
+bool _sameLineIdentity(PlayLine a, PlayLine b) =>
+    a.name == b.name &&
+    playbackLineKey(a) == playbackLineKey(b) &&
+    mapEquals(a.metadata, b.metadata);
+
+bool _sameMediaIdentity(Episode a, Episode b) =>
+    a.name == b.name && a.url == b.url && mapEquals(a.headers, b.headers);
+
+/// Maps a selection taken from an older [fromFilm] snapshot onto [latest] by
+/// stable line, metadata and episode-media identity instead of display index.
+/// Returns null when the candidate was removed, is no longer offered for the
+/// current episode, or expired from [allowLine].
+PlaybackSelection? resolvePlaybackSelection({
+  required PlaybackPickerSnapshot latest,
+  required Film fromFilm,
+  required PlaybackSelection selection,
+  bool Function(int lineIndex)? allowLine,
+}) {
+  if (selection.$1 < 0 || selection.$1 >= fromFilm.lines.length) return null;
+  final fromLine = fromFilm.lines[selection.$1];
+  if (selection.$2 < 0 || selection.$2 >= fromLine.episodes.length) return null;
+  final fromMedia = fromLine.episodes[selection.$2];
+  final latestFilm = latest.film;
+  if (latest.line < 0 || latest.line >= latestFilm.lines.length) return null;
+  final currentLine = latestFilm.lines[latest.line];
+  if (latest.episode < 0 || latest.episode >= currentLine.episodes.length) {
+    return null;
+  }
+  if (selection.$3) {
+    for (final item in playbackSources(
+      latestFilm,
+      latest.line,
+      latest.episode,
+      allowLine: allowLine,
+    )) {
+      final line = latestFilm.lines[item.$1];
+      if (!_sameLineIdentity(fromLine, line)) continue;
+      if (!_sameMediaIdentity(fromMedia, line.episodes[item.$2])) continue;
+      return item;
+    }
+    return null;
+  }
+  for (final choice in episodeChoices(latestFilm, latest.line)) {
+    if (choice.$3) continue;
+    final line = latestFilm.lines[choice.$1];
+    if (!_sameLineIdentity(fromLine, line)) continue;
+    if (!_sameMediaIdentity(fromMedia, line.episodes[choice.$2])) continue;
+    return (choice.$1, choice.$2, false);
+  }
+  return null;
+}
+
 /// 面板之间互相切换时用它占位，区别于真实的选集结果。
 class _SwitchPanel {
   const _SwitchPanel(this.toSources);
@@ -124,7 +180,7 @@ Future<PlaybackSelection?> showPlaybackPicker({
   String? statusText,
   VoidCallback? onRetry,
   PlaybackPickerSnapshot Function()? readSnapshot,
-  bool Function(PlaybackSelection selection)? validateSelection,
+  PlaybackSelectionValidator? validateSelection,
 }) async {
   var mode = chooseSource;
   while (true) {
@@ -160,7 +216,7 @@ Future<Object?> _openPicker({
   String? statusText,
   VoidCallback? onRetry,
   PlaybackPickerSnapshot Function()? readSnapshot,
-  bool Function(PlaybackSelection selection)? validateSelection,
+  PlaybackSelectionValidator? validateSelection,
 }) {
   Widget picker(BuildContext context, {bool showTitle = true}) => Builder(
     builder: (context) => Theme(
@@ -757,7 +813,7 @@ class PlaybackPicker extends StatefulWidget {
   final String? statusText;
   final VoidCallback? onRetry;
   final PlaybackPickerSnapshot Function()? readSnapshot;
-  final bool Function(PlaybackSelection selection)? validateSelection;
+  final PlaybackSelectionValidator? validateSelection;
   final VoidCallback? onSwitchToSource, onSwitchToEpisodes;
   final ValueChanged<PlaybackSelection> onSelected;
 
@@ -805,6 +861,29 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
       builder: (context, _) =>
           _build(context, widget.readSnapshot?.call() ?? _staticSnapshot),
     );
+  }
+
+  void _activate(PlaybackSelection selection, Film sourceFilm) {
+    // Re-read the latest snapshot at activation time; map the row by stable
+    // candidate identity so stale indices, removed rows and expired TTLs can
+    // never submit a different line or episode.
+    final latest = widget.readSnapshot?.call() ?? _staticSnapshot;
+    final canonical = resolvePlaybackSelection(
+      latest: latest,
+      fromFilm: sourceFilm,
+      selection: selection,
+      allowLine: widget.allowLine,
+    );
+    if (canonical == null) {
+      setState(() {});
+      return;
+    }
+    final allowed = widget.validateSelection?.call(canonical, latest) ?? true;
+    if (!allowed) {
+      setState(() {});
+      return;
+    }
+    widget.onSelected(canonical);
   }
 
   Widget _build(BuildContext context, PlaybackPickerSnapshot snapshot) {
@@ -953,14 +1032,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                 ],
               ),
             ),
-            onSelected: (_) {
-              final allowed = widget.validateSelection?.call(selection) ?? true;
-              if (!allowed) {
-                setState(() {});
-                return;
-              }
-              widget.onSelected(selection);
-            },
+            onSelected: (_) => _activate(selection, film),
           );
         },
       ),
@@ -1002,7 +1074,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                     tooltip: '上一集',
                     icon: Icons.skip_previous_rounded,
                     label: '上一集',
-                    onPressed: () => widget.onSelected(episodes[active - 1]),
+                    onPressed: () => _activate(episodes[active - 1], film),
                   ),
                 _panelButton(
                   tooltip: reversed ? '倒序' : '正序',
@@ -1059,15 +1131,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                       ],
                     ),
                   ),
-                  onSelected: (_) {
-                    final allowed =
-                        widget.validateSelection?.call(choice) ?? true;
-                    if (!allowed) {
-                      setState(() {});
-                      return;
-                    }
-                    widget.onSelected(choice);
-                  },
+                  onSelected: (_) => _activate(choice, film),
                 ),
               );
             },

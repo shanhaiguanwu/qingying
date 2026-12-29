@@ -153,9 +153,10 @@ void main() {
                           statusText: status,
                           onRetry: onRetry,
                         ),
-                        validateSelection: (selection) =>
+                        validateSelection: (selection, snapshot) =>
                             allowed.contains(selection.$1) &&
-                            !blockedClick.contains(selection.$1),
+                            !blockedClick.contains(selection.$1) &&
+                            snapshot.film.id == snapshotFilm.id,
                       );
                     },
                     child: const Text('打开面板'),
@@ -312,6 +313,236 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       updates.dispose();
     }
+  });
+
+
+  test('稳定身份映射：重排、集序变化、移除与过期都不按旧索引误选', () {
+    const oldFilm = Film(
+      id: 'f',
+      title: '稳定身份',
+      lines: [
+        PlayLine('当前', [Episode('第1集', 'c0'), Episode('第2集', 'c1')]),
+        PlayLine(
+          'A',
+          [Episode('第1集', 'a0'), Episode('第2集', 'a1')],
+          {'code': 'A'},
+        ),
+        PlayLine(
+          'B',
+          [Episode('第1集', 'b0'), Episode('第2集', 'b1')],
+          {'code': 'B'},
+        ),
+      ],
+    );
+    const latest = Film(
+      id: 'f',
+      title: '稳定身份',
+      lines: [
+        PlayLine('当前', [Episode('第1集', 'c0'), Episode('第2集', 'c1')]),
+        PlayLine(
+          'B',
+          [Episode('第2集', 'b1'), Episode('第1集', 'b0')],
+          {'code': 'B'},
+        ),
+      ],
+    );
+    const snapshot = PlaybackPickerSnapshot(
+      film: latest,
+      line: 0,
+      episode: 1,
+    );
+    // Old B at index 2 (第2集 index 1) maps to latest B at index 1 (第2集
+    // index 0), never to the old display index or old episode index.
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot,
+        fromFilm: oldFilm,
+        selection: (2, 1, true),
+      ),
+      (1, 0, true),
+    );
+    // Removed line A no longer resolves.
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot,
+        fromFilm: oldFilm,
+        selection: (1, 1, true),
+      ),
+      isNull,
+    );
+    // Expired/unavailable line (allowLine false) no longer resolves.
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot,
+        fromFilm: oldFilm,
+        selection: (2, 1, true),
+        allowLine: (line) => line == 0,
+      ),
+      isNull,
+    );
+    // Current line selection stays canonical for the current episode only.
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot,
+        fromFilm: oldFilm,
+        selection: (0, 1, true),
+      ),
+      (0, 1, true),
+    );
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot,
+        fromFilm: oldFilm,
+        selection: (0, 0, true),
+      ),
+      isNull,
+    );
+    // Episode selection maps by stable media identity even when episodes swap.
+    const swappedCurrent = Film(
+      id: 'f',
+      title: '稳定身份',
+      lines: [
+        PlayLine('当前', [Episode('第2集', 'c1'), Episode('第1集', 'c0')]),
+      ],
+    );
+    expect(
+      resolvePlaybackSelection(
+        latest: const PlaybackPickerSnapshot(
+          film: swappedCurrent,
+          line: 0,
+          episode: 0,
+        ),
+        fromFilm: oldFilm,
+        selection: (0, 1, false),
+      ),
+      (0, 0, false),
+    );
+    // Episode choice from a removed line resolves to null.
+    expect(
+      resolvePlaybackSelection(
+        latest: snapshot,
+        fromFilm: oldFilm,
+        selection: (1, 1, false),
+      ),
+      isNull,
+    );
+  });
+
+  testWidgets('常开面板失效项原手势不切换，重排后旧手势按稳定身份返回正确线路与集数', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 450);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    const baseFilm = Film(
+      id: 'stable-panel',
+      title: '稳定面板',
+      lines: [
+        PlayLine('当前', [Episode('第1集', 'c0'), Episode('第2集', 'c1')]),
+        PlayLine(
+          'A',
+          [Episode('第1集', 'a0'), Episode('第2集', 'a1')],
+          {'code': 'A'},
+        ),
+        PlayLine(
+          'B',
+          [Episode('第1集', 'b0'), Episode('第2集', 'b1')],
+          {'code': 'B'},
+        ),
+      ],
+    );
+    const remappedFilm = Film(
+      id: 'stable-panel',
+      title: '稳定面板',
+      lines: [
+        PlayLine('当前', [Episode('第1集', 'c0'), Episode('第2集', 'c1')]),
+        PlayLine(
+          'B',
+          [Episode('第2集', 'b1'), Episode('第1集', 'b0')],
+          {'code': 'B'},
+        ),
+      ],
+    );
+    var snapshotFilm = baseFilm;
+    final allowed = <int>{0, 1, 2};
+    final updates = _CountingUpdates();
+    PlaybackSelection? picked;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(useMaterial3: true),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () async {
+                  picked = await showPlaybackPicker(
+                    context: context,
+                    film: snapshotFilm,
+                    line: 0,
+                    episode: 1,
+                    fullscreen: true,
+                    chooseSource: true,
+                    allowLine: (line) => allowed.contains(line),
+                    updates: updates,
+                    readSnapshot: () => PlaybackPickerSnapshot(
+                      film: snapshotFilm,
+                      line: 0,
+                      episode: 1,
+                      statusText: 'checking',
+                    ),
+                    validateSelection: (selection, snapshot) =>
+                        allowed.contains(selection.$1) &&
+                        identical(snapshot.film, snapshotFilm),
+                  );
+                },
+                child: const Text('打开面板'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开面板'));
+    await tester.pumpAndSettle();
+
+    // Capture the B row callback as rendered from the old snapshot.
+    final oldChipB = tester.widget<ChoiceChip>(
+      find.byKey(const ValueKey('player-source-2')),
+    );
+    // Expire/remove B: the row disappears on the next snapshot, and invoking
+    // the old gesture must not select or close the panel.
+    allowed.remove(2);
+    updates.notify();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('player-source-2')), findsNothing);
+    oldChipB.onSelected!(true);
+    await tester.pump();
+    expect(picked, isNull);
+    expect(find.byKey(const ValueKey('player-source-list')), findsOneWidget);
+
+    // Restore B and capture a fresh gesture callback from the base snapshot.
+    allowed.add(2);
+    updates.notify();
+    await tester.pump();
+    final chipB = tester.widget<ChoiceChip>(
+      find.byKey(const ValueKey('player-source-2')),
+    );
+    // The latest snapshot removes A, moves B to index 1 and swaps B episode
+    // order so 第2集 is at index 0.
+    snapshotFilm = remappedFilm;
+    allowed
+      ..remove(1)
+      ..remove(2)
+      ..add(1);
+    updates.notify();
+    await tester.pump();
+    chipB.onSelected!(true);
+    await tester.pumpAndSettle();
+    expect(picked, (1, 0, true));
+    expect(find.byKey(const ValueKey('player-source-list')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    updates.dispose();
   });
 
   testWidgets('浅色应用中的全屏选集和换线面板均使用深色背景', (tester) async {

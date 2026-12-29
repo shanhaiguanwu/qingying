@@ -120,60 +120,105 @@ bool lineProbeFrameLooksValid(Uint8List? bytes) {
   return jpeg || png;
 }
 
-/// Owns the temporary playlist server across a timed open: if open finishes
-/// late after the timeout, this lease closes that server exactly once.
-class _PlaylistServerLease {
-  PlaylistServer? _server;
-  late final Future<PlaylistServer?> _pending;
-  bool _closed = false;
+/// Tracks the decoded `estimated-frame-number` fallback for Android
+/// mediacodec_embed outputs. A single static sample, repeated zero, negative
+/// or null value never counts; only a strict increase between samples taken
+/// after open and natural progress are established confirms a real frame.
+class LineProbeFrameCounterGate {
+  int? _baseline;
+  int _samples = 0;
+  bool _incremented = false;
 
-  _PlaylistServerLease(CleanPlaylist playlist) {
-    _pending = PlaylistServer.open(playlist).then<PlaylistServer?>(
-      (server) {
-        if (_closed) {
-          unawaited(_closeQuietly(server));
+  int? get baseline => _baseline;
+  int get samples => _samples;
+  bool get hasBaseline => _baseline != null;
+  bool get incremented => _incremented;
+
+  /// Returns true only when [sample] is valid and strictly greater than the
+  /// first accepted sample. The first valid sample only establishes baseline.
+  bool observe(int? sample) {
+    if (sample == null || sample < 0) return false;
+    _samples++;
+    final baseline = _baseline;
+    if (baseline == null) {
+      _baseline = sample;
+      return false;
+    }
+    if (sample > baseline) {
+      _baseline = sample;
+      _incremented = true;
+      return true;
+    }
+    return false;
+  }
+
+  void reset() {
+    _baseline = null;
+    _samples = 0;
+    _incremented = false;
+  }
+}
+
+/// Generic single-owner lease for a resource opened asynchronously with a
+/// timeout. If open finishes late after [wait] timed out, or after [close],
+/// the lease closes that late value exactly once; close errors are swallowed
+/// so cleanup of the remaining resources can continue.
+class LineProbeServerLease<T> {
+  late final Future<void> Function(T value) _close;
+  T? _value;
+  late final Future<T?> _pending;
+  bool _closed = false;
+  bool _abandoned = false;
+
+  LineProbeServerLease({
+    required Future<T> Function() open,
+    required Future<void> Function(T value) close,
+  }) {
+    _close = close;
+    _pending = open().then<T?>(
+      (value) {
+        if (_closed || _abandoned) {
+          unawaited(_closeQuietly(value));
         } else {
-          _server = server;
+          _value = value;
         }
-        return server;
+        return value;
       },
       onError: (Object _, StackTrace _) => null,
     );
   }
 
+  bool get isClosed => _closed;
+  T? get value => _value;
+
   Future<void> wait(Duration timeout) async {
     if (_closed) return;
     try {
-      final server = await _pending.timeout(timeout);
-      if (server == null) return;
-      if (_closed) {
-        await _closeQuietly(server);
-        return;
-      }
-      _server = server;
+      final value = await _pending.timeout(timeout);
+      if (value == null || _closed) return;
+      _value = value;
     } on TimeoutException {
       // The pending completion remains owned by this lease and will close the
-      // late server as soon as it is created.
+      // late value as soon as it is created.
+      _abandoned = true;
     } on Object {
-      // Loopback unavailability falls back to the original media URL.
+      // Open failures fall back to the caller's original media URL.
     }
   }
-
-  String? get url => _server?.url;
 
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    final server = _server;
-    _server = null;
-    if (server != null) await _closeQuietly(server);
+    final value = _value;
+    _value = null;
+    if (value != null) await _closeQuietly(value);
   }
 
-  static Future<void> _closeQuietly(PlaylistServer server) async {
+  Future<void> _closeQuietly(T value) async {
     try {
-      await server.close();
+      await _close(value);
     } on Object {
-      // The temporary playlist server is best-effort cleanup.
+      // Cleanup is best-effort so remaining resources are still released.
     }
   }
 }
@@ -222,13 +267,16 @@ class LineProbePlayer {
   }) async {
     Player? player;
     VideoController? controller;
-    _PlaylistServerLease? lease;
+    LineProbeServerLease<PlaylistServer>? lease;
     StreamSubscription<String>? errors;
     final messages = <String>[];
     try {
       final clean = media is CheckedEpisode ? media.playlist : null;
       if (clean != null) {
-        lease = _PlaylistServerLease(clean);
+        lease = LineProbeServerLease<PlaylistServer>(
+          open: () => PlaylistServer.open(clean),
+          close: (server) => server.close(),
+        );
         await lease.wait(_setupTimeout);
         if (!alive()) return LineProbePlayback.unavailable;
       }
@@ -267,7 +315,10 @@ class LineProbePlayer {
       try {
         await activePlayer
             .open(
-              Media(lease?.url ?? media.url, httpHeaders: media.headers),
+              Media(
+                lease?.value?.url ?? media.url,
+                httpHeaders: media.headers,
+              ),
               play: true,
             )
             .timeout(_openTimeout);
@@ -284,19 +335,11 @@ class LineProbePlayer {
         naturalProgress: _naturalProgress,
       )..begin(activePlayer.state.position);
       final androidEmbed = Platform.isAndroid && configuredVo == 'mediacodec_embed';
-      int? frameCounterBaseline;
-      if (androidEmbed) {
-        frameCounterBaseline = await _readFrameCounter(activePlayer);
-        if (!alive()) return LineProbePlayback.unavailable;
-        debugPrint(
-          'LINE_PROBE_EMBED baseline=$frameCounterBaseline '
-          'width=${activePlayer.state.width} height=${activePlayer.state.height}',
-        );
-      }
-
+      final counterGate = LineProbeFrameCounterGate();
       final watch = Stopwatch()..start();
       var attempts = 0;
       var counterMode = false;
+      var counterNulls = 0;
       while (alive() && watch.elapsed < window) {
         if (messages.isNotEmpty) return LineProbePlayback.rejected;
         var state = activePlayer.state;
@@ -317,10 +360,20 @@ class LineProbePlayer {
         if (baseReady()) {
           bool? frameOk;
           if (counterMode) {
-            final current = await _readFrameCounter(activePlayer);
+            final sample = await _readFrameCounter(activePlayer);
             if (!alive()) return LineProbePlayback.unavailable;
-            if (current != null && frameCounterBaseline != null) {
-              frameOk = current > frameCounterBaseline;
+            if (sample == null) {
+              counterNulls++;
+              if (counterNulls >= _maxScreenshotAttempts) {
+                return LineProbePlayback.unavailable;
+              }
+            } else {
+              counterNulls = 0;
+              frameOk = counterGate.observe(sample);
+              debugPrint(
+                'LINE_PROBE_EMBED sample=$sample '
+                'baseline=${counterGate.baseline} frame=$frameOk',
+              );
             }
           } else if (attempts < _maxScreenshotAttempts) {
             attempts++;
@@ -336,36 +389,26 @@ class LineProbePlayer {
             }
             if (!frameOk && androidEmbed) {
               // mediacodec_embed cannot read frames back through screenshot.
-              // Observe decoded frame progress on that output instead.
-              final current = await _readFrameCounter(activePlayer);
+              // Observe decoded frame progress after open and natural progress
+              // are established; the first sample only sets the baseline and a
+              // later strictly larger sample is required.
+              final sample = await _readFrameCounter(activePlayer);
               if (!alive()) return LineProbePlayback.unavailable;
-              int? shownCounter = current;
-              bool? counterFrame;
-              if (current != null && frameCounterBaseline != null) {
-                counterMode = true;
-                counterFrame = current > frameCounterBaseline;
-              } else if (current != null) {
-                // The counter was not ready immediately after open; observe
-                // it advance across a short interval after progress started.
-                await Future<void>.delayed(const Duration(milliseconds: 250));
-                if (!alive()) return LineProbePlayback.unavailable;
-                final second = await _readFrameCounter(activePlayer);
-                if (second != null) {
-                  frameCounterBaseline = current;
-                  counterMode = true;
-                  counterFrame = second > current;
-                  shownCounter = second;
+              if (sample == null) {
+                counterNulls++;
+                if (attempts >= _maxScreenshotAttempts &&
+                    counterNulls >= _maxScreenshotAttempts) {
+                  return LineProbePlayback.unavailable;
                 }
-              }
-              debugPrint(
-                'LINE_PROBE_EMBED screenshot_empty attempt=$attempts '
-                'baseline=$frameCounterBaseline frame=$counterFrame '
-                'counter=$shownCounter',
-              );
-              if (counterFrame != null) {
-                frameOk = counterFrame;
-              } else if (attempts >= _maxScreenshotAttempts) {
-                return LineProbePlayback.unavailable;
+              } else {
+                counterNulls = 0;
+                counterMode = true;
+                frameOk = counterGate.observe(sample);
+                debugPrint(
+                  'LINE_PROBE_EMBED screenshot_empty attempt=$attempts '
+                  'sample=$sample baseline=${counterGate.baseline} '
+                  'frame=$frameOk',
+                );
               }
             }
           } else if (androidEmbed) {
@@ -394,7 +437,8 @@ class LineProbePlayer {
               'height=${state.height} duration_ms=${state.duration.inMilliseconds} '
               'position_ms=${state.position.inMilliseconds} '
               'baseline_ms=${progress.baseline?.inMilliseconds} '
-              'frame=$frameOk errors=${messages.length}',
+              'frame=$frameOk counter_baseline=${counterGate.baseline} '
+              'errors=${messages.length}',
             );
             return LineProbePlayback.confirmed;
           }
@@ -404,11 +448,6 @@ class LineProbePlayer {
             // The output can read frames, so an empty capture means the media
             // did not produce a usable picture.
             return LineProbePlayback.rejected;
-          }
-          if (androidEmbed &&
-              attempts >= _maxScreenshotAttempts &&
-              (frameCounterBaseline == null || frameOk == false)) {
-            if (frameCounterBaseline == null) return LineProbePlayback.unavailable;
           }
         }
         final left = window - watch.elapsed;

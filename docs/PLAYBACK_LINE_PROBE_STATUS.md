@@ -8,8 +8,8 @@
 ### 1.1 播放确认与独立画面证据
 
 - `lib/data/line_probe_player.dart` 把确认条件抽成纯判定 `lineProbePlaybackConfirmed` 与基线跟踪 `LineProbePlaybackProgress`：当前任务有效、本次打开取得有效视频帧、宽高均正、时长为正、仍播放、错误监听无错，且从 `open` 完成后的基线自然推进**严格大于 500ms**（499/500ms 不通过，501ms 通过）。定位/回跳会重置基线；错误为粘性状态，出错后继续前进仍不通过。有效全黑编码帧不算失败，空帧/无效字节不是帧证据。
-- Windows/桌面后端优先使用同一个验证播放器的 `Player.screenshot(format: 'image/jpeg')` 实际解码帧；仅在宽高为正且自然推进成立后取帧，限定 2 次尝试并立即丢弃帧数据。Android 模拟器固定 `vo=mediacodec_embed, hwdec=mediacodec` 时 `screenshot` 返回 `null`（本轮受控诊断实测 JPEG/PNG 均不可读），改为读取 mpv 解码帧计数 `estimated-frame-number`：open 后立即读取基线，若基线尚未就绪则在自然推进成立后以 250ms 间隔观察两次计数递增（证明该输出实际解码出新帧）；仍取不到可信信号时返回 `unavailable`（保持待检查，不误判线路失败）。
-- 保留初始化 5 秒、打开 8 秒、确认窗口 7 秒、停止 2 秒各自超时，并在每个 await 后检查 `alive`；初始化/资源不可用/取消映射 `unavailable`，媒体拒绝或确认失败映射 `rejected`。`PlaylistServer.open` 超时后的迟到 server 由 `_PlaylistServerLease` 唯一持有并关闭；创建后台 `VideoController` 后主动调度下一帧以满足其 post-frame 初始化；`VideoOutput.disposePlayer` 保留 Android 解绑监听、取消订阅、等待锁、最后 dispose 的顺序，并给半完成控制器的平台 Future 加 2 秒有界等待，避免插件阻塞时跳过播放器释放。
+- Windows/桌面后端优先使用同一个验证播放器的 `Player.screenshot(format: 'image/jpeg')` 实际解码帧；仅在宽高为正且自然推进成立后取帧，限定 2 次尝试并立即丢弃帧数据。Android 模拟器固定 `vo=mediacodec_embed, hwdec=mediacodec` 时 `screenshot` 返回 `null`（受控诊断实测 JPEG/PNG 均不可读），改为 `LineProbeFrameCounterGate` 读取 mpv 解码帧计数 `estimated-frame-number`：在宽高为正、播放中、无错且自然推进 >500ms 成立后先取一个基线样本，后续轮询样本必须严格大于前值才确认（静态单帧、重复零值、null/负值均不通过）；连续取不到可信信号返回 `unavailable`，计时窗口内计数不推进按媒体停滞判拒绝。
+- 保留初始化 5 秒、打开 8 秒、确认窗口 7 秒、停止 2 秒各自超时，并在每个 await 后检查 `alive`；初始化/资源不可用/取消映射 `unavailable`，媒体拒绝或确认失败映射 `rejected`。`PlaylistServer.open` 超时后的迟到 server 由通用 `LineProbeServerLease` 唯一持有并关闭（超时/关闭后迟到完成只关闭一次，关闭异常被吞掉以继续释放其余资源）；创建后台 `VideoController` 后主动调度下一帧以满足其 post-frame 初始化；`VideoOutput.disposePlayer` 保留 Android 解绑监听、取消订阅、等待锁、最后 dispose 的顺序，并给半完成控制器的平台 Future 加 2 秒有界等待，避免插件阻塞时跳过播放器释放。
 - 播放器只调用一次 `open`，保持静音，不向主播放器发送定位/片头/拖动命令；确认成功后输出 `LINE_PROBE_EVIDENCE`，清理后输出 `LINE_PROBE_PLAYER_RELEASE ms=...`。
 
 ### 1.2 常开面板与异步补源（U03/U04/U08）
@@ -50,7 +50,7 @@
 | `flutter test --no-pub` | 370 通过，2 跳过（仓库既有条件跳过），0 失败 |
 | `flutter test --no-pub --dart-define=LINE_PROBE=true test/line_probe_test.dart test/line_probe_session_test.dart test/line_policy_test.dart test/playback_panels_test.dart test/hybrid_catalog_test.dart test/original_catalog_test.dart test/direct_catalog_test.dart test/media_probe_test.dart test/source_recovery_test.dart` | 108 通过，0 失败；含不显式注入 `enabled` 的 `enableLineProbe` 编译期开关实际路径测试 |
 | `flutter test --no-pub --dart-define=PUBLIC_BUILD=true test/public_build_test.dart` | 1 通过 |
-| `flutter test --no-pub verification/ui_player_preview_test.dart` | 8 失败：默认 `PREVIEW_TAG=player` 缺少 `.fixtures/player/player/*.png` 全部基线；另用 `PREVIEW_TAG=qy-v2-check` 复核，既有基线与当前渲染存在像素差异（全屏横屏 10.08%）且新场景缺基线。未更新 golden，预览失败目录已移出仓库 |
+| `flutter test --no-pub verification/ui_player_preview_test.dart` | 该文件是独立验证目录的视觉预览，不属于常规回归；默认 `PREVIEW_TAG=player` 本机没有 `.fixtures/player/player/*.png` 基线故 8 项全部因缺基线失败；另用历史标签 `PREVIEW_TAG=qy-v2-check` 复核，该标签是旧版播放界面留下的历史快照，与当前渲染存在 10.08% 像素差异且新场景（清晰度/画质/倍速等）没有对应基线。本轮未修改 PlayerControls/Theme/面板视觉样式（面板改动仅在快照刷新与身份校验，现有视觉与面板切换契约测试通过），差异属于历史基线过期而非本次线路探测回归；未更新 golden 掩盖，`verification/failures` 已移出仓库 |
 
 新增单测覆盖：播放确认纯判定（499/500/501ms、错误后继续前进、定位基线重置、全黑帧有效）；验证播放器取消/同键迟到/峰值/到期边界/主动清理；C05/C06 `covip` 实际媒体正反对照（清单 200、首段 206、中段普通 403 与地区正文 403 在 `checkingMedia` 失败且验证器零调用；首中段 206 后注入纯音频/解码失败/停滞证据在 `confirmingPlayback` 失败且主线可用；`unavailable` 保留 pending，手动 fresh 重测放行同一 `covip`）；会话剩余寿命、当前项常驻、5 秒 pending/冷却、恢复门控、补源保留进行中/已通过结果；混合目录成功缓存、失败冷却、按键刷新、旧 pending 晚成功/晚失败与手动/到期换址；面板双路由 U03/U04/U08 顺序、单次订阅、滚动保持、底部文案/重试、失效项不关闭、键盘激活与 append-only 补源。
 
@@ -86,17 +86,45 @@
 | 失效与重试（45s/5s、pending、fresh、混合目录缓存） | 已完成：服务共享时钟/单定时器/身份通知/队列撤销/fresh；Hybrid 按候选失效与旧请求身份守卫 | 判定层 21 项、会话与 C05/C06 21 项、混合目录 11 项相关单测通过；Android 恢复新轮实测验过 |
 | 恢复后重新扫描与通知过滤 | 已完成：先取 verified 再取消旧轮、恢复成功单次重启、失败/取消不提交、身份通知过滤 | Windows 8/8、Android 10/10 恢复集成通过；繁忙恢复提示全部 <2000ms |
 
+### 3.5 返修复核（独立盲审 4 项 P1 + 2 项 P2 整改后）
+
+在 `d577c9b` 之后的返修提交中逐项修复并重新跑完全套单测与双端集成回归：
+
+- **P1-1 刷新解析与配置快照**：`MoviePage` 抽取 `_resolveLineProbeCandidate(fresh: ...)`、`mediaCheck` 与 `confirmPlayback` 均通过 `LineProbeContextSnapshot`（provider 实例、广告过滤、来源标识、私有登录身份）与 `runGuardedLineProbeResolve` 在调用前后校验，上下文变更直接抛出 `LineProbeContextChanged` 并被服务映射为 `pending`，不写任何缓存/会话失败；Hybrid 新增 `resolveEpisodeFresh` 原子失效并刷新，本地校验失败不再静默回落原始清单（无效 primaryId、直连校验、解析器未刷新原始 opaque 地址均显式失败）。
+- **P1-2 Hybrid 迟到任务隔离**：`HybridCatalog` 引入按 key 的失效版本号与 `_PendingResolve` 任务令牌，成功写 `_ready`、失败写 `_failedRecently`、finally 移除 `_pending` 都必须同时满足当前 pending 仍指向本任务且 key 版本未变化；新增旧请求 A 晚成功/晚失败不覆盖/不删除新 B 的 ready、pending、failedRecently 并发单测。
+- **P1-3 探测启动守卫**：新增纯守卫 `lineProbeShouldStartRound` 与 `_startLineProbeIfHealthy`，仅在 mounted、非本地、未恢复、未在寻找片源、主播放已打开且无失败、正在播放、provider/播放 epoch/影片-线路-集数身份与候选身份全部匹配时启动一轮；`_open` 在恢复期间不再取消旧轮，切线失败仅当原健康播放确实恢复时重启会话，无健康播放保持停止；恢复成功后用扫描前捕获的 epoch 与目标身份仅重启一次。
+- **P1-4 面板与测速稳定身份复核**：新增 `resolvePlaybackSelection` 按线路元数据与集媒体身份（非索引）映射到最新快照；`PlaybackPicker` 点击/键盘激活时重新读取最新快照，失效/过期项不回调不关闭，重排/换集顺序变化时返回正确线路与集索引；`movie_page` 面板返回后与测速晚回均经同一映射并复核 epoch/provider/上下文/allowLine TTL/匹配集；
+- **P2-1 帧计数兜底与单次释放**：`LineProbeFrameCounterGate` 要求基线后的严格递增，排除静态帧、零值、null/负值；`LineProbeServerLease` 对超时/关闭后的迟到完成仅关闭一次并吞掉关闭异常；补充帧计数静态/零值、租约超时/关闭异常、播放确认异常与取消边界、上下文快照与启动守卫单测。
+- **P2-2 文档**：本文件已区分预览历史基线差异与本次回归，并更新返修后的最新双端证据与待签收项。
+
+| 返修后验证（2026-12-29） | 结果 |
+| --- | --- |
+| `flutter analyze --no-pub lib test integration_test` | 0 issues |
+| `flutter test --no-pub` | 381 通过，2 跳过（既有条件跳过），0 失败 |
+| `LINE_PROBE=true` 九文件专项 | 119 通过，0 失败（新增帧计数门、租约、上下文快照、异常/取消、启动守卫、混合目录刷新/缓存隔离、面板稳定身份与失效手势、会话过期拒绝等单测） |
+| `PUBLIC_BUILD=true test/public_build_test.dart` | 1 通过 |
+| Windows `line_probe_windows_test` | 2/2 通过；后台确认 1232ms，主播放前进 1201ms，错误 0 |
+| Windows `line_probe_page_test --dart-define=LINE_PROBE=true` | 1/1 通过；两集候选 2/已检查 2，独家5=true，坏线路=false |
+| Windows 恢复默认（center / source 分别运行） | center 6 通过 + 2 跳过（首播提示 778ms）；source 2/2 通过 |
+| Windows 恢复 `LINE_PROBE=true`（center / source 分别运行） | center 8/8 通过（首播提示 788ms；繁忙故障到提示 153/129/142ms；恢复后新探测轮 2/2 backupAllowed=true，续播位置 13.35s；失败/取消无重启）；source 2/2 通过 |
+| Android `line_probe_page_test`（emulator-5554，LINE_PROBE=true，PROBE_BASE=18775） | 1/1 通过；第 1 集帧计数 23→30、宽度 1280×720、时长 60560ms、位置 1001ms、errors=0；第 2 集 16→22、位置 734ms；两集独家5=true、坏线路=false |
+| Android `line_probe_android_test`（fixture 18775） | 1/1 通过；冷确认 1768ms（帧计数 17→23，位置 767ms，errors=0）；主播放前进 1768ms 且 playing；缺失媒体拒绝；取消 766ms 返回 unavailable |
+| Android 恢复默认（center+source） | 8 通过 + 2 跳过；首播超时提示 1346ms |
+| Android 恢复 `LINE_PROBE=true`（center+source） | 10/10 通过；首播提示 1267ms；繁忙故障到提示 105/57/110ms（全部 <2000ms）；新探测轮 2/2 backupAllowed=true（帧计数 16→22，counter_baseline=22、位置 734ms，续播位置 13.65s）；失败/取消无重启 lateCalls 6/5 |
+| Android `line_removal_test` / `player_controls_test` | 2/2 通过；5/5 通过（独立 HLS 夹具 18776 已启动） |
+| 待签收项 | 真实公网独家5（C05/C06）样本、Android 真机、120 秒主播放持续稳定性、L07 压力计数与范围外 M/P/K/L/Q 用例仍待签收，未从单测或模拟器结果推断真机通过 |
+
 ## 4. 性能与资源记录（验收标准 §8.2）
 
 | 项目 | 本轮记录 |
 | --- | --- |
-| 恢复提示 <2000ms | Windows：首播失败 812ms，繁忙故障 114/80/62ms；Android：超时恢复 1264ms，繁忙故障 106/163/140ms；每次均严格 <2000ms |
-| 冷启动探测 | Windows 后台确认 1229–1266ms（1920×1080）；Android 模拟器冷确认 1899–1933ms（1280×720，帧计数 20→27）；主播放首帧独立于后台确认 |
+| 恢复提示 <2000ms | 返修后最新：Windows 首播失败 778–812ms，繁忙故障 153/129/142ms（首轮 114/80/62ms）；Android 超时恢复 1267–1346ms，繁忙故障 105/57/110ms（首轮 106/163/140ms）；每次均严格 <2000ms |
+| 冷启动探测 | Windows 后台确认 1229–1266ms（1920×1080）；Android 模拟器冷确认 1768–1933ms（1280×720，帧计数严格递增如 17→23、20→27、23→30）；主播放首帧独立于后台确认 |
 | 缓存命中 | 可控时钟单测覆盖 40s 时新轮沿用 5s 剩余寿命、45s 边界失效、5s 冷却；设备端缓存命中单独计时未注入，未作为设备实测项 |
 | 候选/请求峰值 | 单测受控峰值：媒体检查 2、播放确认 1；HLS 首段/中段并行探测由既有 `media_probe_test` 核对（212ms、峰值 2）；设备端 HTTP 请求峰值未单独计数 |
 | 解码器数量 | 主播放器 1 + 后台验证播放器最多 1（Windows/Android 运行日志均同时出现两个 VideoOutput 句柄）；未观察到第二个并发后台验证播放器 |
-| 资源退出 | Windows 探测播放器释放 1–16ms，取消 203ms；Android 确认释放 77–101ms，取消总耗时 432–851ms（其中释放 20ms）；日志无迟到的 seek/open；未做 L07 连续 10 次/20 次压力计数 |
-| 主播放稳定性 | Windows 探测期间前进 1234ms、错误 0；Android 冒烟前进 1901ms、错误 0、持续播放；恢复后按 12–14s 续播并继续前进；120 秒持续稳定性与 L07 资源基线计数未执行 |
+| 资源退出 | Windows 探测播放器释放 1–16ms，取消 203ms；Android 确认释放 77–101ms，取消总耗时 432–851ms（返修复跑 766ms，其中释放 20ms 同级）；日志无迟到的 seek/open；未做 L07 连续 10 次/20 次压力计数 |
+| 主播放稳定性 | Windows 探测期间前进 1201–1267ms、错误 0；Android 冒烟前进 1768–1935ms、错误 0、持续播放；恢复后按 12–14s 续播并继续前进；120 秒持续稳定性与 L07 资源基线计数未执行，仍待验收 |
 
 ## 5. 未验证与待签收（不虚报）
 
