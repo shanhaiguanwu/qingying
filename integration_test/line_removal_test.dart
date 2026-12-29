@@ -10,13 +10,19 @@ import 'package:qingying/data/original_catalog.dart';
 import 'package:qingying/domain/models.dart';
 import 'package:qingying/ui/movie_page.dart';
 
-class RemovedLineProvider extends OriginalProvider {
+/// 独家5 (`covip`) takes part again, so a saved record must resume the line it
+/// was saved on instead of falling back to the first available line.
+class RestoredLineProvider extends OriginalProvider {
   @override
   Future<Film> detail(Film film) async => OriginalProvider.parseDetail({
     'vod_id': film.id,
     'vod_name': film.title,
     'vod_url_with_player': [
-      {'code': 'covip', 'name': '独家5', 'url': r'正片$unavailable'},
+      {
+        'code': 'covip',
+        'name': '独家5',
+        'url': r'正片$http://10.0.2.2:18765/bee.mp4?line=covip',
+      },
       {
         'code': 'NBY',
         'name': '独家3',
@@ -33,23 +39,24 @@ class RemovedLineProvider extends OriginalProvider {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
-  for (final savedLine in [0, 1]) {
-    testWidgets('移除 covip 后恢复旧线路 $savedLine 的记录，实际续播并隐藏独家5', (tester) async {
+  const expectations = {0: 'line=covip', 1: 'line=NBY'};
+  for (final savedLine in expectations.keys) {
+    testWidgets('旧线路记录按代码恢复 $savedLine，实际续播', (tester) async {
       MediaKit.ensureInitialized();
       SharedPreferences.setMockInitialValues({});
       final app = AppState(
         await SharedPreferences.getInstance(),
         await LibraryStore.open(),
       );
-      app.provider = RemovedLineProvider();
+      app.provider = RestoredLineProvider();
       app.autoNext = false;
       final old = Film(
-        id: 'removed-line-$savedLine',
+        id: 'restored-line-$savedLine',
         title: '升级续播验收',
         lines: const [
-          PlayLine('独家5', [Episode('正片', 'blocked')], {'code': 'covip'}),
-          PlayLine('独家3', [Episode('正片', 'a')], {'code': 'NBY'}),
-          PlayLine('其他可用', [Episode('正片', 'b')], {'code': 'Dong'}),
+          PlayLine('独家5', [Episode('正片', 'a')], {'code': 'covip'}),
+          PlayLine('独家3', [Episode('正片', 'b')], {'code': 'NBY'}),
+          PlayLine('其他可用', [Episode('正片', 'c')], {'code': 'Dong'}),
         ],
       );
       await app.library.remember(app.sourceId, old, savedLine, 0, 12000, 60000);
@@ -75,10 +82,8 @@ void main() {
       );
       expect(
         video.controller.player.state.playlist.medias.first.uri,
-        contains('line=NBY'),
+        contains(expectations[savedLine]!),
       );
-      expect(find.text('独家5'), findsNothing);
-      expect(find.text('独家3'), findsOneWidget);
       await tester.pumpWidget(const MaterialApp(home: SizedBox()));
       await tester.pump(const Duration(milliseconds: 500));
     });

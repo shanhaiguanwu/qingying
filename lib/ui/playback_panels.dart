@@ -52,13 +52,21 @@ List<PlaybackSelection> episodeChoices(Film film, int line) {
 
 /// Keep the original indices for the player and history. The active route wins
 /// when multiple providers return the same media for the current episode.
-List<PlaybackSelection> playbackSources(Film film, int line, int episode) {
+List<PlaybackSelection> playbackSources(
+  Film film,
+  int line,
+  int episode, {
+  bool Function(int lineIndex)? allowLine,
+}) {
   if (line < 0 || line >= film.lines.length) return const [];
   final current = film.lines[line];
   if (episode < 0 || episode >= current.episodes.length) return const [];
-  final result = <PlaybackSelection>[(line, episode, true)];
+  final result = <PlaybackSelection>[
+    if (allowLine == null || allowLine(line)) (line, episode, true),
+  ];
   for (var i = 0; i < film.lines.length; i++) {
     if (i == line) continue;
+    if (allowLine != null && !allowLine(i)) continue;
     final candidate = film.lines[i];
     final match = recoveryEpisode(current, episode, candidate);
     if (match < 0) continue;
@@ -93,6 +101,10 @@ Future<PlaybackSelection?> showPlaybackPicker({
   required int episode,
   required bool fullscreen,
   bool chooseSource = false,
+  bool Function(int lineIndex)? allowLine,
+  Listenable? updates,
+  String? statusText,
+  VoidCallback? onRetry,
 }) async {
   var mode = chooseSource;
   while (true) {
@@ -103,6 +115,10 @@ Future<PlaybackSelection?> showPlaybackPicker({
       episode: episode,
       fullscreen: fullscreen,
       chooseSource: mode,
+      allowLine: allowLine,
+      updates: updates,
+      statusText: statusText,
+      onRetry: onRetry,
     );
     if (result is! _SwitchPanel) return result as PlaybackSelection?;
     if (!context.mounted) return null;
@@ -117,6 +133,10 @@ Future<Object?> _openPicker({
   required int episode,
   required bool fullscreen,
   required bool chooseSource,
+  bool Function(int lineIndex)? allowLine,
+  Listenable? updates,
+  String? statusText,
+  VoidCallback? onRetry,
 }) {
   Widget picker(BuildContext context, {bool showTitle = true}) => Builder(
     builder: (context) => Theme(
@@ -127,6 +147,10 @@ Future<Object?> _openPicker({
         episode: episode,
         chooseSource: chooseSource,
         showTitle: showTitle,
+        allowLine: allowLine,
+        updates: updates,
+        statusText: statusText,
+        onRetry: onRetry,
         onSwitchToSource: () =>
             Navigator.of(context).pop(const _SwitchPanel(true)),
         onSwitchToEpisodes: () =>
@@ -702,6 +726,10 @@ class PlaybackPicker extends StatefulWidget {
   final int line, episode;
   final bool chooseSource;
   final bool showTitle;
+  final bool Function(int lineIndex)? allowLine;
+  final Listenable? updates;
+  final String? statusText;
+  final VoidCallback? onRetry;
   final VoidCallback? onSwitchToSource, onSwitchToEpisodes;
   final ValueChanged<PlaybackSelection> onSelected;
 
@@ -713,6 +741,10 @@ class PlaybackPicker extends StatefulWidget {
     required this.chooseSource,
     required this.onSelected,
     this.showTitle = true,
+    this.allowLine,
+    this.updates,
+    this.statusText,
+    this.onRetry,
     this.onSwitchToSource,
     this.onSwitchToEpisodes,
   });
@@ -727,7 +759,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
   @override
   Widget build(BuildContext context) {
     if (!widget.chooseSource) return _episodes(context);
-    return Column(
+    final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (widget.onSwitchToEpisodes != null)
@@ -746,6 +778,10 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
         Flexible(child: _sources(context)),
       ],
     );
+    final updates = widget.updates;
+    if (updates == null) return content;
+    // Results arrive while the panel stays open: rebuild in place.
+    return AnimatedBuilder(animation: updates, builder: (_, _) => content);
   }
 
   Widget _panelButton({
@@ -776,7 +812,14 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
   }
 
   Widget _sources(BuildContext context) {
-    final sources = playbackSources(widget.film, widget.line, widget.episode);
+    final sources = playbackSources(
+      widget.film,
+      widget.line,
+      widget.episode,
+      allowLine: widget.allowLine,
+    );
+    final status = widget.statusText;
+    final hasFooter = status != null || widget.onRetry != null;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight:
@@ -789,8 +832,8 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
         key: const ValueKey('player-source-list'),
         shrinkWrap: true,
         padding: const EdgeInsets.all(16),
-        itemCount: sources.length + 1,
-        separatorBuilder: (context, index) => index == 1
+        itemCount: sources.length + 1 + (hasFooter ? 1 : 0),
+        separatorBuilder: (context, index) => index == 1 && sources.length > 1
             ? Padding(
                 padding: const EdgeInsets.only(top: 18, bottom: 8),
                 child: Text(
@@ -809,6 +852,33 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                 '当前线路',
                 style: Theme.of(context).textTheme.titleMedium
                     ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            );
+          }
+          if (index == sources.length + 1) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (status != null)
+                    Text(
+                      status,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  if (widget.onRetry != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _panelButton(
+                        tooltip: '重新检测',
+                        icon: Icons.refresh_rounded,
+                        label: '重新检测',
+                        onPressed: widget.onRetry!,
+                      ),
+                    ),
+                ],
               ),
             );
           }

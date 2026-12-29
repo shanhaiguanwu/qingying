@@ -31,6 +31,7 @@ const good = Film(
 class RecoveryProvider extends EmptyProvider {
   final List<Film> items;
   int searches = 0, details = 0, resolutions = 0;
+  final List<String> resolvedCodes = <String>[];
   RecoveryProvider(this.items);
   @override
   Future<Film> detail(Film film) async {
@@ -57,6 +58,7 @@ class RecoveryProvider extends EmptyProvider {
     Episode episode,
   ) async {
     resolutions++;
+    resolvedCodes.add((line.metadata['code'] ?? line.name).toString());
     return episode;
   }
 }
@@ -349,7 +351,7 @@ void main() {
     expect(p.details, 2); // refresh + one deduplicated search result
   });
 
-  test('离开页面或超时不再回调播放器；covip 和直播不尝试', () async {
+  test('离开页面或超时不再回调播放器；直播不尝试，covip 参与同集验证', () async {
     final p = RecoveryProvider([good]);
     var opens = 0;
     final result = await SourceRecovery(p, mediaCheck: (e) async => e).run(
@@ -384,6 +386,34 @@ void main() {
       progress: (_) {},
       tryPlay: (_) async => false,
     );
-    expect(p.resolutions, 2); // current line + one same-film search candidate
+    // 独家5 参与同集验证，直播不尝试。
+    expect(p.resolvedCodes, contains('covip'));
+    expect(p.resolvedCodes, isNot(contains('dsxzb')));
+    expect(p.resolutions, 3); // current line + covip + one search candidate
+  });
+
+  test('混合目录的 dsx: 前缀线路按原始代码判断：covip 参与、直播排除', () async {
+    final p = RecoveryProvider([good]);
+    final hybrid = original.withLines([
+      original.lines.first,
+      const PlayLine('大师兄 · 独家5', [Episode('第2集', 'dsx5')], {
+        'code': 'dsx:covip',
+        'originalCode': 'covip',
+      }),
+      const PlayLine('大师兄 · 直播', [Episode('第2集', 'dsxlive')], {
+        'code': 'dsx:dsxzb',
+        'originalCode': 'dsxzb',
+      }),
+    ]);
+    await SourceRecovery(p, mediaCheck: (e) async => e).run(
+      film: hybrid,
+      line: 0,
+      episode: 1,
+      active: () => true,
+      progress: (_) {},
+      tryPlay: (_) async => false,
+    );
+    expect(p.resolvedCodes, contains('dsx:covip'));
+    expect(p.resolvedCodes, isNot(contains('dsx:dsxzb')));
   });
 }

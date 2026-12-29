@@ -13,6 +13,7 @@ import '../data/social_api.dart';
 import 'qy_primitives.dart';
 import 'theme.dart';
 import '../data/media_probe.dart';
+import '../data/line_probe_player.dart';
 import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
 import '../data/hls_ads.dart';
@@ -27,6 +28,7 @@ import '../platform/playback_health.dart';
 import '../platform/playback_recovery.dart';
 import 'player_controls.dart';
 import 'playback_panels.dart';
+import 'line_probe_session.dart';
 import 'playback_recovery_panel.dart';
 import '../platform/dlna.dart';
 import 'common.dart';
@@ -60,6 +62,7 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   final health = PlaybackHealth();
   final recoveryController = PlaybackRecoveryController();
   final presentation = PlaybackPresentation();
+  late final LineProbeSession lineProbe;
   final _shaderStore = VideoShaderStore();
   late final PlaybackRecoveryMemory _recoveryMemory;
   _RecoveryOrigin? _recoveryOrigin;
@@ -121,6 +124,19 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    lineProbe = LineProbeSession(
+      resolve: (film, line, episode) => widget.app.provider.resolveEpisode(
+        recoveryFilmForLine(film, line),
+        line,
+        episode,
+      ),
+      mediaCheck: (episode) =>
+          MediaProbe.check(episode, filterAds: widget.app.filterAds),
+      confirmPlayback: (media, alive) =>
+          LineProbePlayer.confirm(media, alive: alive),
+      sourceId: () => widget.app.sourceId,
+      filterAds: () => widget.app.filterAds,
+    )..addListener(_lineProbeChanged);
     _recoveryMemory = PlaybackRecoveryMemory(widget.app.prefs);
     _windowsSizeSyncer = VideoViewportSizeSyncer(
       onSync: _applyWindowsRenderSize,
@@ -333,10 +349,19 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   }
 
   void _appChangedForRecovery() {
+    // A provider change invalidates every verification result of this page.
+    lineProbe.cancel();
     if (_uiRecoveryAttemptId != null &&
-        !identical(widget.app.provider, _recoveryProvider)) {
+      !identical(widget.app.provider, _recoveryProvider)) {
       unawaited(_cancelRecovery(restore: false));
     }
+  }
+
+  void _lineProbeChanged() {
+    if (!mounted) return;
+    _checkedSelection = null;
+    setState(() {});
+    presentation.refresh();
   }
 
   @override
@@ -429,6 +454,21 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     setState(() => findingSource = true);
     RecoveryMedia? recovered;
     PlayLine? preferred = _rememberedLine(base);
+    // A line already verified for this episode is tried before other
+    // candidates, so recovery does not repeat work the round already did.
+    final verified = lineProbe.verifiedAlternative(originalEpisode);
+    if (preferred == null &&
+        verified != null &&
+        verified.$1 < base.lines.length &&
+        base.playable &&
+        recoveryEpisode(
+              base.lines[originalLine],
+              originalEpisode,
+              base.lines[verified.$1],
+            ) >=
+            0) {
+      preferred = base.lines[verified.$1];
+    }
     try {
       recovery.progress(
         '正在重新解析当前线路…',
@@ -728,7 +768,13 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       _checkedSelection = selection;
       _canSwitch =
           film.lines.length > 1 &&
-          playbackSources(film, line, episode).length > 1;
+          playbackSources(
+            film,
+            line,
+            episode,
+            allowLine: lineProbe.allowLine,
+          ).length >
+          1;
     }
     return _canSwitch;
   }
@@ -1459,6 +1505,8 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       return;
     }
     final openEpoch = ++_playbackEpoch;
+    // A new line or episode retires the previous verification round.
+    lineProbe.cancel();
     bool active() =>
         mounted &&
         openEpoch == _playbackEpoch &&
@@ -1583,6 +1631,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       if (!recoveryController.isActive) {
         recoveryController.dismissTerminal();
       }
+      if (!widget.local && !recoveryController.isActive) {
+        lineProbe.start(film, l, e);
+      }
     } catch (err) {
       if (mounted && active()) {
         if (!handedToPlayer && previous.$4 != null && l != previous.$1) {
@@ -1666,7 +1717,12 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
     final selected = (line, episode);
     final provider = widget.app.provider;
     final routes = <String, PlaybackSelection>{};
-    for (final item in playbackSources(before, line, episode)) {
+    for (final item in playbackSources(
+      before,
+      line,
+      episode,
+      allowLine: lineProbe.allowLine,
+    )) {
       final name = before.lines[item.$1].name;
       routes['${item.$1 + 1} · $name'] = item;
     }
@@ -1715,6 +1771,9 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.app.removeListener(_appChangedForRecovery);
+    lineProbe.removeListener(_lineProbeChanged);
+    lineProbe.cancel();
+    lineProbe.dispose();
     _uiRecoveryAttemptId = null;
     _recoveryOrigin = null;
     _recoveryProvider = null;
@@ -1810,6 +1869,10 @@ class _MoviePageState extends State<MoviePage> with WidgetsBindingObserver {
       episode: episode,
       fullscreen: fullscreen,
       chooseSource: chooseSource,
+      allowLine: lineProbe.allowLine,
+      updates: lineProbe,
+      statusText: lineProbe.statusText,
+      onRetry: lineProbe.enabled ? lineProbe.retry : null,
     );
     if (selected != null && mounted && before == (film, line, episode)) {
       if (selected.$3) {

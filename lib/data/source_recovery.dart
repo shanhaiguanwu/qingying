@@ -191,8 +191,14 @@ class SourceRecovery {
         addLine(l);
       }
       for (final l in ordered) {
-        final code = (l.metadata['code'] ?? l.name).toString().toLowerCase();
-        if (['covip', 'dsxzb'].contains(code)) continue;
+        // 独家5 (`covip`) may take part in same-episode verification. Live
+        // (`dsxzb`) stays excluded, including the hybrid `dsx:` prefixed code.
+        final codes = [
+          l.metadata['code'],
+          l.metadata['originalCode'],
+          l.name,
+        ].whereType<String>().map((v) => v.toLowerCase());
+        if (codes.any((c) => c == 'dsxzb' || c.endsWith(':dsxzb'))) continue;
         if (lineAllowed != null && !lineAllowed(candidate, l)) continue;
         final e = recoveryEpisode(origin, episode, l);
         if (e < 0) {

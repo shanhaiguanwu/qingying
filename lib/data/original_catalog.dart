@@ -393,10 +393,9 @@ class OriginalProvider extends CatalogProvider {
   static Film parseDetail(Map<String, dynamic> v) {
     final raw = [
       for (final p in v['vod_url_with_player'] as List? ?? [])
-        if (![
-          'dsxzb',
-          'covip',
-        ].contains((p['code'] ?? '').toString().toLowerCase()))
+        // Live stays removed; every other line (including 独家5 `covip` in any
+        // letter case) keeps its original parser parameters for probing.
+        if ((p['code'] ?? '').toString().toLowerCase() != 'dsxzb')
           PlayLine(
             (p['name'] ?? p['code'] ?? '线路').toString(),
             MacCmsProvider.parseFilm(
@@ -489,9 +488,6 @@ class OriginalProvider extends CatalogProvider {
   ) async {
     if (line.metadata['code'] == 'dsxzb') {
       throw const FormatException('直播已移除，请选择点播影片');
-    }
-    if ((line.metadata['code'] ?? '').toString().toLowerCase() == 'covip') {
-      throw const FormatException('covip 线路已停用，请选择其他线路');
     }
     if (directUrl(episode.url, line)) return mediaCheck(episode);
     var raw = episode.url;
