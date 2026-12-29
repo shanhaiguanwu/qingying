@@ -16,12 +16,21 @@ import 'package:qingying/ui/player_controls.dart';
 // No production error-injection API is added to the application.
 // ignore_for_file: invalid_use_of_protected_member
 
+const _fixtureBase = String.fromEnvironment(
+  'QINGYING_FIXTURE_BASE',
+  defaultValue: 'http://10.0.2.2:18765',
+);
+const _hlsBase = String.fromEnvironment(
+  'QINGYING_HLS_BASE',
+  defaultValue: 'http://10.0.2.2:18766',
+);
+
 class FailingLineProvider extends MacCmsProvider {
   FailingLineProvider()
     : super(
         const SourceConfig(
           name: '本地切线验收',
-          endpoint: 'http://10.0.2.2:18765/api',
+          endpoint: '$_fixtureBase/api',
         ),
       );
   @override
@@ -100,12 +109,12 @@ void main() {
       title: '播放器功能验收',
       lines: [
         PlayLine('线路一', [
-          Episode('第一集', 'http://10.0.2.2:18765/bee.mp4?line=one&ep=1'),
-          Episode('第二集', 'http://10.0.2.2:18765/bee.mp4?line=one&ep=2'),
+          Episode('第一集', '$_fixtureBase/bee.mp4?line=one&ep=1'),
+          Episode('第二集', '$_fixtureBase/bee.mp4?line=one&ep=2'),
         ]),
         PlayLine('线路二', [
-          Episode('第一集', 'http://10.0.2.2:18765/bee.mp4?line=two&ep=1'),
-          Episode('第二集', 'http://10.0.2.2:18765/bee.mp4?line=two&ep=2'),
+          Episode('第一集', '$_fixtureBase/bee.mp4?line=two&ep=1'),
+          Episode('第二集', '$_fixtureBase/bee.mp4?line=two&ep=2'),
         ]),
       ],
     );
@@ -300,7 +309,7 @@ void main() {
       title: '切线失败验收',
       lines: [
         PlayLine('可用线路', [
-          Episode('正片', 'http://10.0.2.2:18765/bee.mp4?original=1'),
+          Episode('正片', '$_fixtureBase/bee.mp4?original=1'),
         ]),
         PlayLine('失败线路', [Episode('正片', 'opaque-invalid')]),
       ],
@@ -352,7 +361,7 @@ void main() {
       lines: [
         PlayLine('失败线路', [Episode('正片', 'opaque-invalid')]),
         PlayLine('可用线路', [
-          Episode('正片', 'http://10.0.2.2:18765/bee.mp4?fallback=1'),
+          Episode('正片', '$_fixtureBase/bee.mp4?fallback=1'),
         ]),
       ],
     );
@@ -406,8 +415,8 @@ void main() {
       title: '片头片尾跳过验收',
       lines: [
         PlayLine('本地长片', [
-          Episode('第一集', 'http://10.0.2.2:18765/bee.mp4?skip=1'),
-          Episode('第二集', 'http://10.0.2.2:18765/bee.mp4?skip=2'),
+          Episode('第一集', '$_fixtureBase/bee.mp4?skip=1'),
+          Episode('第二集', '$_fixtureBase/bee.mp4?skip=2'),
         ]),
       ],
     );
@@ -459,8 +468,8 @@ void main() {
       title: '自动下一集验收',
       lines: [
         PlayLine('本地短片', [
-          Episode('第一集', 'http://10.0.2.2:18766/plain/index.m3u8?ep=1'),
-          Episode('第二集', 'http://10.0.2.2:18766/plain/index.m3u8?ep=2'),
+          Episode('第一集', '$_hlsBase/plain/index.m3u8?ep=1'),
+          Episode('第二集', '$_hlsBase/plain/index.m3u8?ep=2'),
         ]),
       ],
     );

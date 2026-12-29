@@ -18,11 +18,16 @@ class HybridCatalog extends DirectCatalog {
   int _homeRevision = 0;
   bool _homeOffset = false;
 
+  final Duration readyTtl;
+  final Duration failedCooldown;
+
   HybridCatalog(
     this.primary, {
     required super.filterAds,
     super.disabled,
     super.client,
+    this.readyTtl = const Duration(seconds: 45),
+    this.failedCooldown = const Duration(seconds: 5),
   });
 
   @override
@@ -268,12 +273,19 @@ class HybridCatalog extends DirectCatalog {
   final _ready = <String, (Stopwatch, Episode)>{};
   final _pending = <String, Future<Episode>>{};
   final _failedRecently = <String, Stopwatch>{};
-  String _key(Film f, PlayLine l, Episode e) =>
-      jsonEncode([f.id, l.metadata, e.toJson(), filterAds()]);
+  String _key(Film f, PlayLine l, Episode e, bool ads) =>
+      jsonEncode([f.id, l.metadata, e.toJson(), ads]);
 
   void invalidate(Film film, PlayLine line, Episode episode) {
-    _ready.remove(_key(film, line, episode));
-    _failedRecently.remove(_key(film, line, episode));
+    final key = _key(film, line, episode, filterAds());
+    _ready.remove(key);
+    _failedRecently.remove(key);
+    _pending.remove(key);
+  }
+
+  void _purgeExpired() {
+    _failedRecently.removeWhere((_, v) => v.elapsed >= failedCooldown);
+    _ready.removeWhere((_, v) => v.$1.elapsed >= readyTtl);
   }
 
   Future<(int, int, Episode)?> fastest(
@@ -306,38 +318,44 @@ class HybridCatalog extends DirectCatalog {
 
   @override
   Future<Episode> resolveEpisode(Film film, PlayLine line, Episode episode) {
-    final key = _key(film, line, episode);
-    _failedRecently.removeWhere(
-      (_, v) => v.elapsed >= const Duration(seconds: 5),
-    );
+    // Snapshot the ad option with the request: a later settings change uses a
+    // different key and the old task must not write into the new cache.
+    final ads = filterAds();
+    final key = _key(film, line, episode, ads);
+    _purgeExpired();
     if (_failedRecently.containsKey(key)) {
       return Future.error(const FormatException('线路刚刚解析失败，请稍后重试'));
     }
-    _ready.removeWhere((_, v) => v.$1.elapsed >= const Duration(seconds: 45));
     final cached = _ready[key];
     if (cached != null) return Future.value(cached.$2);
-    return _pending.putIfAbsent(
-      key,
-      () => _resolve(film, line, episode)
-          .timeout(const Duration(seconds: 8))
-          .then(
-            (media) {
-              if (_ready.length >= 12) _ready.remove(_ready.keys.first);
-              _ready[key] = (Stopwatch()..start(), media);
-              return media;
-            },
-            onError: (Object error, StackTrace trace) {
+    final existing = _pending[key];
+    if (existing != null) return existing;
+    late final Future<Episode> future;
+    future = _resolve(film, line, episode)
+        .timeout(const Duration(seconds: 8))
+        .then(
+          (media) {
+            // Only the request still owning this key may write its result.
+            if (!identical(_pending[key], future)) return media;
+            if (_ready.length >= 12) _ready.remove(_ready.keys.first);
+            _ready[key] = (Stopwatch()..start(), media);
+            return media;
+          },
+          onError: (Object error, StackTrace trace) {
+            if (identical(_pending[key], future)) {
               if (_failedRecently.length >= 12) {
                 _failedRecently.remove(_failedRecently.keys.first);
               }
               _failedRecently[key] = Stopwatch()..start();
-              Error.throwWithStackTrace(error, trace);
-            },
-          )
-          .whenComplete(() {
-            _pending.remove(key);
-          }),
-    );
+            }
+            Error.throwWithStackTrace(error, trace);
+          },
+        )
+        .whenComplete(() {
+          if (identical(_pending[key], future)) _pending.remove(key);
+        });
+    _pending[key] = future;
+    return future;
   }
 
   Future<Episode> _resolve(Film film, PlayLine line, Episode episode) async {

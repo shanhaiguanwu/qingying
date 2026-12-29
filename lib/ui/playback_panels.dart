@@ -11,6 +11,24 @@ import 'qy_primitives.dart';
 
 typedef PlaybackSelection = (int line, int episode, bool resume);
 
+/// Latest lightweight state read by the always-open picker route. Static
+/// constructor arguments remain the default snapshot for direct callers.
+class PlaybackPickerSnapshot {
+  final Film film;
+  final int line;
+  final int episode;
+  final String? statusText;
+  final VoidCallback? onRetry;
+
+  const PlaybackPickerSnapshot({
+    required this.film,
+    required this.line,
+    required this.episode,
+    this.statusText,
+    this.onRetry,
+  });
+}
+
 const playbackRates = [.5, .75, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0];
 
 /// Keep the actual provider and index for every episode. Only numbered
@@ -105,6 +123,8 @@ Future<PlaybackSelection?> showPlaybackPicker({
   Listenable? updates,
   String? statusText,
   VoidCallback? onRetry,
+  PlaybackPickerSnapshot Function()? readSnapshot,
+  bool Function(PlaybackSelection selection)? validateSelection,
 }) async {
   var mode = chooseSource;
   while (true) {
@@ -119,6 +139,8 @@ Future<PlaybackSelection?> showPlaybackPicker({
       updates: updates,
       statusText: statusText,
       onRetry: onRetry,
+      readSnapshot: readSnapshot,
+      validateSelection: validateSelection,
     );
     if (result is! _SwitchPanel) return result as PlaybackSelection?;
     if (!context.mounted) return null;
@@ -137,6 +159,8 @@ Future<Object?> _openPicker({
   Listenable? updates,
   String? statusText,
   VoidCallback? onRetry,
+  PlaybackPickerSnapshot Function()? readSnapshot,
+  bool Function(PlaybackSelection selection)? validateSelection,
 }) {
   Widget picker(BuildContext context, {bool showTitle = true}) => Builder(
     builder: (context) => Theme(
@@ -151,6 +175,8 @@ Future<Object?> _openPicker({
         updates: updates,
         statusText: statusText,
         onRetry: onRetry,
+        readSnapshot: readSnapshot,
+        validateSelection: validateSelection,
         onSwitchToSource: () =>
             Navigator.of(context).pop(const _SwitchPanel(true)),
         onSwitchToEpisodes: () =>
@@ -730,6 +756,8 @@ class PlaybackPicker extends StatefulWidget {
   final Listenable? updates;
   final String? statusText;
   final VoidCallback? onRetry;
+  final PlaybackPickerSnapshot Function()? readSnapshot;
+  final bool Function(PlaybackSelection selection)? validateSelection;
   final VoidCallback? onSwitchToSource, onSwitchToEpisodes;
   final ValueChanged<PlaybackSelection> onSelected;
 
@@ -745,6 +773,8 @@ class PlaybackPicker extends StatefulWidget {
     this.updates,
     this.statusText,
     this.onRetry,
+    this.readSnapshot,
+    this.validateSelection,
     this.onSwitchToSource,
     this.onSwitchToEpisodes,
   });
@@ -756,10 +786,30 @@ class PlaybackPicker extends StatefulWidget {
 class _PlaybackPickerState extends State<PlaybackPicker> {
   bool reversed = false;
 
+  PlaybackPickerSnapshot get _staticSnapshot => PlaybackPickerSnapshot(
+    film: widget.film,
+    line: widget.line,
+    episode: widget.episode,
+    statusText: widget.statusText,
+    onRetry: widget.onRetry,
+  );
+
   @override
   Widget build(BuildContext context) {
-    if (!widget.chooseSource) return _episodes(context);
-    final content = Column(
+    final updates = widget.updates;
+    if (updates == null) return _build(context, _staticSnapshot);
+    // Results and append-only supplements arrive while the panel stays open:
+    // rebuild the actual subtree from the latest snapshot on every change.
+    return ListenableBuilder(
+      listenable: updates,
+      builder: (context, _) =>
+          _build(context, widget.readSnapshot?.call() ?? _staticSnapshot),
+    );
+  }
+
+  Widget _build(BuildContext context, PlaybackPickerSnapshot snapshot) {
+    if (!widget.chooseSource) return _episodes(context, snapshot);
+    return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (widget.onSwitchToEpisodes != null)
@@ -775,13 +825,9 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               ),
             ),
           ),
-        Flexible(child: _sources(context)),
+        Flexible(child: _sources(context, snapshot)),
       ],
     );
-    final updates = widget.updates;
-    if (updates == null) return content;
-    // Results arrive while the panel stays open: rebuild in place.
-    return AnimatedBuilder(animation: updates, builder: (_, _) => content);
   }
 
   Widget _panelButton({
@@ -811,15 +857,17 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
     );
   }
 
-  Widget _sources(BuildContext context) {
+  Widget _sources(BuildContext context, PlaybackPickerSnapshot snapshot) {
+    final film = snapshot.film;
     final sources = playbackSources(
-      widget.film,
-      widget.line,
-      widget.episode,
+      film,
+      snapshot.line,
+      snapshot.episode,
       allowLine: widget.allowLine,
     );
-    final status = widget.statusText;
-    final hasFooter = status != null || widget.onRetry != null;
+    final status = snapshot.statusText;
+    final onRetry = snapshot.onRetry;
+    final hasFooter = status != null || onRetry != null;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight:
@@ -868,14 +916,14 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
-                  if (widget.onRetry != null)
+                  if (onRetry != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: _panelButton(
                         tooltip: '重新检测',
                         icon: Icons.refresh_rounded,
                         label: '重新检测',
-                        onPressed: widget.onRetry!,
+                        onPressed: onRetry,
                       ),
                     ),
                 ],
@@ -884,10 +932,10 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
           }
           final selection = sources[index - 1];
           final line = selection.$1;
-          final source = widget.film.lines[line];
+          final source = film.lines[line];
           return ChoiceChip(
             key: ValueKey('player-source-$line'),
-            selected: line == widget.line,
+            selected: line == snapshot.line,
             visualDensity: VisualDensity.standard,
             label: SizedBox(
               width: double.infinity,
@@ -905,17 +953,25 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                 ],
               ),
             ),
-            onSelected: (_) => widget.onSelected(selection),
+            onSelected: (_) {
+              final allowed = widget.validateSelection?.call(selection) ?? true;
+              if (!allowed) {
+                setState(() {});
+                return;
+              }
+              widget.onSelected(selection);
+            },
           );
         },
       ),
     );
   }
 
-  Widget _episodes(BuildContext context) {
-    final episodes = episodeChoices(widget.film, widget.line);
+  Widget _episodes(BuildContext context, PlaybackPickerSnapshot snapshot) {
+    final film = snapshot.film;
+    final episodes = episodeChoices(film, snapshot.line);
     final active = episodes.indexWhere(
-      (v) => v.$1 == widget.line && v.$2 == widget.episode,
+      (v) => v.$1 == snapshot.line && v.$2 == snapshot.episode,
     );
     return Column(
       key: const ValueKey('player-episode-panel'),
@@ -977,8 +1033,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
               final episode = reversed ? episodes.length - index - 1 : index;
               final selected = episode == active;
               final choice = episodes[episode];
-              final label =
-                  widget.film.lines[choice.$1].episodes[choice.$2].name;
+              final label = film.lines[choice.$1].episodes[choice.$2].name;
               return SizedBox(
                 height: 52,
                 child: ChoiceChip(
@@ -992,7 +1047,7 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                       children: [
                         Expanded(
                           child: Text(
-                            choice.$1 == widget.line ? label : '$label · 补',
+                            choice.$1 == snapshot.line ? label : '$label · 补',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -1004,7 +1059,15 @@ class _PlaybackPickerState extends State<PlaybackPicker> {
                       ],
                     ),
                   ),
-                  onSelected: (_) => widget.onSelected(choice),
+                  onSelected: (_) {
+                    final allowed =
+                        widget.validateSelection?.call(choice) ?? true;
+                    if (!allowed) {
+                      setState(() {});
+                      return;
+                    }
+                    widget.onSelected(choice);
+                  },
                 ),
               );
             },

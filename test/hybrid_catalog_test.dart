@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/data/direct_catalog.dart';
 import 'package:qingying/data/hybrid_catalog.dart';
+import 'package:qingying/data/line_probe.dart';
 import 'package:qingying/data/original_catalog.dart';
 import 'package:qingying/data/source_recovery.dart';
 import 'package:qingying/domain/models.dart';
+import 'package:qingying/ui/line_probe_session.dart';
 import 'package:qingying/ui/playback_panels.dart';
 import 'package:qingying/ui/speed_test.dart';
 
@@ -81,6 +83,67 @@ class _Main extends OriginalProvider {
   }
 }
 
+
+class _CacheMain extends OriginalProvider {
+  int calls = 0;
+  Future<Episode> Function(int call, Episode episode)? onResolve;
+
+  @override
+  Future<Episode> resolveEpisode(
+    Film film,
+    PlayLine line,
+    Episode episode,
+  ) {
+    calls++;
+    final call = calls;
+    return onResolve?.call(call, episode) ??
+        Future.value(
+          Episode(episode.name, 'https://media.test/v$call.mp4', episode.headers),
+        );
+  }
+}
+
+class _CacheTimer {
+  final Duration delay;
+  final void Function() callback;
+  bool cancelled = false;
+  bool fired = false;
+  _CacheTimer(this.delay, this.callback);
+  void cancel() => cancelled = true;
+  void fire() {
+    if (cancelled || fired) return;
+    fired = true;
+    callback();
+  }
+}
+
+class _CacheTimers {
+  final timers = <_CacheTimer>[];
+  void Function() schedule(Duration delay, void Function() callback) {
+    final timer = _CacheTimer(delay, callback);
+    timers.add(timer);
+    return timer.cancel;
+  }
+
+  _CacheTimer? get active {
+    for (final timer in timers.reversed) {
+      if (!timer.cancelled && !timer.fired) return timer;
+    }
+    return null;
+  }
+}
+
+Film _cacheFilm() => const Film(
+  id: 'cache-film',
+  title: '缓存测试',
+  lines: [
+    PlayLine('主线', [Episode('正片', 'opaque')], {
+      'primaryId': '77',
+      'code': 'tx',
+    }),
+  ],
+);
+
 void main() {
   late _Main main;
   late HybridCatalog catalog;
@@ -121,6 +184,244 @@ void main() {
         }),
     );
   });
+
+  test('混合目录成功缓存、失败冷却、按键刷新与广告选项隔离', () async {
+    final main = _CacheMain();
+    var ads = true;
+    final catalog = HybridCatalog(
+      main,
+      filterAds: () => ads,
+      failedCooldown: const Duration(milliseconds: 30),
+    );
+    final film = _cacheFilm();
+    final line = film.lines.single;
+    final episode = line.episodes.single;
+    final first = await catalog.resolveEpisode(film, line, episode);
+    expect(first.url, 'https://media.test/v1.mp4');
+    final cached = await catalog.resolveEpisode(film, line, episode);
+    expect(cached.url, 'https://media.test/v1.mp4');
+    expect(main.calls, 1);
+    // Ad-filter option is part of the key.
+    ads = false;
+    final otherAds = await catalog.resolveEpisode(film, line, episode);
+    expect(otherAds.url, 'https://media.test/v2.mp4');
+    expect(main.calls, 2);
+    ads = true;
+    expect((await catalog.resolveEpisode(film, line, episode)).url,
+        'https://media.test/v1.mp4');
+    expect(main.calls, 2);
+    // Explicit per-candidate invalidation refreshes only that key.
+    catalog.invalidate(film, line, episode);
+    final refreshed = await catalog.resolveEpisode(film, line, episode);
+    expect(refreshed.url, 'https://media.test/v3.mp4');
+    expect(main.calls, 3);
+
+    // Failure cooldown of 5s (injected 30ms for the test) blocks automatic
+    // checks, then allows a later check.
+    final failingMain = _CacheMain()
+      ..onResolve = (call, episode) => call == 1
+          ? Future<Episode>.error(const FormatException('parse failed'))
+          : Future.value(
+              Episode(episode.name, 'https://media.test/ok.mp4', episode.headers),
+            );
+    final failingCatalog = HybridCatalog(
+      failingMain,
+      filterAds: () => true,
+      failedCooldown: const Duration(milliseconds: 30),
+    );
+    await expectLater(
+      failingCatalog.resolveEpisode(film, line, episode),
+      throwsA(
+        isA<FormatException>().having((e) => e.message, 'message', 'parse failed'),
+      ),
+    );
+    expect(failingMain.calls, 1);
+    await expectLater(
+      failingCatalog.resolveEpisode(film, line, episode),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('刚刚解析失败'),
+        ),
+      ),
+    );
+    expect(failingMain.calls, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 45));
+    expect(
+      (await failingCatalog.resolveEpisode(film, line, episode)).url,
+      'https://media.test/ok.mp4',
+    );
+    expect(failingMain.calls, 2);
+    // invalidate clears a failure cooldown immediately.
+    failingCatalog.invalidate(film, line, episode);
+    failingMain.calls = 0;
+    failingMain.onResolve = (call, episode) =>
+        Future<Episode>.error(const FormatException('parse failed'));
+    await expectLater(
+      failingCatalog.resolveEpisode(film, line, episode),
+      throwsFormatException,
+    );
+    failingCatalog.invalidate(film, line, episode);
+    failingMain.onResolve = (call, episode) async =>
+        Episode(episode.name, 'https://media.test/after-invalidate.mp4', episode.headers);
+    expect(
+      (await failingCatalog.resolveEpisode(film, line, episode)).url,
+      'https://media.test/after-invalidate.mp4',
+    );
+  });
+
+  test('同键正常并发只解析一次，旧 pending 晚成功/晚失败不污染也不移除新结果', () async {
+    final film = _cacheFilm();
+    final line = film.lines.single;
+    final episode = line.episodes.single;
+
+    // Normal concurrent same-key calls share one pending resolution.
+    final gates1 = <int, Completer<Episode>>{};
+    final main1 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates1[call] = gate;
+        return gate.future;
+      };
+    final catalog1 = HybridCatalog(main1, filterAds: () => true);
+    final a = catalog1.resolveEpisode(film, line, episode);
+    final b = catalog1.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main1.calls, 1);
+    gates1[1]!.complete(
+      Episode(episode.name, 'https://media.test/shared.mp4', episode.headers),
+    );
+    expect((await a).url, 'https://media.test/shared.mp4');
+    expect((await b).url, 'https://media.test/shared.mp4');
+    expect(main1.calls, 1);
+
+    // Old pending fails late: it must not create a failure cooldown or remove
+    // the newer pending entry; a same-key call still joins the new request.
+    final gates2 = <int, Completer<Episode>>{};
+    final main2 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates2[call] = gate;
+        return gate.future;
+      };
+    final catalog2 = HybridCatalog(
+      main2,
+      filterAds: () => true,
+      failedCooldown: const Duration(milliseconds: 30),
+    );
+    final oldPending = catalog2.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main2.calls, 1);
+    catalog2.invalidate(film, line, episode);
+    final newPending = catalog2.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main2.calls, 2);
+    final joined = catalog2.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main2.calls, 2, reason: 'same-key call joins the new pending future');
+    gates2[1]!.completeError(const FormatException('old late failure'));
+    await expectLater(oldPending, throwsFormatException);
+    final joinedAfterOldFailure =
+        catalog2.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main2.calls, 2, reason: 'old failure must not remove newer pending');
+    gates2[2]!.complete(
+      Episode(episode.name, 'https://media.test/new.mp4', episode.headers),
+    );
+    expect((await newPending).url, 'https://media.test/new.mp4');
+    expect((await joined).url, 'https://media.test/new.mp4');
+    expect((await joinedAfterOldFailure).url, 'https://media.test/new.mp4');
+    expect((await catalog2.resolveEpisode(film, line, episode)).url,
+        'https://media.test/new.mp4');
+    expect(main2.calls, 2);
+
+    // Old pending success arriving after the newer result must not overwrite
+    // the cache; its own caller still receives its own result.
+    final gates3 = <int, Completer<Episode>>{};
+    final main3 = _CacheMain()
+      ..onResolve = (call, episode) {
+        final gate = Completer<Episode>();
+        gates3[call] = gate;
+        return gate.future;
+      };
+    final catalog3 = HybridCatalog(main3, filterAds: () => true);
+    final oldPending3 = catalog3.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main3.calls, 1);
+    catalog3.invalidate(film, line, episode);
+    final newPending3 = catalog3.resolveEpisode(film, line, episode);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(main3.calls, 2);
+    gates3[2]!.complete(
+      Episode(episode.name, 'https://media.test/newer.mp4', episode.headers),
+    );
+    expect((await newPending3).url, 'https://media.test/newer.mp4');
+    gates3[1]!.complete(
+      Episode(episode.name, 'https://media.test/very-old.mp4', episode.headers),
+    );
+    expect((await oldPending3).url, 'https://media.test/very-old.mp4');
+    expect((await catalog3.resolveEpisode(film, line, episode)).url,
+        'https://media.test/newer.mp4');
+    expect(main3.calls, 2);
+  });
+
+
+  test('手动重试与到期复验通过混合目录失效真正更换地址', () async {
+    final main = _CacheMain();
+    final catalog = HybridCatalog(main, filterAds: () => true);
+    final timers = _CacheTimers();
+    var now = Duration.zero;
+    const film = Film(
+      id: 'probe-film',
+      title: '重试换址',
+      lines: [
+        PlayLine('当前线路', [Episode('第1集', 'main')]),
+        PlayLine(
+          '独家5',
+          [Episode('第1集', 'opaque')],
+          {'primaryId': '77', 'code': 'covip'},
+        ),
+      ],
+    );
+    final session = LineProbeSession(
+      resolve: (f, l, e) =>
+          catalog.resolveEpisode(recoveryFilmForLine(f, l), l, e),
+      freshResolve: (f, l, e) {
+        final target = recoveryFilmForLine(f, l);
+        catalog.invalidate(target, l, e);
+        return catalog.resolveEpisode(target, l, e);
+      },
+      mediaCheck: (e) async => e,
+      confirmPlayback: (_, _) async => LineProbePlayback.confirmed,
+      sourceId: () => 'source',
+      filterAds: () => true,
+      enabled: true,
+      clock: () => now,
+      scheduleTimer: timers.schedule,
+    );
+    session.start(film, 0, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(session.allowLine(1), isTrue);
+    expect(session.resultFor(1)?.media?.url, 'https://media.test/v1.mp4');
+    expect(main.calls, 1);
+    // Manual retry uses fresh: invalidate + resolve, address really changes.
+    session.retry();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(session.allowLine(1), isTrue);
+    expect(session.resultFor(1)?.media?.url, 'https://media.test/v2.mp4');
+    expect(main.calls, 2);
+    // Expiry at 45s triggers fresh revalidation and a third address.
+    now = const Duration(seconds: 45);
+    expect(session.allowLine(1), isFalse);
+    timers.active!.fire();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(session.allowLine(1), isTrue);
+    expect(session.resultFor(1)?.media?.url, 'https://media.test/v3.mp4');
+    expect(main.calls, 3);
+    session.dispose();
+  });
+
   test('慢站未返回前显示主源并在随后补齐', () async {
     waiting = Completer<void>();
     final preview = Completer<CatalogPage>();

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+// ignore_for_file: invalid_use_of_protected_member
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -41,6 +43,55 @@ class _ScriptedProvider extends EmptyProvider {
   }
 }
 
+/// Two backup lines stay busy in the verification service while the main
+/// player fails. Recovery must still publish its prompt within 2 s.
+class _BusyBackgroundProvider extends EmptyProvider {
+  final Map<String, Completer<Episode>> gates = {};
+  final List<String> started = [];
+  final List<String> resolved = [];
+  final Completer<Episode> recoveryGate = Completer<Episode>();
+  bool recovering = false;
+  bool recoverySucceeds = true;
+  bool holdRecovery = false;
+  int currentCalls = 0;
+
+  @override
+  Future<Episode> resolveEpisode(Film film, PlayLine line, Episode episode) {
+    resolved.add('${line.name}:${episode.name}:$recovering');
+    if (line.name == '当前线路') {
+      currentCalls++;
+      if (!recovering && currentCalls == 1) return Future.value(episode);
+      return Future.error(const FormatException('当前线路故障'));
+    }
+    if (line.name == '备用A' || line.name == '备用B') {
+      if (!recovering) {
+        started.add(line.name);
+        return (gates[line.name] ??= Completer<Episode>()).future;
+      }
+      if (line.name == '备用A' && holdRecovery) {
+        return recoveryGate.future.then<Episode>((_) {
+          if (recoverySucceeds) return episode;
+          throw const FormatException('备用线路故障');
+        });
+      }
+      if (recoverySucceeds) return Future.value(episode);
+      return Future.error(const FormatException('备用线路故障'));
+    }
+    return Future.error(const FormatException('未知线路'));
+  }
+
+  @override
+  Future<Film> refreshForRecovery(Film film) async => film;
+
+  @override
+  Future<CatalogPage> browse({
+    String category = '',
+    String query = '',
+    int page = 1,
+    Map<String, String> filters = const {},
+  }) async => CatalogPage(const [], page, 1);
+}
+
 Future<void> _until(
   WidgetTester tester,
   bool Function() ready, {
@@ -63,7 +114,7 @@ Future<void> _until(
 }
 
 Future<AppState> _appWith(
-  _ScriptedProvider provider,
+  CatalogProvider provider,
   Film film, {
   int? savedPositionMs,
   int savedLine = 0,
@@ -141,6 +192,7 @@ Future<void> _click(WidgetTester tester, Finder finder) async {
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  const lineProbeEnabled = bool.fromEnvironment('LINE_PROBE');
 
   testWidgets('当前线路连接超时后刷新新媒体地址并实际续播', (tester) async {
     MediaKit.ensureInitialized();
@@ -218,7 +270,11 @@ void main() {
       seconds: 20,
       reason: '刷新后的媒体没有实际续播',
     );
-    expect(oldResolveCalls, 2);
+    expect(
+      oldResolveCalls,
+      lineProbeEnabled ? 3 : 2,
+      reason: 'LINE_PROBE adds one background probe for the restored old line',
+    );
     expect(provider.refreshCalls, 1);
     debugPrint(
       'ACCEPT_TIMEOUT_REFRESH stage=timeout->refresh->playback->succeeded '
@@ -288,7 +344,11 @@ void main() {
       seconds: 15,
       reason: '跳到下一线路后没有实际续播',
     );
-    expect(badCalls, 2, reason: '相同失败候选不应重复请求');
+    expect(
+      badCalls,
+      lineProbeEnabled ? 3 : 2,
+      reason: '相同失败候选不应重复请求；LINE_PROBE 恢复后仅后台复验一次',
+    );
     debugPrint(
       'ACCEPT_MEDIA_CHECK_SKIP current=坏媒体线路 result=mediaCheck '
       'next=好线路 positionMs=${player.state.position.inMilliseconds}',
@@ -533,4 +593,226 @@ void main() {
     );
     await _release(tester);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  testWidgets('两条后台检查繁忙时故障恢复提示小于 2000 毫秒并重启新探测轮', (tester) async {
+    MediaKit.ensureInitialized();
+    final film = Film(
+      id: 'accept-probe-busy-recovery',
+      title: '探测忙时恢复验收',
+      year: '2025',
+      actors: '甲',
+      director: '丙',
+      lines: [
+        PlayLine('当前线路', [
+          Episode('第1集', '$_fixtureBase/bee.mp4?probe-main=1'),
+        ]),
+        PlayLine('备用A', [
+          Episode('第1集', '$_fixtureBase/bee.mp4?probe-backup-a=1'),
+        ]),
+        PlayLine('备用B', [
+          Episode('第1集', '$_fixtureBase/bee.mp4?probe-backup-b=1'),
+        ]),
+      ],
+    );
+    final provider = _BusyBackgroundProvider();
+    final app = await _appWith(provider, film, savedPositionMs: 12000);
+    await _mount(tester, app, film);
+    final dynamic movie = tester.state(find.byType(MoviePage));
+    final session = movie.lineProbe;
+    // Wait until both background media resolutions are in flight.
+    await _until(
+      tester,
+      () => provider.started.length == 2 && session.checking,
+      seconds: 20,
+      reason: '两条后台检查没有同时进入进行中',
+    );
+    expect(session.totalCount, 2);
+    expect(session.checkedCount, 0);
+    final player = tester
+        .widget<Video>(find.byType(Video).first)
+        .controller
+        .player;
+    await _until(
+      tester,
+      () => player.state.playing && player.state.position > Duration.zero,
+      seconds: 15,
+      reason: '主播放器没有开始播放',
+    );
+    DateTime? faultAt;
+    void onHealth() {
+      if (faultAt == null && movie.health.failure != null) {
+        faultAt = DateTime.now();
+        provider.recovering = true;
+      }
+    }
+    movie.health.addListener(onHealth);
+    addTearDown(() => movie.health.removeListener(onHealth));
+    // Induce a real playback fault: decoder error plus a stalled position.
+    player.platform!.errorController.add('decoder failure for acceptance');
+    await player.pause();
+    await _until(
+      tester,
+      () => faultAt != null,
+      seconds: 25,
+      reason: '主播放器故障没有触发恢复',
+    );
+    await _until(
+      tester,
+      () => find.text('正在恢复播放').evaluate().isNotEmpty,
+      seconds: 5,
+      reason: '没有显示恢复提示',
+    );
+    final promptMs = DateTime.now().difference(faultAt!).inMilliseconds;
+    debugPrint(
+      'ACCEPT_RECOVERY_PROMPT_BUSY backgroundChecks=2 visible_ms=$promptMs',
+    );
+    expect(promptMs, lessThan(2000));
+    // Old background requests finish late; they must not affect recovery.
+    for (final gate in provider.gates.values) {
+      if (!gate.isCompleted) gate.complete(film.lines.first.episodes.first);
+    }
+    await _until(
+      tester,
+      () => find.text('已切换至 备用A，已保留集数和进度').evaluate().isNotEmpty,
+      seconds: 30,
+      reason: '没有恢复到备用A',
+    );
+    await _until(
+      tester,
+      () =>
+          player.state.playlist.medias.isNotEmpty &&
+          player.state.playlist.medias.first.uri.contains('probe-backup-a') &&
+          player.state.position.inSeconds >= 11 &&
+          player.state.playing,
+      seconds: 20,
+      reason: '恢复后的线路没有按原进度续播',
+    );
+    expect(session.currentLine, 1);
+    expect(session.currentEpisode, 0);
+    await _until(
+      tester,
+      () =>
+          session.totalCount == 2 &&
+          session.checkedCount == 2 &&
+          !session.checking,
+      seconds: 45,
+      reason: '恢复后没有启动并完成新的探测轮',
+    );
+    expect(session.totalCount, 2);
+    expect(session.checkedCount, 2);
+    debugPrint(
+      'ACCEPT_RECOVERY_PROBE_ROUND line=1 episode=0 total=${session.totalCount} '
+      'checked=${session.checkedCount} backupAllowed=${session.allowLine(2)} '
+      'positionMs=${player.state.position.inMilliseconds}',
+    );
+    await _release(tester);
+  }, skip: !lineProbeEnabled, timeout: const Timeout(Duration(minutes: 3)));
+
+  testWidgets('恢复失败或取消后迟到后台检查与旧请求不会重启扫描', (tester) async {
+    MediaKit.ensureInitialized();
+    final film = Film(
+      id: 'accept-probe-busy-failure',
+      title: '探测忙时失败验收',
+      year: '2025',
+      actors: '甲',
+      director: '丙',
+      lines: [
+        PlayLine('当前线路', [
+          Episode('第1集', '$_fixtureBase/bee.mp4?probe-fail-main=1'),
+        ]),
+        PlayLine('备用A', [
+          Episode('第1集', '$_fixtureBase/bee.mp4?probe-fail-a=1'),
+        ]),
+        PlayLine('备用B', [
+          Episode('第1集', '$_fixtureBase/bee.mp4?probe-fail-b=1'),
+        ]),
+      ],
+    );
+    for (final cancelCase in [false, true]) {
+      final provider = _BusyBackgroundProvider()
+        ..recoverySucceeds = cancelCase
+        ..holdRecovery = true;
+      final app = await _appWith(provider, film, savedPositionMs: 12000);
+      await _mount(tester, app, film);
+      final dynamic movie = tester.state(find.byType(MoviePage));
+      final session = movie.lineProbe;
+      await _until(
+        tester,
+        () => provider.started.length == 2 && session.checking,
+        seconds: 20,
+        reason: '两条后台检查没有同时进入进行中',
+      );
+      final player = tester
+          .widget<Video>(find.byType(Video).first)
+          .controller
+          .player;
+      DateTime? faultAt;
+      void onHealth() {
+        if (faultAt == null && movie.health.failure != null) {
+          faultAt = DateTime.now();
+          provider.recovering = true;
+        }
+      }
+      movie.health.addListener(onHealth);
+      player.platform!.errorController.add('decoder failure for acceptance');
+      await player.pause();
+      await _until(
+        tester,
+        () => faultAt != null,
+        seconds: 25,
+        reason: '主播放器故障没有触发恢复',
+      );
+      await _until(
+        tester,
+        () => find.text('正在恢复播放').evaluate().isNotEmpty,
+        seconds: 5,
+        reason: '没有显示恢复提示',
+      );
+      final promptMs = DateTime.now().difference(faultAt!).inMilliseconds;
+      debugPrint(
+        'ACCEPT_RECOVERY_PROMPT_BUSY backgroundChecks=2 visible_ms=$promptMs '
+        'cancel=$cancelCase',
+      );
+      expect(promptMs, lessThan(2000));
+      if (cancelCase) {
+        await _click(tester, find.byKey(const ValueKey('recovery-cancel')));
+        await _until(
+          tester,
+          () => find.text('已取消恢复').evaluate().isNotEmpty,
+          seconds: 10,
+          reason: '没有取消恢复',
+        );
+      }
+      if (!provider.recoveryGate.isCompleted) {
+        provider.recoveryGate.complete(film.lines.first.episodes.first);
+      }
+      if (!cancelCase) {
+        await _until(
+          tester,
+          () => find.text('恢复失败').evaluate().isNotEmpty,
+          seconds: 30,
+          reason: '恢复没有按预期失败',
+        );
+      }
+      final callsAfterRecovery = provider.resolved.length;
+      expect(session.totalCount, 0);
+      expect(session.currentLine, -1);
+      expect(session.checking, isFalse);
+      // Late completion of the two old background requests must not write a
+      // result or restart a background round.
+      for (final gate in provider.gates.values) {
+        if (!gate.isCompleted) gate.complete(film.lines.first.episodes.first);
+      }
+      await tester.pump(const Duration(seconds: 2));
+      expect(provider.resolved.length, callsAfterRecovery);
+      expect(session.totalCount, 0);
+      expect(session.currentLine, -1);
+      expect(session.checking, isFalse);
+      debugPrint(
+        'ACCEPT_NO_RESTART_AFTER_RECOVERY cancel=$cancelCase '
+        'lateCalls=${provider.resolved.length} total=0',
+      );
+      await _release(tester);
+    }
+  }, skip: !lineProbeEnabled, timeout: const Timeout(Duration(minutes: 3)));
 }

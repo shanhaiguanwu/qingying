@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qingying/data/line_probe.dart';
+import 'package:qingying/data/line_probe_player.dart';
 import 'package:qingying/data/media_probe.dart';
 import 'package:qingying/domain/models.dart';
 
@@ -22,20 +24,78 @@ LineProbeCandidate candidateOf(
 
 LineProbeService serviceOf({
   LineProbeResolve? resolve,
+  LineProbeResolve? freshResolve,
   LineProbeMediaCheck? mediaCheck,
   LineProbeConfirmPlayback? confirmPlayback,
   Duration successTtl = const Duration(seconds: 45),
   Duration failureCooldown = const Duration(seconds: 5),
   int maxMediaChecks = 2,
   int maxPlaybackConfirmations = 1,
+  LineProbeClock? clock,
+  LineProbeTimerScheduler? scheduleTimer,
 }) => LineProbeService(
   resolve: resolve ?? (f, l, e) async => e,
+  freshResolve: freshResolve,
   mediaCheck: mediaCheck ?? (e) async => e,
   confirmPlayback: confirmPlayback ?? (_, _) async => LineProbePlayback.confirmed,
   successTtl: successTtl,
   failureCooldown: failureCooldown,
   maxMediaChecks: maxMediaChecks,
   maxPlaybackConfirmations: maxPlaybackConfirmations,
+  clock: clock,
+  scheduleTimer: scheduleTimer,
+);
+
+class _ManualTimer {
+  final Duration delay;
+  final void Function() callback;
+  bool cancelled = false;
+  bool fired = false;
+  _ManualTimer(this.delay, this.callback);
+  void cancel() => cancelled = true;
+  void fire() {
+    if (cancelled || fired) return;
+    fired = true;
+    callback();
+  }
+}
+
+class _ManualTimers {
+  final timers = <_ManualTimer>[];
+  void Function() schedule(Duration delay, void Function() callback) {
+    final timer = _ManualTimer(delay, callback);
+    timers.add(timer);
+    return timer.cancel;
+  }
+
+  _ManualTimer? get active {
+    for (final timer in timers.reversed) {
+      if (!timer.cancelled && !timer.fired) return timer;
+    }
+    return null;
+  }
+}
+
+LineProbePlaybackEvidence evidenceOf({
+  bool alive = true,
+  bool hasVideoFrame = true,
+  double? width = 1280,
+  double? height = 720,
+  Duration duration = const Duration(seconds: 60),
+  bool playing = true,
+  Duration position = const Duration(milliseconds: 1601),
+  Duration baseline = const Duration(milliseconds: 1100),
+  bool hasError = false,
+}) => LineProbePlaybackEvidence(
+  alive: alive,
+  hasVideoFrame: hasVideoFrame,
+  width: width,
+  height: height,
+  duration: duration,
+  playing: playing,
+  position: position,
+  baseline: baseline,
+  hasError: hasError,
 );
 
 Future<LineProbeResult> probeOf(
@@ -43,6 +103,7 @@ Future<LineProbeResult> probeOf(
   LineProbeCandidate candidate, {
   bool Function()? alive,
   bool retry = false,
+  bool fresh = false,
   bool filterAds = true,
   String source = 'source',
 }) => service.probe(
@@ -51,6 +112,7 @@ Future<LineProbeResult> probeOf(
   filterAds: filterAds,
   alive: alive ?? () => true,
   retry: retry,
+  fresh: fresh,
 );
 
 void main() {
@@ -287,6 +349,346 @@ void main() {
     ]);
     expect(mediaPeak, 2);
     expect(playbackPeak, 1);
+  });
+
+
+  test('播放确认纯判定要求本次画面、正宽高、正时长、播放中、无错且自然推进严格超过 500ms', () {
+    expect(lineProbePlaybackConfirmed(evidenceOf()), isTrue);
+    // Exactly 499/500 ms must not pass; 501 ms passes.
+    expect(
+      lineProbePlaybackConfirmed(
+        evidenceOf(
+          baseline: const Duration(milliseconds: 1000),
+          position: const Duration(milliseconds: 1499),
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      lineProbePlaybackConfirmed(
+        evidenceOf(
+          baseline: const Duration(milliseconds: 1000),
+          position: const Duration(milliseconds: 1500),
+        ),
+      ),
+      isFalse,
+    );
+    expect(
+      lineProbePlaybackConfirmed(
+        evidenceOf(
+          baseline: const Duration(milliseconds: 1000),
+          position: const Duration(milliseconds: 1501),
+        ),
+      ),
+      isTrue,
+    );
+    expect(lineProbePlaybackConfirmed(evidenceOf(alive: false)), isFalse);
+    expect(lineProbePlaybackConfirmed(evidenceOf(hasVideoFrame: false)), isFalse);
+    expect(lineProbePlaybackConfirmed(evidenceOf(width: 0)), isFalse);
+    expect(lineProbePlaybackConfirmed(evidenceOf(height: 0)), isFalse);
+    expect(lineProbePlaybackConfirmed(evidenceOf(width: null)), isFalse);
+    expect(lineProbePlaybackConfirmed(evidenceOf(height: null)), isFalse);
+    expect(
+      lineProbePlaybackConfirmed(evidenceOf(duration: Duration.zero)),
+      isFalse,
+    );
+    expect(lineProbePlaybackConfirmed(evidenceOf(playing: false)), isFalse);
+    // An error is sticky: continuing to advance after the error still fails.
+    expect(
+      lineProbePlaybackConfirmed(
+        evidenceOf(
+          hasError: true,
+          baseline: const Duration(milliseconds: 1000),
+          position: const Duration(milliseconds: 3000),
+        ),
+      ),
+      isFalse,
+    );
+  });
+
+  test('有效全黑编码帧本身不构成失败，空帧或无效字节不是帧证据', () {
+    final blackJpeg = Uint8List(2048);
+    blackJpeg.setAll(0, [0xFF, 0xD8, 0xFF, 0xE0]);
+    expect(lineProbeFrameLooksValid(blackJpeg), isTrue);
+    final png = Uint8List(2048);
+    png.setAll(0, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    expect(lineProbeFrameLooksValid(png), isTrue);
+    expect(lineProbeFrameLooksValid(null), isFalse);
+    expect(lineProbeFrameLooksValid(Uint8List(0)), isFalse);
+    expect(lineProbeFrameLooksValid(Uint8List(1024)), isFalse);
+    expect(lineProbeFrameLooksValid(Uint8List(512)..setAll(0, [0xFF, 0xD8, 0xFF])), isFalse);
+  });
+
+  test('定位后自然推进基线重置，定位前的推进不能计入', () {
+    final progress = LineProbePlaybackProgress();
+    progress.begin(const Duration(milliseconds: 100));
+    progress.observe(const Duration(milliseconds: 400));
+    expect(progress.progressed, isFalse);
+    progress.observe(const Duration(milliseconds: 601));
+    expect(progress.progressed, isTrue);
+    // A backward seek (e.g. Android surface listener seeking current position)
+    // resets the baseline to the new position.
+    progress.observe(const Duration(milliseconds: 100));
+    expect(progress.baseline, const Duration(milliseconds: 100));
+    progress.observe(const Duration(milliseconds: 600));
+    expect(progress.progressed, isFalse, reason: '500ms is not strictly greater');
+    progress.observe(const Duration(milliseconds: 601));
+    expect(progress.progressed, isTrue);
+    // An explicit relocation also resets the baseline.
+    progress.relocate(const Duration(seconds: 5));
+    expect(progress.progressed, isFalse);
+    progress.observe(const Duration(milliseconds: 5400));
+    expect(progress.progressed, isFalse);
+    progress.observe(const Duration(milliseconds: 5501));
+    expect(progress.progressed, isTrue);
+  });
+
+  test('缓存期限由写入时钟生成，45 秒与 5 秒边界命中时立即失效并主动清理通知', () async {
+    var now = Duration.zero;
+    final timers = _ManualTimers();
+    final expired = <(String, LineProbeResult)>[];
+    var outcome = LineProbePlayback.confirmed;
+    final ok = serviceOf(
+      clock: () => now,
+      scheduleTimer: timers.schedule,
+      confirmPlayback: (_, _) async => outcome,
+    );
+    ok.addExpiryListener((key, result) => expired.add((key, result)));
+    final candidate = candidateOf('https://a.test/v.mp4');
+    final key = lineProbeKey(candidate, source: 'source', filterAds: true);
+    final passed = await probeOf(ok, candidate);
+    expect(passed.passed, isTrue);
+    expect(ok.remainingTtl(key), const Duration(seconds: 45));
+    expect(timers.active?.delay, const Duration(seconds: 45));
+    now = const Duration(seconds: 44) + const Duration(milliseconds: 999);
+    expect(ok.cached(key)?.passed, isTrue);
+    expect(ok.remainingTtl(key), const Duration(milliseconds: 1));
+    now = const Duration(seconds: 45);
+    // Boundary: elapsed >= 45s loses eligibility on read even before firing.
+    expect(ok.cached(key), isNull);
+    expect(expired, hasLength(1));
+    expect(identical(expired.single.$2, passed), isTrue);
+    expect(ok.remainingTtl(key), isNull);
+
+    // Proactive timer cleanup: listener fires when the scheduled timer runs.
+    now = const Duration(seconds: 100);
+    expired.clear();
+    final freshPassed = await probeOf(ok, candidate);
+    expect(freshPassed.passed, isTrue);
+    expect(timers.active?.delay, const Duration(seconds: 45));
+    now = const Duration(seconds: 145);
+    timers.active!.fire();
+    expect(expired, hasLength(1));
+    expect(identical(expired.single.$2, freshPassed), isTrue);
+    expect(ok.cached(key), isNull);
+
+    // Failure cooldown is 5 seconds and returns to pending on expiry.
+    expired.clear();
+    now = Duration.zero;
+    outcome = LineProbePlayback.rejected;
+    final rejected = await probeOf(ok, candidate);
+    expect(rejected.status, LineProbeStatus.failed);
+    expect(ok.remainingTtl(key), const Duration(seconds: 5));
+    now = const Duration(seconds: 4) + const Duration(milliseconds: 999);
+    expect(ok.cached(key)?.status, LineProbeStatus.failed);
+    now = const Duration(seconds: 5);
+    expect(ok.cached(key), isNull);
+    expect(expired, hasLength(1));
+    expect(identical(expired.single.$2, rejected), isTrue);
+
+    // invalidation cancels the single pending timer.
+    now = const Duration(seconds: 200);
+    outcome = LineProbePlayback.confirmed;
+    await probeOf(ok, candidate);
+    expect(timers.active, isNotNull);
+    ok.invalidate();
+    expect(timers.active, isNull);
+  });
+
+  test('手动重试与过期复验走 fresh 解析器，普通检查复用缓存', () async {
+    var resolves = 0, fresh = 0;
+    final service = serviceOf(
+      resolve: (f, l, e) async {
+        resolves++;
+        return Episode(e.name, 'https://a.test/normal-$resolves.mp4', e.headers);
+      },
+      freshResolve: (f, l, e) async {
+        fresh++;
+        return Episode(e.name, 'https://a.test/fresh-$fresh.mp4', e.headers);
+      },
+    );
+    final candidate = candidateOf('https://a.test/v.mp4');
+    final first = await probeOf(service, candidate);
+    expect(first.media?.url, 'https://a.test/normal-1.mp4');
+    final cached = await probeOf(service, candidate);
+    expect(cached.media?.url, 'https://a.test/normal-1.mp4');
+    expect([resolves, fresh], [1, 0]);
+    final retried = await probeOf(service, candidate, retry: true);
+    expect(retried.media?.url, 'https://a.test/fresh-1.mp4');
+    expect([resolves, fresh], [1, 1]);
+    final revalidated = await probeOf(service, candidate, fresh: true);
+    expect(revalidated.media?.url, 'https://a.test/fresh-2.mp4');
+    expect([resolves, fresh], [1, 2]);
+  });
+
+  test('取消移除排队项并让其结束为 pending，仍在运行的任务继续计入峰值', () async {
+    final mediaGates = <String, Completer<Episode>>{};
+    final resolved = <String>[];
+    var media = 0, mediaPeak = 0;
+    final service = serviceOf(
+      maxMediaChecks: 1,
+      resolve: (f, l, e) async {
+        resolved.add(e.url);
+        return e;
+      },
+      mediaCheck: (e) {
+        if (e.url == 'https://a.test/gated-media.mp4') {
+          media++;
+          mediaPeak = media > mediaPeak ? media : mediaPeak;
+          final gate = mediaGates[e.url] ??= Completer<Episode>();
+          return gate.future.whenComplete(() => media--);
+        }
+        return Future.value(e);
+      },
+    );
+    final a = probeOf(service, candidateOf('https://a.test/gated-media.mp4'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final b = probeOf(service, candidateOf('https://b.test/b.mp4'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(resolved, ['https://a.test/gated-media.mp4']);
+    // A new round drops the queued waiter immediately as pending.
+    service.cancelInFlight();
+    final bResult = await b.timeout(const Duration(seconds: 1));
+    expect(bResult.status, LineProbeStatus.pending);
+    expect(resolved, isNot(contains('https://b.test/b.mp4')));
+    // The still-running old media check keeps occupying the slot.
+    final c = probeOf(service, candidateOf('https://c.test/c.mp4'));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(resolved, isNot(contains('https://c.test/c.mp4')));
+    mediaGates['https://a.test/gated-media.mp4']!.complete(
+      const Episode('正片', 'https://a.test/gated-media.mp4'),
+    );
+    expect((await a).status, LineProbeStatus.pending);
+    final cResult = await c;
+    expect(cResult.passed, isTrue);
+    expect(mediaPeak, 1);
+  });
+
+  test('取消时播放确认排队项结束为 pending，运行中的确认仍计入峰值', () async {
+    final gates = <Completer<LineProbePlayback>>[];
+    var active = 0, peak = 0;
+    final service = serviceOf(
+      maxPlaybackConfirmations: 1,
+      confirmPlayback: (media, alive) {
+        active++;
+        if (active > peak) peak = active;
+        final gate = Completer<LineProbePlayback>();
+        gates.add(gate);
+        return gate.future.whenComplete(() {
+          active--;
+        });
+      },
+    );
+    final a = probeOf(service, candidateOf('https://a.test/a.mp4'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(gates, hasLength(1));
+    final b = probeOf(service, candidateOf('https://b.test/b.mp4'));
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(gates, hasLength(1));
+    service.cancelInFlight();
+    expect((await b.timeout(const Duration(seconds: 1))).status,
+        LineProbeStatus.pending);
+    final c = probeOf(service, candidateOf('https://c.test/c.mp4'));
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    // The old confirmation has not finished cleanup, so c must not start a
+    // second verification player yet.
+    expect(gates, hasLength(1));
+    gates[0].complete(LineProbePlayback.unavailable);
+    expect((await a).status, LineProbeStatus.pending);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(gates, hasLength(2));
+    gates[1].complete(LineProbePlayback.confirmed);
+    expect((await c).passed, isTrue);
+    expect(peak, 1);
+  });
+
+  test('同键新任务拥有独立生命周期，旧任务迟到成功或失败都不污染新结果', () async {
+    final gates = <Completer<Episode>>[];
+    final service = serviceOf(
+      resolve: (f, l, e) {
+        final gate = Completer<Episode>();
+        gates.add(gate);
+        return gate.future;
+      },
+    );
+    final candidate = candidateOf('https://a.test/v.mp4');
+    final key = lineProbeKey(candidate, source: 'source', filterAds: true);
+    final old = probeOf(service, candidate);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    service.invalidate();
+    final fresh = probeOf(service, candidate);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(gates, hasLength(2));
+    gates[1].complete(const Episode('正片', 'https://a.test/new.mp4'));
+    final freshResult = await fresh;
+    expect(freshResult.passed, isTrue);
+    final cachedFresh = service.cached(key);
+    expect(identical(cachedFresh, freshResult), isTrue);
+    gates[0].complete(const Episode('正片', 'https://a.test/old.mp4'));
+    final oldResult = await old;
+    expect(oldResult.status, LineProbeStatus.pending);
+    expect(identical(service.cached(key), freshResult), isTrue);
+
+    // Late failure from an older task must not create a failure cooldown.
+    final gates2 = <Completer<Episode>>[];
+    final service2 = serviceOf(
+      resolve: (f, l, e) {
+        final gate = Completer<Episode>();
+        gates2.add(gate);
+        return gate.future;
+      },
+    );
+    final oldFail = probeOf(service2, candidate);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    service2.invalidate();
+    final newPass = probeOf(service2, candidate);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    gates2[1].complete(const Episode('正片', 'https://a.test/new.mp4'));
+    final passedResult = await newPass;
+    gates2[0].completeError(const FormatException('late old failure'));
+    expect((await oldFail).status, LineProbeStatus.pending);
+    expect(identical(service2.cached(key), passedResult), isTrue);
+    expect(
+      service2.remainingTtl(key),
+      allOf(
+        greaterThanOrEqualTo(const Duration(seconds: 44)),
+        lessThanOrEqualTo(const Duration(seconds: 45)),
+      ),
+    );
+  });
+
+  test('同回合手动重试使同键旧任务失效，旧结果不覆盖新缓存', () async {
+    final gates = <Completer<Episode>>[];
+    final service = serviceOf(
+      resolve: (f, l, e) {
+        final gate = Completer<Episode>();
+        gates.add(gate);
+        return gate.future;
+      },
+    );
+    final candidate = candidateOf('https://a.test/v.mp4');
+    final key = lineProbeKey(candidate, source: 'source', filterAds: true);
+    final old = probeOf(service, candidate);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    final fresh = probeOf(service, candidate, retry: true);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(gates, hasLength(2));
+    gates[1].complete(const Episode('正片', 'https://a.test/new.mp4'));
+    final freshResult = await fresh;
+    expect(freshResult.passed, isTrue);
+    gates[0].complete(const Episode('正片', 'https://a.test/old.mp4'));
+    expect((await old).status, LineProbeStatus.pending);
+    expect(identical(service.cached(key), freshResult), isTrue);
   });
 
   test('结果标识区分来源、解析器、集数、请求头与广告过滤', () {

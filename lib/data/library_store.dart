@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,9 +17,22 @@ class LibraryStore extends ChangeNotifier {
   final Database db;
   LibraryStore(this.db);
 
+  bool _closed = false;
+
+  /// Awaits the actual database close; safe to call more than once.
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    try {
+      await db.close();
+    } catch (_) {
+      // Closing an already closed platform database is harmless.
+    }
+  }
+
   @override
   void dispose() {
-    db.close();
+    unawaited(close());
     super.dispose();
   }
   static Future<LibraryStore> open({String? databasePath}) async {

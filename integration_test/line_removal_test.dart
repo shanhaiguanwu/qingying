@@ -12,6 +12,10 @@ import 'package:qingying/ui/movie_page.dart';
 
 /// 独家5 (`covip`) takes part again, so a saved record must resume the line it
 /// was saved on instead of falling back to the first available line.
+const _fixtureBase = String.fromEnvironment(
+  'QINGYING_FIXTURE_BASE',
+  defaultValue: 'http://10.0.2.2:18765',
+);
 class RestoredLineProvider extends OriginalProvider {
   @override
   Future<Film> detail(Film film) async => OriginalProvider.parseDetail({
@@ -21,17 +25,17 @@ class RestoredLineProvider extends OriginalProvider {
       {
         'code': 'covip',
         'name': '独家5',
-        'url': r'正片$http://10.0.2.2:18765/bee.mp4?line=covip',
+        'url': '正片\$$_fixtureBase/bee.mp4?line=covip',
       },
       {
         'code': 'NBY',
         'name': '独家3',
-        'url': r'正片$http://10.0.2.2:18765/bee.mp4?line=NBY',
+        'url': '正片\$$_fixtureBase/bee.mp4?line=NBY',
       },
       {
         'code': 'Dong',
         'name': '其他可用',
-        'url': r'正片$http://10.0.2.2:18765/bee.mp4?line=Dong',
+        'url': '正片\$$_fixtureBase/bee.mp4?line=Dong',
       },
     ],
   });

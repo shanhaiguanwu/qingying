@@ -127,7 +127,8 @@ void main() {
           : await LibraryStore.open(databasePath: '${dir.path}/qingying.db'),
     );
     addTearDown(() async {
-      app.library.dispose();
+      // Wait for the real database close and avoid a second close.
+      await app.library.close();
       await server?.close(force: true);
       if (dir != null) {
         try {

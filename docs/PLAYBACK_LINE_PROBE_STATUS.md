@@ -1,104 +1,139 @@
-# 播放页自动探测与线路筛选：实施状态与未完成事项
+# 播放页自动探测与线路筛选：实施状态与验收记录
 
 更新日期：2026-12-29。依据 [规划](PLAYBACK_LINE_PROBE_PLAN.md) 与 [验收标准](PLAYBACK_LINE_PROBE_ACCEPTANCE.md)。
-本文记录当前代码、已核实的结果和换电脑后需要继续验收的项目。**整体状态为未完成验收**。平台记录见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)。
+本轮在本地分支 `feat/line-probe-closeout`（基线 `main@10578ca`）完成 3.4 节四项收尾与测试缺口；未合并、未推送、未修改版本号、未发布。`LINE_PROBE` 仍为编译期开关，**默认关闭**。平台历史记录见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)，本文的实测数据均来自本轮 2026-12-29 运行。
 
-## 1. 已实现
+## 1. 本轮实现（3.4 节四项）
 
-| 模块 | 文件 | 内容 |
-| --- | --- | --- |
-| covip 重新接入 | `lib/data/original_catalog.dart`、`lib/data/catalog.dart`、`lib/data/source_recovery.dart` | 详情与解析不再固定拒绝 covip（保留原始解析参数）；兼容目录不再丢弃 covip 分组；自动恢复按 `code`/`originalCode`/名称排除直播（含 `dsx:` 前缀），covip 参与同集验证 |
-| 判定层 | `lib/data/line_probe.dart` | 待检查 → 检查媒体 → 确认播放 → 已通过/失败；结果标识含影片、来源、线路代码、解析器、集数、媒体地址与请求头、广告过滤；45 秒成功缓存、5 秒失败冷却；进行中结果共享且按轮次隔离；同时最多 2 条媒体检查、1 个播放确认；地区限制与普通 403 分开记录；设备不可用回到待检查 |
-| 验证播放器 | `lib/data/line_probe_player.dart` | 独立静音播放器，默认 7 秒确认窗口。当前判断使用播放状态、正宽度、正时长、位置前进超过 500 毫秒和错误事件。初始化失败或取消返回不可用。清理逻辑在 `finally` 中执行 |
-| 页面会话 | `lib/ui/line_probe_session.dart` | 按集检查备用线路，排除直播。当前线路直接允许选择。新一轮可复用有效缓存，忽略旧轮次结果。支持取消与手动重试 |
-| 播放页 | `lib/ui/movie_page.dart` | 普通网络播放的 `_open` 调用 `play` 返回后启动检查。换集、换源、应用状态通知和退出会取消会话。播放源、测速、换源入口及恢复中心的“选择线路”使用同一过滤函数 |
-| 面板 | `lib/ui/playback_panels.dart` | 打开时按通过结果过滤，提供检查状态和“重新检测”入口。面板持续打开时的更新见第 3.4 节 |
+### 1.1 播放确认与独立画面证据
 
-自动扫描由编译期开关 `LINE_PROBE` 控制，**默认关闭**。验收时必须传入 `--dart-define=LINE_PROBE=true`。默认构建仍会把独家5作为候选，但不自动探测或筛除失败的备用线路。
+- `lib/data/line_probe_player.dart` 把确认条件抽成纯判定 `lineProbePlaybackConfirmed` 与基线跟踪 `LineProbePlaybackProgress`：当前任务有效、本次打开取得有效视频帧、宽高均正、时长为正、仍播放、错误监听无错，且从 `open` 完成后的基线自然推进**严格大于 500ms**（499/500ms 不通过，501ms 通过）。定位/回跳会重置基线；错误为粘性状态，出错后继续前进仍不通过。有效全黑编码帧不算失败，空帧/无效字节不是帧证据。
+- Windows/桌面后端优先使用同一个验证播放器的 `Player.screenshot(format: 'image/jpeg')` 实际解码帧；仅在宽高为正且自然推进成立后取帧，限定 2 次尝试并立即丢弃帧数据。Android 模拟器固定 `vo=mediacodec_embed, hwdec=mediacodec` 时 `screenshot` 返回 `null`（本轮受控诊断实测 JPEG/PNG 均不可读），改为读取 mpv 解码帧计数 `estimated-frame-number`：open 后立即读取基线，若基线尚未就绪则在自然推进成立后以 250ms 间隔观察两次计数递增（证明该输出实际解码出新帧）；仍取不到可信信号时返回 `unavailable`（保持待检查，不误判线路失败）。
+- 保留初始化 5 秒、打开 8 秒、确认窗口 7 秒、停止 2 秒各自超时，并在每个 await 后检查 `alive`；初始化/资源不可用/取消映射 `unavailable`，媒体拒绝或确认失败映射 `rejected`。`PlaylistServer.open` 超时后的迟到 server 由 `_PlaylistServerLease` 唯一持有并关闭；创建后台 `VideoController` 后主动调度下一帧以满足其 post-frame 初始化；`VideoOutput.disposePlayer` 保留 Android 解绑监听、取消订阅、等待锁、最后 dispose 的顺序，并给半完成控制器的平台 Future 加 2 秒有界等待，避免插件阻塞时跳过播放器释放。
+- 播放器只调用一次 `open`，保持静音，不向主播放器发送定位/片头/拖动命令；确认成功后输出 `LINE_PROBE_EVIDENCE`，清理后输出 `LINE_PROBE_PLAYER_RELEASE ms=...`。
 
-## 2. 测试记录
+### 1.2 常开面板与异步补源（U03/U04/U08）
 
-- **本次复核**运行第 4 节的六个测试文件，59 项全部通过。Windows 当前页面用例到达第 2 集检查点，测试运行未结束，详见第 3.3 节。
-- **此前全量记录**中 `flutter test` 348 通过、2 跳过，`flutter analyze lib test integration_test` 无问题。本次复核只运行了上述六个文件。
-  - 新增 `test/line_probe_test.dart`（判定层 12 项）、`test/line_probe_session_test.dart`（会话 12 项）。
-  - 更新 `test/line_policy_test.dart`、`test/source_recovery_test.dart`（covip 参与、直播仍排除）。
-- **Windows 播放器级**（`integration_test/line_probe_windows_test.dart`）：后台探测 1263 毫秒确认 1920×1080 画面；主播放器期间前进 1234 毫秒、错误事件 0 条；不存在媒体 626 毫秒判为拒绝；取消 426 毫秒判为不可用；HTTP 路径确认 1259 毫秒、404 判为拒绝。
-- **Windows 页面级**（当时的 `line_probe_page_windows_test.dart`，启用 `LINE_PROBE`）：第 1 集候选 2 条、已检查 2 条，独家5 通过、坏线路隐藏；播放源面板只显示独家5、有"重新检测"；换到第 2 集后重新检查且结果一致；主播放器全程未被阻塞。详见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)。
-- **Android 模拟器**（emulator-5554，API 37）：改写后的 `integration_test/line_removal_test.dart` 第一个用例"旧线路记录按代码恢复 0，实际续播"**通过**，说明 `flutter test -d emulator-5554` 链路可用。第二个用例在运行中被中止，结果未知。
+- `lib/ui/playback_panels.dart`：共同 route builder 使用 `ListenableBuilder` 读取每次最新的轻量快照 `PlaybackPickerSnapshot(film/line/episode/statusText/onRetry)`；`PlaybackPicker.updates` 在通知内重建实际子树（状态文案、行列表与底部按钮全部跟随最新快照），生产路径只订阅一次；静态构造参数保留为默认快照。列表沿用 `player-source-list` 与 `player-source-<lineIndex>` key，滚动位置与当前选中状态在刷新后保持；新增 `validateSelection`，点击/键盘激活时先按原候选身份、同集匹配与最新可用性复核，失效行不关闭面板也不回调。
+- `lib/ui/movie_page.dart`：面板快照与选择校验使用播放 epoch、provider 实例、影片 ID、当前线路/集数以及原有线路对象的 append-only 前缀兼容性（允许同上下文补源替换 `Film` 对象）；`await showPlaybackPicker` 返回后再复核一次；测速返回选择同样复核 TTL 可用性、线路/媒体身份与 `playbackSources` 对齐结果。
+- U08 补源接入 `movie_page.dart` 的 `extra.then`：校验 provider、影片与播放上下文，跳过恢复中/退出/失效上下文；首播尚未建立探测时 `_open` 使用最新 `film` 启轮；已有同集轮次调用 `LineProbeSession.appendFilm`，用 `playbackSources` 重新对齐并只提交新增唯一候选，保留已有通过与进行中的结果及完成计数，同时通知列表路由（即使功能关闭也通知）；`LineProbeSession.retry` 与重测后的快照文案跟随最新列表。
+- 手动切线解析失败且原健康播放器继续时，恢复原选中项后重新启动探测会话；无健康播放的场景保持停止。
 
-## 3. 未完成与未验证
+### 1.3 到期语义、重试与混合目录缓存（K02–K05）
 
-### 3.1 Android 页面级用例未完成
+- `lib/data/line_probe.dart`：缓存 verdict 绑定服务写入时生成的单调时钟到期点（通过结果 45 秒、失败 5 秒），`remainingTtl/isCurrentVerdict` 只读校验边界（`elapsed >= 45s` 立即失效）；服务维护单个可取消的下一到期定时器，到点主动清理并按结果身份通知会话；`invalidate` 取消定时器，重排/换集时重新调度。读写共享期限，命中缓存沿用原到期点。
+- 取消/新一轮会移除旧排队项并让它们立即以 `pending` 结束；已占用名额的实际 I/O/解码/播放器清理继续计入峰值直到真正结束，不会在资源仍存活时释放验证名额。同一键的新任务拥有独立令牌，旧任务迟到成功/失败都不会覆盖或移除新缓存/新 pending；手动重试与过期复验走 `freshResolve`。
+- `lib/ui/line_probe_session.dart`：轮次对象隔离旧回调计数；`allowLine/verifiedAlternative` 到点立即失去资格，当前播放线路不依赖备用 TTL；`pending/unavailable` 保持明确不可验证语义；失败 5 秒冷却后回到待检查，不为失败或不可验证项设置忙循环；仅当前健康、同集且未恢复时，为到期的备用成功项先移除再发布 fresh 复验结果；`appendFilm` 支持补源追加。
+- `lib/data/hybrid_catalog.dart`：`invalidate` 使用与 `resolveEpisode` 相同的键（含广告过滤快照）一次清除 `_ready/_failedRecently/_pending`；旧请求的 success/error/cleanup 先验证自己仍是该键当前 Future 再写/删缓存；同键正常并发仅一次解析。`movie_page` 的 `freshResolve` 对 Hybrid 先按 `recoveryFilmForLine`、同一 `PlayLine` 与匹配 `Episode` 失效，再发起该候选解析。
 
-`integration_test/line_probe_page_test.dart` 在模拟器上两次运行都未完成：
+### 1.4 恢复节奏与通知过滤
 
-| 运行 | 现象 |
+- `movie_page._recoverPlayback` 在 `recovery.begin` 成功后先取同集且未过期的 `verifiedAlternative` 提示，再取消旧后台轮次并同步发布 `findingSource` 恢复 UI；网络调用、旧播放器退出与保存不阻挡提示首帧。恢复期间禁止补源增量、TTL 重排、手动重试启动新后台工作（`canStartBackground` 门控与页面守卫）。
+- 恢复成功并调用 `recovery.succeed` 后，以此刻 `film/line/episode`、attempt ID、provider 与播放 epoch 为守卫启动且仅启动一次新的后台探测轮；失败/取消/换集/换 provider/退出与迟到结果均不提交旧扫描。
+- `_appChangedForRecovery` 仅比较 provider 实例、来源标识、广告过滤与影响解析的登录身份（私有内存比较，不打印或持久化凭据）；画质、广告统计、同 token 资料刷新与无关设置通知不再取消探测。provider/登录身份变化会废弃旧缓存与任务并取消旧恢复；同 provider 的广告过滤变化在当前健康且无恢复时重建探测轮。
+- `lib/data/library_store.dart` 新增幂等 `close()` 以便测试等待真实数据库关闭；`line_probe_page_test` 清理不再 double-close。
+
+## 2. 双端环境与夹具
+
+- 宿主：Windows x64，仓库内置 Flutter 3.47.7（`.local/flutter-sdk/bin/flutter.bat`），`GRADLE_OPTS=-Dorg.gradle.project.kotlin.incremental=false`，`NO_PROXY=127.0.0.1,localhost,::1,10.0.2.2`。
+- Android：`emulator-5554`（AVD `Dayweave_API36`，API 36，x86_64，1080x2400）；模拟器视频输出 `vo=mediacodec_embed`、`hwdec=mediacodec`。真机未连接，未执行真机验收。
+- 夹具：沿用 `verification/.fixtures` 现有公开媒体，未重新生成。`verification/fixture-server.cjs` 新增 `QINGYING_FIXTURE_PORT`（默认 18765）与 `QINGYING_FIXTURE_BASE`；`verification/hls-server.cjs` 新增 `QINGYING_HLS_PORT`（默认 18766）。本轮用 18775/18776：`fixture-server` 的 `/bee.mp4` 实际对应 `social-long.mp4`（1280x720 H.264，时长 60560ms），`/api` 返回同一地址；`hls-server` 提供 `/plain/index.m3u8` 与分片。宿主机占用 18765 的 `gateway.serve` 进程未触碰。
+- 集成测试新增编译期变量：`QINGYING_FIXTURE_BASE`（默认 `http://10.0.2.2:18765`）、`QINGYING_HLS_BASE`（默认 `http://10.0.2.2:18766`）；原有 `QINGYING_RECOVERY_BASE` 与 `PROBE_BASE` 保持独立约定。新增 `integration_test/line_probe_android_test.dart` 作为 Android 播放器级冒烟入口（Windows-only 用例的 Android skip 不计通过）。
+
+## 3. 验证命令与结果
+
+### 3.1 静态分析与单测（Android 工程根目录）
+
+| 命令 | 结果 |
 | --- | --- |
-| 第 1 次（原 `pumpAndSettle` 版本） | 构建并安装成功，2 分 12 秒后报 `did not complete`，无任何断言输出 |
-| 第 2 次（改有界泵 + 步骤日志） | 挂起超过 10 分钟；设备侧**没有任何步骤日志**；应用进程不存在；logcat 中无崩溃记录 |
+| `flutter analyze --no-pub lib test integration_test` | 0 issues |
+| `flutter test --no-pub` | 370 通过，2 跳过（仓库既有条件跳过），0 失败 |
+| `flutter test --no-pub --dart-define=LINE_PROBE=true test/line_probe_test.dart test/line_probe_session_test.dart test/line_policy_test.dart test/playback_panels_test.dart test/hybrid_catalog_test.dart test/original_catalog_test.dart test/direct_catalog_test.dart test/media_probe_test.dart test/source_recovery_test.dart` | 108 通过，0 失败；含不显式注入 `enabled` 的 `enableLineProbe` 编译期开关实际路径测试 |
+| `flutter test --no-pub --dart-define=PUBLIC_BUILD=true test/public_build_test.dart` | 1 通过 |
+| `flutter test --no-pub verification/ui_player_preview_test.dart` | 8 失败：默认 `PREVIEW_TAG=player` 缺少 `.fixtures/player/player/*.png` 全部基线；另用 `PREVIEW_TAG=qy-v2-check` 复核，既有基线与当前渲染存在像素差异（全屏横屏 10.08%）且新场景缺基线。未更新 golden，预览失败目录已移出仓库 |
 
-补充事实：手动 `am start` 同一应用可正常启动，进程存活、Flutter 渲染正常；同一环境下 `line_removal_test.dart` 能跑通。
+新增单测覆盖：播放确认纯判定（499/500/501ms、错误后继续前进、定位基线重置、全黑帧有效）；验证播放器取消/同键迟到/峰值/到期边界/主动清理；C05/C06 `covip` 实际媒体正反对照（清单 200、首段 206、中段普通 403 与地区正文 403 在 `checkingMedia` 失败且验证器零调用；首中段 206 后注入纯音频/解码失败/停滞证据在 `confirmingPlayback` 失败且主线可用；`unavailable` 保留 pending，手动 fresh 重测放行同一 `covip`）；会话剩余寿命、当前项常驻、5 秒 pending/冷却、恢复门控、补源保留进行中/已通过结果；混合目录成功缓存、失败冷却、按键刷新、旧 pending 晚成功/晚失败与手动/到期换址；面板双路由 U03/U04/U08 顺序、单次订阅、滚动保持、底部文案/重试、失效项不关闭、键盘激活与 append-only 补源。
 
-**根因未查明。** 目前无法确认是测试驱动、应用进程、后台解码还是其他环节导致。
+### 3.2 Windows 集成测试
 
-排查建议：
-1. 单独验证 Android 上的 `LineProbePlayer.confirm`，确认第二个播放器能否在模拟器上创建并出画面。现有 `line_probe_windows_test.dart` 只在 Windows 执行。
-2. 记录运行开始时间，按设备和时间范围采集 `adb logcat`，核对应用进程、测试驱动及播放器初始化事件。
-3. 对照 `line_removal_test.dart`（可运行）与本用例的差异：本用例访问 `movie.lineProbe`、等待会话完成、打开播放源面板并切换集数。
+| 命令（` -d windows`） | 结果与关键证据 |
+| --- | --- |
+| `integration_test/line_probe_windows_test.dart` | 2/2 通过。后台确认 1229–1266ms，`Resize` 1920x1080；主播放器期间前进 1234–1267ms、错误事件 0；404 判拒绝 614/653ms；取消 203ms；释放 1–8ms |
+| `integration_test/line_probe_page_test.dart --dart-define=LINE_PROBE=true` | 1/1 通过。第 1/2 集均候选 2 条、已检查 2 条，独家5=true，坏线路=false；播放器释放 16/11ms；不再挂起 |
+| `integration_test/playback_recovery_center_test.dart --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775`（默认开关） | 6 通过，2 跳过（LINE_PROBE 专用场景跳过） |
+| `integration_test/source_recovery_test.dart --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775`（默认开关） | 2/2 通过（同片跨资源成功与失败耗尽，精确标题按布局校验） |
+| `integration_test/playback_recovery_center_test.dart --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=LINE_PROBE=true` | 8/8 通过。首播失败提示 812ms；后台两检查繁忙时故障到提示 114/80/62ms（均 <2000ms）；恢复成功新选中备用A、同集续播 13.3s、新探测轮 total=2/checked=2/backupAllowed=true；失败与取消后旧请求晚回均无重启（lateCalls 6/5） |
+| `integration_test/source_recovery_test.dart --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=LINE_PROBE=true` | 2/2 通过，含当前上下文与探测会话语义核对 |
+| 两文件合并执行（规范中的组合命令，默认与 LINE_PROBE=true 均试过，含 `-j 1`） | 第一个文件通过，第二文件启动失败：`Error waiting for a debug connection: The log reader stopped unexpectedly, or never started` / `Unable to start the app on the device`。这是 Windows 集成驱动连续启动第二个 App 的环境限制；以上分别单独执行的结果为准，未修改应用代码规避 |
 
-### 3.2 Android 后台解码可行性未验证
+### 3.3 Android 模拟器集成测试（`emulator-5554`）
 
-此前 Windows 双播放器用例已通过。Android 模拟器页面用例未完成，真机尚未验证后台解码、退出释放和主播放稳定性。当前保留编译期开关。
+| 命令（` -d emulator-5554`） | 结果与关键证据 |
+| --- | --- |
+| `integration_test/line_probe_page_test.dart --dart-define=LINE_PROBE=true --dart-define=PROBE_BASE=http://10.0.2.2:18775` | 1/1 通过（构建+运行 16s，无挂起）。第 1 集：`screenshot` 空，帧计数 22→31，宽度 1280、高度 720、时长 60560ms、位置 1034ms 基线 66ms、errors=0、释放 77ms；第 2 集：帧计数 16→24、位置 800ms、释放 88ms；两集均候选 2/已检查 2，独家5=true，坏线路=false；面板断言与切集重新检查通过 |
+| `integration_test/line_probe_android_test.dart --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775` | 1/1 通过。冷确认 1899–1933ms（帧计数 20→27，宽度 1280×720，时长 60560ms，位置 900–934ms，errors=0，释放 85ms）；主播放连续前进 1901–1935ms 且保持播放；不存在媒体 648ms 判拒绝（释放 13ms）；验证中取消 432–851ms 返回 `unavailable`（释放 20ms）；`vo=mediacodec_embed` |
+| `integration_test/playback_recovery_center_test.dart integration_test/source_recovery_test.dart --dart-define=QINGYING_RECOVERY_BASE=http://10.0.2.2:18775`（默认开关） | 8 通过，2 跳过 |
+| 同上加 `--dart-define=LINE_PROBE=true` | 10/10 通过。首播超时恢复提示 1264ms；后台两检查繁忙时故障到提示 106/163/140ms（均 <2000ms）；恢复后新探测轮 total=2/checked=2/backupAllowed=true（帧计数 20→27，位置 900ms，释放 101ms）、续播位置 13.98s；失败/取消后迟到请求无重启（lateCalls 6/5）；同片跨资源 2/2 成功与耗尽路径通过 |
+| `integration_test/line_removal_test.dart --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775` | 2/2 通过（保存线路 0 与 1 均按代码恢复并实际续播） |
+| `integration_test/player_controls_test.dart --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775 --dart-define=QINGYING_HLS_BASE=http://10.0.2.2:18776` | 5/5 通过（最后一例走独立 HLS 夹具，两个服务均启动） |
 
-### 3.3 Windows 当前页面级用例未完成
+### 3.4 3.4 节四项状态对照
 
-本次已在 Windows 重跑 `integration_test/line_probe_page_test.dart`，启用 `LINE_PROBE`，使用进程内本地媒体服务。第 1 集的面板断言通过，随后切到第 2 集，两集均为 2 条备用候选、2 条已检查，独家5通过，坏线路隐藏。
+| 3.4 待办 | 实现状态 | 实测状态 |
+| --- | --- | --- |
+| 播放确认（首帧/有效尺寸/自然进度/定位） | 已完成：独立证据纯判定 + Windows 截帧 + Android `mediacodec_embed` 帧计数回退 + 单所有者清理 | Windows 播放器级 2/2、页面级 1/1；Android 冒烟 1/1、页面级 1/1；Android 真机与真实公网独家5 样本待签收 |
+| 面板更新（U03/U04/U08） | 已完成：快照 ListenableBuilder、单次订阅、身份校验、append-only 补源与会话追加 | 面板双路由单测、会话补源单测、Android/Windows 页面与恢复集成通过 |
+| 失效与重试（45s/5s、pending、fresh、混合目录缓存） | 已完成：服务共享时钟/单定时器/身份通知/队列撤销/fresh；Hybrid 按候选失效与旧请求身份守卫 | 判定层 21 项、会话与 C05/C06 21 项、混合目录 11 项相关单测通过；Android 恢复新轮实测验过 |
+| 恢复后重新扫描与通知过滤 | 已完成：先取 verified 再取消旧轮、恢复成功单次重启、失败/取消不提交、身份通知过滤 | Windows 8/8、Android 10/10 恢复集成通过；繁忙恢复提示全部 <2000ms |
 
-最后一条步骤日志来自第 2 集检查。等待期间未出现测试结束结果，本次主动中止。后续需区分页面卸载、播放器释放、测试清理和驱动退出。当前无法确定停在哪个环节。
+## 4. 性能与资源记录（验收标准 §8.2）
 
-### 3.4 代码核对发现的待处理项
+| 项目 | 本轮记录 |
+| --- | --- |
+| 恢复提示 <2000ms | Windows：首播失败 812ms，繁忙故障 114/80/62ms；Android：超时恢复 1264ms，繁忙故障 106/163/140ms；每次均严格 <2000ms |
+| 冷启动探测 | Windows 后台确认 1229–1266ms（1920×1080）；Android 模拟器冷确认 1899–1933ms（1280×720，帧计数 20→27）；主播放首帧独立于后台确认 |
+| 缓存命中 | 可控时钟单测覆盖 40s 时新轮沿用 5s 剩余寿命、45s 边界失效、5s 冷却；设备端缓存命中单独计时未注入，未作为设备实测项 |
+| 候选/请求峰值 | 单测受控峰值：媒体检查 2、播放确认 1；HLS 首段/中段并行探测由既有 `media_probe_test` 核对（212ms、峰值 2）；设备端 HTTP 请求峰值未单独计数 |
+| 解码器数量 | 主播放器 1 + 后台验证播放器最多 1（Windows/Android 运行日志均同时出现两个 VideoOutput 句柄）；未观察到第二个并发后台验证播放器 |
+| 资源退出 | Windows 探测播放器释放 1–16ms，取消 203ms；Android 确认释放 77–101ms，取消总耗时 432–851ms（其中释放 20ms）；日志无迟到的 seek/open；未做 L07 连续 10 次/20 次压力计数 |
+| 主播放稳定性 | Windows 探测期间前进 1234ms、错误 0；Android 冒烟前进 1901ms、错误 0、持续播放；恢复后按 12–14s 续播并继续前进；120 秒持续稳定性与 L07 资源基线计数未执行 |
 
-- **播放确认**。验证播放器尚未显式校验首帧和高度。当前线路在会话中直接允许选择，需对照 P01–P04 检查首帧、有效尺寸、自然进度及定位跳转。
-- **面板更新**。面板构建时先生成列表，监听回调返回同一个界面对象。检查状态也是打开时传入的值。需复核 U03、U04 和 U08，覆盖面板保持打开时新增、移除、点击和异步补源。
-- **失效与重试**。45 秒有效期在服务读取缓存时检查，页面保留本轮结果，未主动移除过期项。手动重试清除探测缓存，混合目录自身的解析缓存仍需核对。设备不可用返回待检查，全部备用项都未通过时可能显示“当前集暂无可播放备用线路”。
-- **恢复后重新扫描**。`_open` 会先取消旧轮次，恢复期间跳过启动检查，恢复成功后没有重新启动入口。应用状态通知也会取消轮次。需覆盖恢复成功、换源失败回退以及无关设置变化后的列表。
+## 5. 未验证与待签收（不虚报）
 
-### 3.5 其他待验收项
+- **真实公网独家5（C05/C06）样本：待签收。** 本轮只完成本地受控清单的正反对照（200/206/普通 403/地区正文 403；纯音频/解码失败/停滞/不可用）与模拟器本地媒体，公网真实片源未联网抽查。
+- **Android 真机：待签收。** 仅 `Dayweave_API36` 模拟器（API 36，x86_64）完成；真机后台解码、退出释放、主播放稳定性与真实资源独占样本未验证。模拟器结论不外推到真机。
+- **Windows 组合命令限制：** 规范中一次传两个集成测试文件在 Windows 上第二文件无法启动（`log reader stopped unexpectedly`），已分别单独执行并 100% 通过；未把它计作通过组合命令。
+- **预览基线：** 默认标签无基线；`qy-v2-check` 基线存在像素差异且新场景缺基线；未更新 golden。
+- **范围外全套 M/P/K/L/Q 用例：** 未逐条执行；除上述已跑自动化覆盖的条目外均标记未验证，不从单测或模拟器推断真机通过。
+- **发布：** 本轮未改版本号、未构建或发布正式 APK；签名配置与 `.local/` 未触碰。
 
-- `line_removal_test.dart` 第二个用例（保存线路 1）的结果未知。
-- 启用探测后的恢复提示小于 2000 毫秒、退出释放顺序、实际并发峰值、P/K/L/M 系列边界用例及真实片源的独家5 地区限制样本均待验证。
-- Windows 页面样本中独家5为可播本地媒体，404 来自另一条线路。仍需按验收标准 C05、C06 对独家5本身注入 403 和解码失败。
-- Android 页面用例使用较短的 `bee.mp4`，Windows 使用 `social-long.mp4` 和 `video-quality/1080.mp4`。比较结果时记录样本时长和是否已播完。
+## 6. 复现命令摘要
 
-## 4. 换电脑复验
+~~~powershell
+# 服务（独立终端，端口可按实际空闲端口替换）
+$env:QINGYING_FIXTURE_PORT = '18775'; node verification/fixture-server.cjs
+$env:QINGYING_HLS_PORT = '18776'; node verification/hls-server.cjs
 
-在仓库根目录执行。先安装项目依赖并准备本地测试媒体。Android 需要在独立终端保持夹具服务运行。完整步骤见[验收标准](PLAYBACK_LINE_PROBE_ACCEPTANCE.md)第 10 节。
+# 静态分析与单测
+flutter analyze --no-pub lib test integration_test
+flutter test --no-pub
+flutter test --no-pub --dart-define=LINE_PROBE=true test/line_probe_test.dart test/line_probe_session_test.dart test/line_policy_test.dart test/playback_panels_test.dart test/hybrid_catalog_test.dart test/original_catalog_test.dart test/direct_catalog_test.dart test/media_probe_test.dart test/source_recovery_test.dart
+flutter test --no-pub --dart-define=PUBLIC_BUILD=true test/public_build_test.dart
+flutter test --no-pub verification/ui_player_preview_test.dart
 
-    flutter pub get
-    node verification/setup-fixtures.mjs
+# Windows（GRADLE_OPTS/NO_PROXY 见第 2 节；恢复组合命令如遇第二文件启动失败请拆成两条）
+flutter test --no-pub integration_test/line_probe_windows_test.dart -d windows
+flutter test --no-pub integration_test/line_probe_page_test.dart -d windows --dart-define=LINE_PROBE=true
+flutter test --no-pub integration_test/playback_recovery_center_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775
+flutter test --no-pub integration_test/source_recovery_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775
+flutter test --no-pub integration_test/playback_recovery_center_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=LINE_PROBE=true
+flutter test --no-pub integration_test/source_recovery_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=LINE_PROBE=true
 
-    # 本次通过的 59 项
-    flutter test test/line_probe_test.dart test/line_probe_session_test.dart test/line_policy_test.dart test/source_recovery_test.dart test/playback_panels_test.dart test/media_probe_test.dart
-
-    # 全量测试与静态分析
-    flutter test
-    flutter analyze lib test integration_test
-
-    # Windows 播放器级
-    flutter test integration_test/line_probe_windows_test.dart -d windows
-
-    # Windows 页面级
-    flutter test integration_test/line_probe_page_test.dart -d windows --dart-define=LINE_PROBE=true
-
-    # Android 夹具服务，另开终端执行
-    node verification/fixture-server.cjs
-
-    # Android 模拟器
-    flutter test integration_test/line_probe_page_test.dart -d emulator-5554 --dart-define=LINE_PROBE=true --dart-define=PROBE_BASE=http://10.0.2.2:18765
-
-    # 旧线路记录恢复
-    flutter test integration_test/line_removal_test.dart -d emulator-5554
-
-    # Android 真机，先把 $probeDevice 设置为设备序列号
-    adb -s $probeDevice reverse tcp:18765 tcp:18765
-    flutter test integration_test/line_probe_page_test.dart -d $probeDevice --dart-define=LINE_PROBE=true --dart-define=PROBE_BASE=http://127.0.0.1:18765
+# Android 模拟器 emulator-5554
+flutter test --no-pub integration_test/line_probe_page_test.dart -d emulator-5554 --dart-define=LINE_PROBE=true --dart-define=PROBE_BASE=http://10.0.2.2:18775
+flutter test --no-pub integration_test/line_probe_android_test.dart -d emulator-5554 --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775
+flutter test --no-pub integration_test/playback_recovery_center_test.dart integration_test/source_recovery_test.dart -d emulator-5554 --dart-define=QINGYING_RECOVERY_BASE=http://10.0.2.2:18775
+flutter test --no-pub integration_test/playback_recovery_center_test.dart integration_test/source_recovery_test.dart -d emulator-5554 --dart-define=QINGYING_RECOVERY_BASE=http://10.0.2.2:18775 --dart-define=LINE_PROBE=true
+flutter test --no-pub integration_test/line_removal_test.dart -d emulator-5554 --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775
+flutter test --no-pub integration_test/player_controls_test.dart -d emulator-5554 --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775 --dart-define=QINGYING_HLS_BASE=http://10.0.2.2:18776
+~~~

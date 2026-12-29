@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:media_kit/media_kit.dart';
@@ -29,7 +30,17 @@ class VideoOutput {
   }) async {
     try {
       if (Platform.isAndroid && controller != null) {
-        final output = await controller.platform.future;
+        // A half-initialized controller may never complete its platform
+        // future; bound that wait so player.dispose still runs and the
+        // detached player is not leaked behind a plugin stall.
+        Object? output;
+        try {
+          output = await controller.platform.future.timeout(
+            const Duration(seconds: 2),
+          );
+        } on TimeoutException {
+          output = null;
+        }
         if (output is AndroidVideoController) {
           // A surface update can seek after several asynchronous property writes.
           // Detach both producers, then wait for already queued updates to finish.

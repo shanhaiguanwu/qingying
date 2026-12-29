@@ -18,6 +18,24 @@ const film = Film(
   ],
 );
 
+
+class _CountingUpdates extends ChangeNotifier {
+  int listeners = 0;
+  void notify() => notifyListeners();
+
+  @override
+  void addListener(VoidCallback listener) {
+    listeners++;
+    super.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    if (listeners > 0) listeners--;
+    super.removeListener(listener);
+  }
+}
+
 void main() {
   PlaybackSelection? selection;
 
@@ -69,6 +87,232 @@ void main() {
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
   }
+
+
+  testWidgets('常开面板双路由：U03 单次订阅原地刷新与滚动保持，U04 失效项不关闭，U08 append-only 补源可选原集', (tester) async {
+    for (final fullscreen in [true, false]) {
+      final size = fullscreen ? const Size(800, 450) : const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      Film buildFilm({int backups = 10}) => Film(
+        id: 'u03-film',
+        title: '动态面板',
+        lines: [
+          const PlayLine('当前线路', [
+            Episode('第1集', 'c-0'),
+            Episode('第2集', 'c-1'),
+          ]),
+          for (var i = 1; i <= backups; i++)
+            PlayLine(
+              '备用$i',
+              [Episode('第1集', 'u-$i-0'), Episode('第2集', 'u-$i-1')],
+              {'code': 'L$i'},
+            ),
+        ],
+      );
+
+      var snapshotFilm = buildFilm();
+      final allowed = <int>{for (var i = 0; i <= 10; i++) i};
+      final blockedClick = <int>{};
+      final updates = _CountingUpdates();
+      String? status = '正在检查播放线路…（0/10）';
+      var retryA = 0, retryB = 0;
+      VoidCallback? onRetry = () => retryA++;
+      PlaybackSelection? picked;
+
+      Future<void> openPanel() async {
+        picked = null;
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = size;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData.dark(useMaterial3: true),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Center(
+                  child: TextButton(
+                    onPressed: () async {
+                      picked = await showPlaybackPicker(
+                        context: context,
+                        film: snapshotFilm,
+                        line: 0,
+                        episode: 1,
+                        fullscreen: fullscreen,
+                        chooseSource: true,
+                        allowLine: (lineIndex) => allowed.contains(lineIndex),
+                        updates: updates,
+                        statusText: status,
+                        onRetry: onRetry,
+                        readSnapshot: () => PlaybackPickerSnapshot(
+                          film: snapshotFilm,
+                          line: 0,
+                          episode: 1,
+                          statusText: status,
+                          onRetry: onRetry,
+                        ),
+                        validateSelection: (selection) =>
+                            allowed.contains(selection.$1) &&
+                            !blockedClick.contains(selection.$1),
+                      );
+                    },
+                    child: const Text('打开面板'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('打开面板'));
+        await tester.pumpAndSettle();
+      }
+
+      await openPanel();
+      // Production path subscribes exactly once while the panel stays open.
+      expect(updates.listeners, 1, reason: 'fullscreen=$fullscreen');
+      expect(find.byKey(const ValueKey('player-source-list')), findsOneWidget);
+      if (!fullscreen) {
+        expect(find.byType(BottomSheet), findsOneWidget);
+      } else {
+        expect(
+          tester
+              .getSize(find.byKey(const ValueKey('player-right-panel')))
+              .width,
+          360,
+        );
+      }
+      // Order: current line first, backups in original index order; current
+      // chip remains selected after updates.
+      final row0 = tester.getRect(
+        find.byKey(const ValueKey('player-source-0')),
+      );
+      final row1 = tester.getRect(
+        find.byKey(const ValueKey('player-source-1')),
+      );
+      expect(row0.top, lessThan(row1.top));
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const ValueKey('player-source-0')))
+            .selected,
+        isTrue,
+      );
+
+      // Footer status and retry callback update in place while scrolled.
+      await tester.dragUntilVisible(
+        find.text(status),
+        find.byKey(const ValueKey('player-source-list')),
+        const Offset(0, -180),
+      );
+      await tester.pump();
+      final scrollable = find.descendant(
+        of: find.byKey(const ValueKey('player-source-list')),
+        matching: find.byType(Scrollable),
+      );
+      final pixelsBefore = tester
+          .state<ScrollableState>(scrollable.first)
+          .position
+          .pixels;
+      expect(pixelsBefore, greaterThan(0));
+      status = '正在检查播放线路…（4/10）';
+      onRetry = () => retryB++;
+      updates.notify();
+      await tester.pump();
+      expect(find.text('正在检查播放线路…（0/10）'), findsNothing);
+      expect(find.text('正在检查播放线路…（4/10）'), findsOneWidget);
+      expect(
+        tester.state<ScrollableState>(scrollable.first).position.pixels,
+        pixelsBefore,
+        reason: 'same list state and scroll offset across updates',
+      );
+      await tester.tap(find.text('重新检测'));
+      await tester.pump();
+      expect(retryA, 0);
+      expect(retryB, 1);
+      // Scroll back to the top; the same list state still holds the selection.
+      tester
+          .state<ScrollableState>(scrollable.first)
+          .position
+          .jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const ValueKey('player-source-0')))
+            .selected,
+        isTrue,
+        reason: 'current selection stays selected',
+      );
+
+      // U04: an invalid row disappears on allowLine change while the row key
+      // still maps to its original line index; clicking a stale/invalid row
+      // does not close the panel or call back.
+      allowed.remove(1);
+      updates.notify();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('player-source-1')), findsNothing);
+      expect(find.byKey(const ValueKey('player-source-2')), findsOneWidget);
+      expect(find.text('备用2'), findsOneWidget);
+      blockedClick.add(2);
+      // Keyboard activation path uses the same onSelected callback as taps.
+      tester
+          .widget<ChoiceChip>(find.byKey(const ValueKey('player-source-2')))
+          .onSelected!(true);
+      await tester.pumpAndSettle();
+      expect(picked, isNull);
+      expect(find.byKey(const ValueKey('player-source-list')), findsOneWidget);
+
+      // U08: append-only supplement replaces the Film object with the same
+      // context; the new unique candidate appears at its original index and
+      // selecting it resolves to the matched episode of the current line.
+      snapshotFilm = buildFilm(backups: 10);
+      snapshotFilm = Film(
+        id: snapshotFilm.id,
+        title: snapshotFilm.title,
+        lines: [
+          ...snapshotFilm.lines,
+          const PlayLine(
+            '补源线路',
+            [Episode('特辑', 'p-0'), Episode('第2集', 'p-1')],
+            {'code': 'P'},
+          ),
+        ],
+      );
+      allowed.add(11);
+      updates.notify();
+      await tester.pump();
+      await tester.dragUntilVisible(
+        find.text('补源线路'),
+        find.byKey(const ValueKey('player-source-list')),
+        const Offset(0, -180),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('player-source-11')), findsOneWidget);
+      expect(find.text('补源线路'), findsOneWidget);
+      blockedClick.remove(2);
+      tester
+          .widget<ChoiceChip>(find.byKey(const ValueKey('player-source-11')))
+          .onSelected!(true);
+      await tester.pumpAndSettle();
+      expect(picked, (11, 1, true));
+      expect(find.byKey(const ValueKey('player-source-list')), findsNothing);
+      expect(updates.listeners, 0);
+
+      // Reopen and verify a valid current-line row keeps the original episode.
+      status = null;
+      onRetry = null;
+      await openPanel();
+      expect(updates.listeners, 1);
+      expect(find.text('重新检测'), findsNothing);
+      tester
+          .widget<ChoiceChip>(find.byKey(const ValueKey('player-source-0')))
+          .onSelected!(true);
+      await tester.pumpAndSettle();
+      expect(picked, (0, 1, true));
+      await tester.pumpWidget(const SizedBox());
+      updates.dispose();
+    }
+  });
 
   testWidgets('浅色应用中的全屏选集和换线面板均使用深色背景', (tester) async {
     for (final chooseSource in [true, false]) {

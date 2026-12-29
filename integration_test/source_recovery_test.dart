@@ -8,6 +8,7 @@ import 'package:qingying/app_state.dart';
 import 'package:qingying/data/catalog.dart';
 import 'package:qingying/data/library_store.dart';
 import 'package:qingying/domain/models.dart';
+import 'package:qingying/ui/line_probe_session.dart';
 import 'package:qingying/ui/movie_page.dart';
 
 const recoveryTestBase = String.fromEnvironment(
@@ -163,7 +164,38 @@ void main() {
         expect(player.state.position, greaterThan(before));
         expect(find.textContaining('新增资源'), findsWidgets);
         final watch = await app.library.lastWatch(app.sourceId, target);
-        expect(watch!.film.id, target.id);
+        final saved = watch!;
+        // Current playback context after same-film cross-resource recovery:
+        // the page stays on the target film with the recovered line and the
+        // matching episode name, and the visible title is exact (no prefix).
+        final movieFinder = find.byType(MoviePage);
+        final visibleTexts = tester
+            .widgetList<Text>(
+              find.descendant(of: movieFinder, matching: find.byType(Text)),
+            )
+            .map((widget) => widget.data)
+            .whereType<String>()
+            .toList();
+        final expectedFull =
+            '${target.title} · ${saved.film.lines[saved.line].episodes[saved.episode].name}';
+        final width =
+            MediaQuery.sizeOf(tester.element(movieFinder.first)).width;
+        if (width >= 1000) {
+          expect(visibleTexts, contains(expectedFull));
+          expect(visibleTexts.where((v) => v == target.title), isEmpty);
+        } else {
+          expect(visibleTexts, contains(target.title));
+          expect(visibleTexts.where((v) => v == expectedFull), isEmpty);
+        }
+        expect(saved.film.lines[saved.line].name, '自动找源 · 新增资源');
+        expect(saved.film.lines[saved.line].episodes[saved.episode].name, '第02集');
+        if (const bool.fromEnvironment('LINE_PROBE')) {
+          final dynamic movie = tester.state(movieFinder);
+          final LineProbeSession session = movie.lineProbe as LineProbeSession;
+          expect(session.currentLine, saved.line);
+          expect(session.currentEpisode, saved.episode);
+        }
+        expect(watch.film.id, target.id);
         expect(watch.episode, 2);
         expect(
           watch.film.lines[watch.line].metadata['search_film_id'],
@@ -205,7 +237,27 @@ void main() {
         await tester.pump(const Duration(seconds: 4));
         expect(provider.searches, count);
         expect(find.text('自动找源 · 新增资源'), findsNothing);
-        expect(find.text(target.title), findsWidgets);
+        // Exact visible title in the applicable layout; never accept an
+        // arbitrary prefix or a bare substring.
+        final movieFinder = find.byType(MoviePage);
+        final visibleTexts = tester
+            .widgetList<Text>(
+              find.descendant(of: movieFinder, matching: find.byType(Text)),
+            )
+            .map((widget) => widget.data)
+            .whereType<String>()
+            .toList();
+        final expectedFull =
+            '${target.title} · ${target.lines[0].episodes[1].name}';
+        final width =
+            MediaQuery.sizeOf(tester.element(movieFinder.first)).width;
+        if (width >= 1000) {
+          expect(visibleTexts, contains(expectedFull));
+          expect(visibleTexts.where((v) => v == target.title), isEmpty);
+        } else {
+          expect(visibleTexts, contains(target.title));
+          expect(visibleTexts.where((v) => v == expectedFull), isEmpty);
+        }
         final watch = await app.library.lastWatch(app.sourceId, target);
         expect(watch?.film.id, target.id);
         expect(watch?.line, 0);
