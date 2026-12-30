@@ -1,5 +1,7 @@
 # 播放失败后的智能恢复中心验收标准
 
+> 文档状态：已落地（Android `1.1.0.37` / Windows `1.1.0.32`）。对应验收与发布记录见 [播放恢复中心验收报告](../verification/PLAYBACK-RECOVERY-ACCEPTANCE-20261222.md) 与 [发布记录](../verification/RELEASE-37-32.md)。
+
 ## 1. 文档目的
 
 本文定义“播放失败后的智能恢复中心”的可执行验收标准。验收对象包括恢复状态模型、`PlaybackRecoveryController`、`MoviePage` 接入逻辑、片源恢复策略，以及后续恢复状态界面。

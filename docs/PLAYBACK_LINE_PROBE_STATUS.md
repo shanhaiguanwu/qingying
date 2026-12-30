@@ -1,7 +1,7 @@
 # 播放页自动探测与线路筛选：实施状态与验收记录
 
-更新日期：2026-12-29。依据 [规划](PLAYBACK_LINE_PROBE_PLAN.md) 与 [验收标准](PLAYBACK_LINE_PROBE_ACCEPTANCE.md)。
-本轮在本地分支 `feat/line-probe-closeout`（基线 `main@10578ca`）完成 3.4 节四项收尾与测试缺口；未合并、未推送、未修改版本号、未发布。`LINE_PROBE` 仍为编译期开关，**默认关闭**。平台历史记录见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)，本文的实测数据均来自本轮 2026-12-29 运行。
+更新日期：2026-12-30。依据 [规划](PLAYBACK_LINE_PROBE_PLAN.md) 与 [验收标准](PLAYBACK_LINE_PROBE_ACCEPTANCE.md)。
+本轮 3.4 节四项收尾、测试缺口与盲审返修已完成并合并进 `main`（`bc4d255`），随 Android `1.1.0.42` / Windows `1.1.0.37`（发布提交 `20e8959`）发布。`LINE_PROBE` 仍为编译期开关，**默认关闭**；真机签收仍待后续补齐。平台历史记录见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)，下文实测数据保留 2026-12-29 验收运行结果。
 
 ## 1. 本轮实现（3.4 节四项）
 

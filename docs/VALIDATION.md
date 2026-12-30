@@ -2,6 +2,19 @@
 
 > 本文是按时间倒序整理的发布与验收历史。当前发布版本、构建命令和限制以根目录 README 为准。Android 1.1.0.31–33 的签名连续性问题见 [`verification/ANDROID-SIGNING-INCIDENT-20261221.md`](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
 
+## Android 1.1.0.42 与 Windows 1.1.0.37 发布基线（2026-12-30）
+
+- 发布提交：`20e8959c9c9ab6fac213f45c27a59100488da82b`（标签 `qingying-v1.1.0-42` / `qingying-windows-v1.1.0-37`）。合并了可选播放线路探测及独家5候选恢复、收尾适配与盲审返修（`10578ca`、`d577c9b`、`bc4d255`）；编译期开关 `LINE_PROBE` 默认关闭。
+- Android 正式包：`dist/release-42-37/qingying-1.1.0-42-release.apk`，108,557,638 字节，SHA-256 `843b3038b32a6f0cb4a9b95312c9eb6bf70a77bee3795b2dc0da9b06b1a26d26`；versionCode `42`、沿用固定正式签名证书。
+- Windows 正式包：`dist/release-42-37/Qingying-1.1.0-windows-x64-setup.exe`，29,028,173 字节，SHA-256 `1141159aee08354271b9d12a66f041fac090342d8ee737a7642cc81e50f391eb`；versionCode `37`。
+- 线路探测实现范围、双端夹具测试结果与待真机签收项详见 [实施状态与验收记录](PLAYBACK_LINE_PROBE_STATUS.md) 及 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)。
+
+## Android 1.1.0.39–41 与 Windows 1.1.0.34–36 发布摘要（2026-12-27–28）
+
+- **Android 1.1.0.41 / Windows 1.1.0.36**（`a2deb93`，2026-12-28）：修复 Android 退出时播放器释放竞态与恢复提示超时（`adb604f`），新增本地目录候选地址回退并补齐片源更新测试（`e8df4c2`）。
+- **Android 1.1.0.40 / Windows 1.1.0.35**（`e9771ca`，2026-12-27）：统一全屏清晰度/着色器/倍速右侧抽屉与边缘进度条样式（`ad1ffa7`），修复 mpv 渲染画质档位及 CAS/FSR GPU shader 真实生效问题（`14dc1ab`）。
+- **Android 1.1.0.39 / Windows 1.1.0.34**（`e384c97`，2026-12-27）：合入 HLS 清晰度手选与可回退画质档位（`4184d3a`、`0913849`）、代码审查 P1/P2 隐患收口（`adf2842`），并完成响应式 Zinc 播放页重设计与无边框交互控件改版（`05ebba1`–`896bc84`）。
+
 ## Android 1.1.0.38 与 Windows 1.1.0.33 发布验证（2026-12-22）
 
 - 本地快进同步 GitHub `main` 的 `41722a9`（统一 HLS 下载计划）和 `c1cc1fb`（待实施的视频质量规划文档）；发布提交 `cfcec0e0fdd9a8a2af7b388a2b5504cedf3c734a`。Android Release `qingying-v1.1.0-38` id `492798689`；Windows Release `qingying-windows-v1.1.0-33` id `492800120`（Latest）；两 tag 指向发布提交，五个资产 API digest 与本地一致。
