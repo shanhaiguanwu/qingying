@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import '../domain/models.dart';
 import 'catalog.dart';
+import 'catalog_diagnostics.dart';
 import 'media_probe.dart';
 import 'source_recovery.dart';
 
@@ -68,11 +69,23 @@ class DirectCatalog extends CatalogProvider {
   final Map<String, DateTime> _failed = {};
   final Map<String, int> _failures = {};
   final Map<String, String> status = {};
+  final Map<String, ClassifiedError> siteErrors = {};
+  final Map<String, Object> _lastRawErrors = {};
+  int lastDirectSucceededSites = 0;
+  int lastDirectTotalSites = 0;
+  int lastDirectItems = 0;
+  CatalogLoadSummary? lastLoad;
   Set<String> get enabledSites => _providers.keys.map((s) => s.code).toSet();
   Future<void> probeSite(ResourceSite site) async {
     if (!_providers.containsKey(site)) throw const FormatException('未启用');
+    _lastRawErrors.remove(site.code);
     final page = await _load(site, force: true);
-    if (page == null || page.items.isEmpty) {
+    if (page == null) {
+      final raw = _lastRawErrors[site.code];
+      if (raw != null) throw raw;
+      throw const FormatException('无有效目录');
+    }
+    if (page.items.isEmpty) {
       throw const FormatException('无有效目录');
     }
   }
@@ -123,9 +136,9 @@ class DirectCatalog extends CatalogProvider {
         client ??
         Dio(
           BaseOptions(
-            connectTimeout: const Duration(seconds: 2),
+            connectTimeout: const Duration(seconds: 5),
             receiveTimeout: const Duration(seconds: 12),
-            sendTimeout: const Duration(seconds: 2),
+            sendTimeout: const Duration(seconds: 5),
             followRedirects: false,
           ),
         );
@@ -279,12 +292,18 @@ class DirectCatalog extends CatalogProvider {
           .toList();
       _failed.remove(url);
       _failures.remove(url);
+      siteErrors.remove(site.code);
+      _lastRawErrors.remove(site.code);
       return (provider: p, page: CatalogPage(mapped, page, result.pages));
-    } on TypeError {
+    } on TypeError catch (e) {
       _markFailed(p.config.endpoint);
+      _lastRawErrors[site.code] = e;
+      siteErrors[site.code] = classifyNetworkError(e);
       return null;
-    } on Exception {
+    } on Exception catch (e) {
       _markFailed(p.config.endpoint);
+      _lastRawErrors[site.code] = e;
+      siteErrors[site.code] = classifyNetworkError(e);
       return null;
     }
   }
@@ -377,7 +396,7 @@ class DirectCatalog extends CatalogProvider {
                   Duration(
                     milliseconds: fresh
                         ? 350
-                        : (query.isEmpty && category.isEmpty ? 1200 : 1500),
+                        : (query.isEmpty && category.isEmpty ? 2200 : 2600),
                   ),
                   finish,
                 );
@@ -398,6 +417,8 @@ class DirectCatalog extends CatalogProvider {
     await done.future;
     timer.cancel();
     grace?.cancel();
+    lastDirectSucceededSites = pages.length;
+    lastDirectTotalSites = _providers.length;
     if (pages.isEmpty) {
       throw const FormatException('资源站暂时无法连接，请检查网络或到“我的”调整资源站');
     }
@@ -447,6 +468,19 @@ class DirectCatalog extends CatalogProvider {
     for (final film in films.values) {
       _fresh[film] = stamp;
     }
+    lastDirectItems = films.length;
+    lastLoad = CatalogLoadSummary(
+      isSearch: query.isNotEmpty,
+      primaryAttempted: false,
+      primarySucceeded: false,
+      primaryItems: 0,
+      primaryError: null,
+      directSucceededSites: lastDirectSucceededSites,
+      directTotalSites: lastDirectTotalSites,
+      directItems: films.length,
+      usingBackup: false,
+      at: DateTime.now(),
+    );
     return CatalogPage(films.values.toList(), page, pages);
   }
 

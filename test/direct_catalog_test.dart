@@ -304,7 +304,7 @@ void main() {
           'list': [row('lzm3u8', episodes: '第02集\$$base/down.m3u8')],
         };
       }
-      await Future<void>.delayed(const Duration(milliseconds: 1400));
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
       return {
         'list': [
           row('bfzym3u8', episodes: '第1集\$$base/1.m3u8#第2集\$$base/2.m3u8'),

@@ -8,6 +8,7 @@ import '../app_updater.dart';
 import '../app_state.dart';
 import '../domain/models.dart';
 import '../data/catalog.dart';
+import '../data/catalog_diagnostics.dart';
 import '../data/direct_catalog.dart';
 import '../data/hybrid_catalog.dart';
 import 'speed_test.dart';
@@ -1519,11 +1520,11 @@ class SettingsPage extends StatelessWidget {
               ),
             ListTile(
               leading: const Icon(Icons.speed),
-              title: const Text('片源测速'),
-              subtitle: const Text('比较目录响应时间，播放页可测视频速度'),
+              title: const Text('片源测速与诊断'),
+              subtitle: const Text('测量目录耗时、查看报错分类并复制脱敏诊断'),
               onTap: () => showSpeedTest(
                 context,
-                title: '片源测速',
+                title: '片源测速与诊断',
                 tasks: {
                   if (direct is HybridCatalog)
                     '大师兄': () => catalogLatency(() async {
@@ -1538,6 +1539,21 @@ class SettingsPage extends StatelessWidget {
                           catalogLatency(() => direct.probeSite(site)),
                 },
                 media: false,
+                diagnosticsBuilder: (results, errors) =>
+                    formatCatalogDiagnostics(
+                      appVersion: ReleaseVersion.current.label,
+                      hasPrimaryConfig: hasPrimaryConfig,
+                      usePrimary: app.usePrimary,
+                      autoUpdateSource: app.autoUpdateSource,
+                      filterAds: app.filterAds,
+                      enabledDirectSites: direct.enabledSites.length,
+                      totalDirectSites: resourceSites.length,
+                      lastLoad: direct.lastLoad,
+                      siteStatuses: direct.status,
+                      siteErrors: direct.siteErrors,
+                      speedResults: results,
+                      speedErrors: errors,
+                    ),
               ),
             ),
           ],

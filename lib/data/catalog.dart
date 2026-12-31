@@ -29,6 +29,23 @@ String cleanHtml(String s) => s
     .replaceAll('&quot;', '"')
     .trim();
 
+/// Normalizes poster/cover image URLs from upstream MacCMS/original catalogs.
+/// Trims whitespace, upgrades protocol-relative `//host/path` links to HTTPS,
+/// and rejects non-HTTP(S) or malformed URLs.
+String normalizePosterUrl(String raw) {
+  var value = raw.trim();
+  if (value.isEmpty) return '';
+  if (value.startsWith('//')) value = 'https:$value';
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      !['http', 'https'].contains(uri.scheme.toLowerCase()) ||
+      uri.host.isEmpty ||
+      value.contains(RegExp(r'[\r\n\t]'))) {
+    return '';
+  }
+  return value;
+}
+
 class MacCmsProvider extends CatalogProvider {
   @override
   final SourceConfig config;
@@ -92,7 +109,7 @@ class MacCmsProvider extends CatalogProvider {
     return Film(
       id: t('vod_id').isEmpty ? t('id') : t('vod_id'),
       title: cleanHtml(t('vod_name')),
-      poster: t('vod_pic'),
+      poster: normalizePosterUrl(t('vod_pic')),
       description: cleanHtml(
         t('vod_content').isEmpty ? t('vod_blurb') : t('vod_content'),
       ),

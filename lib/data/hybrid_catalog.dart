@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../domain/models.dart';
+import 'catalog_diagnostics.dart';
 import 'direct_catalog.dart';
 import 'media_probe.dart';
 import 'original_catalog.dart';
@@ -48,9 +49,25 @@ class HybridCatalog extends DirectCatalog {
     }
   }
 
+  static Future<({T? value, ClassifiedError? error})> _optionalClassified<T>(
+    Future<T> request,
+    int seconds,
+  ) async {
+    try {
+      return (
+        value: await request.timeout(Duration(seconds: seconds)),
+        error: null,
+      );
+    } on Exception catch (e) {
+      return (value: null, error: classifyNetworkError(e));
+    } on TypeError catch (e) {
+      return (value: null, error: classifyNetworkError(e));
+    }
+  }
+
   @override
   Future<List<Category>> categories() async {
-    final groups = await _optional(primary.categories(), 3) ?? [];
+    final groups = await _optional(primary.categories(), 6) ?? [];
     final result = <Category>[];
     final names = <String>{};
     for (final c in groups) {
@@ -109,14 +126,14 @@ class HybridCatalog extends DirectCatalog {
         (category.isEmpty || _categories.containsKey(category)) &&
         !(page > 1 && (home || rank));
     final main = usePrimary
-        ? _optional(
+        ? _optionalClassified(
             primary.browse(
               category: category,
               query: query,
               page: page,
               filters: filters,
             ),
-            home ? 4 : 7,
+            home ? 8 : 9,
           )
         : null;
     final extra = rank || filters.values.any((v) => v.isNotEmpty)
@@ -129,15 +146,41 @@ class HybridCatalog extends DirectCatalog {
               query: query,
               page: page - offset,
             ),
-            8,
+            10,
           );
-    final first = await main;
+    var previewEmitted = false;
+    void emitPreview(CatalogPage? firstPart, CatalogPage? secondPart) {
+      if (previewEmitted || onPreview == null) return;
+      final preview = _merge(firstPart, secondPart, page, offset, home);
+      if (preview.items.isNotEmpty) {
+        previewEmitted = true;
+        onPreview(preview);
+      }
+    }
+
+    if (onPreview != null && main != null && extra != null) {
+      unawaited(
+        main.then((res) {
+          if (res.value != null && res.value!.items.isNotEmpty) {
+            emitPreview(res.value, null);
+          }
+        }),
+      );
+      unawaited(
+        extra.then((sec) {
+          if (sec != null && sec.items.isNotEmpty) {
+            emitPreview(null, sec);
+          }
+        }),
+      );
+    }
+    final mainResult = main == null ? null : await main;
+    final first = mainResult?.value;
     if (onPreview != null &&
         first != null &&
         first.items.isNotEmpty &&
         extra != null) {
-      final preview = _merge(first, null, page, 0, false);
-      if (preview.items.isNotEmpty) onPreview(preview);
+      emitPreview(first, null);
     }
     final second =
         onPreview == null &&
@@ -159,8 +202,27 @@ class HybridCatalog extends DirectCatalog {
     if (offset == 1 && page == 2 && revision == _homeRevision) {
       _deferredHome = null;
     }
+    final nextUsingBackup =
+        page == 1 && query.isEmpty ? usePrimary && first == null : usingBackup;
+    lastLoad = CatalogLoadSummary(
+      isSearch: query.isNotEmpty,
+      primaryAttempted: usePrimary,
+      primarySucceeded: first != null,
+      primaryItems: first?.items.length ?? 0,
+      primaryError: mainResult?.error,
+      directSucceededSites: second == null ? 0 : lastDirectSucceededSites,
+      directTotalSites: enabledSites.length,
+      directItems: second?.items.length ?? 0,
+      usingBackup: nextUsingBackup,
+      at: DateTime.now(),
+    );
     if (first == null && second == null) {
-      throw const FormatException('片源暂时无法连接，请在“我的”中测速或重新加载');
+      final hint = mainResult?.error?.hint;
+      throw FormatException(
+        hint == null
+            ? '片源暂时无法连接，请在“我的 → 片源测速”查看诊断或重新加载'
+            : '片源暂时无法连接（${mainResult!.error!.shortText}），请在“我的 → 片源测速”查看诊断',
+      );
     }
     if (page == 1 && query.isEmpty) usingBackup = usePrimary && first == null;
     return _merge(first, second, page, offset, home);
@@ -189,7 +251,10 @@ class HybridCatalog extends DirectCatalog {
       if (prior == null) {
         films[f.id] = f;
       } else if (sameRecoveryFilm(prior, f)) {
-        films[f.id] = prior.withLines([...prior.lines, ...f.lines]);
+        final merged = prior.withLines([...prior.lines, ...f.lines]);
+        films[f.id] = prior.poster.isEmpty && f.poster.isNotEmpty
+            ? Film.fromJson({...merged.toJson(), 'poster': f.poster})
+            : merged;
       } else {
         final meta = f.lines.first.metadata;
         final id = "${meta['code']}:${meta['siteId']}";

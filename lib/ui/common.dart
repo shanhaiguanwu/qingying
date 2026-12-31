@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../data/catalog.dart';
+import '../data/catalog_diagnostics.dart';
 import '../domain/models.dart';
 import '../data/watch_frames.dart';
 import 'theme.dart';
@@ -25,11 +27,14 @@ Future<T?> showSettledDialog<T>({
 }
 
 String readableError(Object error) {
-  final s = error.toString();
-  if (s.contains('SocketException') || s.contains('connection error')) {
-    return '连接失败，请检查网络和片源地址';
+  if (error is FormatException) {
+    return error.message.trim().isEmpty ? '数据格式异常，请稍后重试' : error.message;
   }
-  if (s.contains('timeout')) return '请求超时，请稍后重试';
+  final classified = classifyNetworkError(error);
+  if (classified.kind != NetworkErrorKind.other) {
+    return '${classified.shortText}：${classified.hint}';
+  }
+  final s = error.toString();
   return s
       .replaceFirst('FormatException: ', '')
       .replaceFirst('Exception: ', '');
@@ -120,16 +125,77 @@ class EmptyView extends StatelessWidget {
   }
 }
 
-class Poster extends StatelessWidget {
+const _posterHeaders = {
+  'User-Agent':
+      'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+};
+
+class Poster extends StatefulWidget {
   final Film film;
   final double? width;
   const Poster(this.film, {super.key, this.width});
+
+  @override
+  State<Poster> createState() => _PosterState();
+}
+
+class _PosterState extends State<Poster> {
+  static const _retryDelays = [
+    Duration(milliseconds: 800),
+    Duration(milliseconds: 2500),
+  ];
+
+  int _attempt = 0;
+  int _handledFailureAttempt = -1;
+  bool _reportedLoaded = false;
+  Timer? _retryTimer;
+
+  String get _posterUrl => normalizePosterUrl(widget.film.poster);
+
+  @override
+  void didUpdateWidget(covariant Poster oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (normalizePosterUrl(oldWidget.film.poster) != _posterUrl) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _attempt = 0;
+      _handledFailureAttempt = -1;
+      _reportedLoaded = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onImageError(String url, Object error) {
+    if (_handledFailureAttempt == _attempt) return;
+    _handledFailureAttempt = _attempt;
+    unawaited(NetworkImage(url, headers: _posterHeaders).evict());
+    if (_attempt < _retryDelays.length) {
+      PosterDiagnostics.instance.recordRetry();
+      final delay = _retryDelays[_attempt];
+      _retryTimer?.cancel();
+      _retryTimer = Timer(delay, () {
+        if (!mounted) return;
+        setState(() => _attempt++);
+      });
+      return;
+    }
+    PosterDiagnostics.instance.recordFailure(error);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final film = widget.film;
+    final width = widget.width;
+    final posterUrl = _posterUrl;
     // 列表里的缩略图只保留底色或封面，不叠标题、备注和评分。
-    final small = width != null && width! < 80;
+    final small = width != null && width < 80;
     // 窄卡片放不下更新标签，留着只会截断成半句。
-    final narrow = width != null && width! < 110;
+    final narrow = width != null && width < 110;
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     return ClipRRect(
@@ -178,20 +244,32 @@ class Poster extends StatelessWidget {
                       ),
                     ),
             ),
-            if (film.poster.startsWith('http'))
+            if (posterUrl.isNotEmpty)
               Image.network(
-                film.poster,
+                posterUrl,
+                key: ValueKey('$posterUrl#$_attempt'),
+                headers: _posterHeaders,
                 fit: BoxFit.cover,
                 frameBuilder:
-                    (context, child, frame, wasSynchronouslyLoaded) =>
-                        wasSynchronouslyLoaded
-                        ? child
-                        : AnimatedOpacity(
-                            opacity: frame == null ? 0 : 1,
-                            duration: const Duration(milliseconds: 240),
-                            child: child,
-                          ),
-                errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+                    (context, child, frame, wasSynchronouslyLoaded) {
+                      if (frame != null && !_reportedLoaded) {
+                        _reportedLoaded = true;
+                        PosterDiagnostics.instance.recordLoaded(
+                          afterRetry: _attempt > 0,
+                        );
+                      }
+                      return wasSynchronouslyLoaded
+                          ? child
+                          : AnimatedOpacity(
+                              opacity: frame == null ? 0 : 1,
+                              duration: const Duration(milliseconds: 240),
+                              child: child,
+                            );
+                    },
+                errorBuilder: (_, error, stack) {
+                  _onImageError(posterUrl, error);
+                  return const SizedBox.shrink();
+                },
               ),
             if (!small) ...[
               if (!narrow && (film.remarks.isNotEmpty || film.genre.isNotEmpty))
