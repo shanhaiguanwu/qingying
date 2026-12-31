@@ -1,7 +1,7 @@
 # 播放页自动探测与线路筛选：实施状态与验收记录
 
 更新日期：2026-12-30。依据 [规划](PLAYBACK_LINE_PROBE_PLAN.md) 与 [验收标准](PLAYBACK_LINE_PROBE_ACCEPTANCE.md)。
-本轮 3.4 节四项收尾、测试缺口与盲审返修已完成并合并进 `main`（`bc4d255`），随 Android `1.1.0.42` / Windows `1.1.0.37`（发布提交 `20e8959`）发布。`LINE_PROBE` 仍为编译期开关，**默认关闭**；真机签收仍待后续补齐。平台历史记录见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)，下文实测数据保留 2026-12-29 验收运行结果。
+本轮 3.4 节四项收尾、测试缺口与盲审返修已完成并合并进 `main`（`bc4d255`），随 Android `1.1.0.42` / Windows `1.1.0.37`（发布提交 `20e8959`）发布。2026-12-30 续跑补齐了 Windows 与 Android 模拟器画质联动回归、T01 贯穿、K02 实机缓存与 45 秒 TTL 到期、120 秒主播放持续稳定性、L07 压力计数、真实公网独家5脱敏抽查（第 3.6 节），以及 Android 真机（Xiaomi `24129PN74C`，SM8750，Android 17 / API 37）全套实测（第 3.7 节，21/22 通过，120 秒真机 HLS 位置回跳待跟进）。`LINE_PROBE` 仍为编译期开关，**默认关闭**。平台历史记录见 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)。
 
 ## 1. 本轮实现（3.4 节四项）
 
@@ -112,33 +112,65 @@
 | Android 恢复默认（center+source） | 8 通过 + 2 跳过；首播超时提示 1346ms |
 | Android 恢复 `LINE_PROBE=true`（center+source） | 10/10 通过；首播提示 1267ms；繁忙故障到提示 105/57/110ms（全部 <2000ms）；新探测轮 2/2 backupAllowed=true（帧计数 16→22，counter_baseline=22、位置 734ms，续播位置 13.65s）；失败/取消无重启 lateCalls 6/5 |
 | Android `line_removal_test` / `player_controls_test` | 2/2 通过；5/5 通过（独立 HLS 夹具 18776 已启动） |
-| 待签收项 | 真实公网独家5（C05/C06）样本、Android 真机、120 秒主播放持续稳定性、L07 压力计数与范围外 M/P/K/L/Q 用例仍待签收，未从单测或模拟器结果推断真机通过 |
+| 待签收项 | 2026-12-29 时待签收的画质联动、T01/K02、120 秒稳定性、L07 压力与公网独家5抽查已在 2026-12-30 补测完成（见第 3.6 节）；**Android 真机签收**与其余未自动化单项仍待签收，未从单测或模拟器结果推断真机通过 |
+
+### 3.6 续跑补测验收（2026-12-30，基于 `231dedd`）
+
+在 Windows x64 与 Android 模拟器 `emulator-5554`（`Dayweave_API36`，API 36，x86_64）上补齐了画质联动、贯穿用例、TTL 实机验证、长时稳定性、资源压力与真实公网独家5脱敏抽查：
+
+| 验收项目 | 平台 / 命令 | 结果与关键证据 |
+| --- | --- | --- |
+| 画质与清晰度联动回归（默认） | Windows `integration_test/windows_video_quality_test.dart` | **6/6 通过**。真实 GPU 像素差异：高质量缩放 `297597/610200`、CAS `225665/610200`、FSR `227194/610200`（`maxDiff=255`，非黑像素 `66.6%–67.0%`） |
+| 画质与清晰度联动回归（`LINE_PROBE=true`） | Windows `integration_test/windows_video_quality_test.dart --dart-define=LINE_PROBE=true` | **6/6 通过**。真实 GPU 像素差异：高质量缩放 `297731/610200`、CAS `225658/610200`、FSR `227195/610200` |
+| 画质与清晰度联动回归（`LINE_PROBE=true`） | Android 模拟器 `integration_test/video_quality_test.dart --dart-define=LINE_PROBE=true` | **6/6 通过**（1080p/720p/480p 变体切换、403、slow、recovery、exit 全通过） |
+| T01 贯穿用例（A/B/C/D/E 五线路） | Windows & Android 模拟器 `integration_test/line_probe_acceptance_test.dart`（`LINE_PROBE=true`） | **双端通过**。C（中段 403）在 `checkingMedia` 失败、D（损坏流）在 `confirmingPlayback` 失败；面板常开前 `[0:NBY, 4:备用E]`，放行独家5后动态按原序插入为 `[0:NBY, 1:独家5, 4:备用E]`；点选 E 后同集续播（Windows `17625ms→19125ms`、Android `19291ms→20500ms`），面板重排为 `[4:备用E, 0:NBY, 1:独家5]`；切第 3 集旧结果立即失效，E 请求数 `0`，B 第 3 集 403 隐藏（`ep3B403Hits=1`） |
+| K02 实机缓存命中与 45s TTL 到期复验 | Windows & Android 模拟器 `line_probe_acceptance_test.dart` | **双端通过**。有效期内开关面板命中缓存（`backupResolves=1`，面板打开 Windows `864ms` / Android `900ms`）；面板常开跨越 45 秒边界后自动触发 `freshResolve` 并复验通过（Windows `46021ms`、Android `46809ms`，`backupResolves=2`），期间主播放不中断 |
+| 120 秒主播放持续稳定性（含 3 轮后台重测） | Windows & Android 模拟器 `line_probe_acceptance_test.dart` | **双端通过**。Windows：`elapsed=120332ms`、`advanced=120333ms`、最大停滞 `526ms`（<2000ms）、错误 `0`、`1280×720`、完成 `5` 轮后台验证；Android 模拟器：`elapsed=120008ms`、`advanced=120041ms`、最大停滞 `544ms`（<2000ms）、错误 `0`、`1280×720`、完成 `5` 轮后台验证 |
+| L07 资源压力计数（10 次进退 + 20 次恢复交替取消） | Windows & Android 模拟器 `line_probe_acceptance_test.dart --dart-define=ACCEPT_CASE=l07` | **双端通过**。10 次进入验证中退出（20 个迟到解析回调）：Windows 最大退出 `395ms`、Android `449ms`，0 异常，Android 每次 `VideoOutput` 均配对 `wid=0` 释放；连续 20 次恢复（10 次取消 + 10 次耗尽，`attempts=20`）：双端均 0 异常，退出后活动任务归零 |
+| 真实公网独家5（`covip`）脱敏抽查（C05/C06） | Windows `integration_test/covip_live_probe_test.dart --dart-define-from-file=.local/original-defines.json --dart-define=LIVE_COVIP_TEST=true` | **抽查完成（脱敏记录）**。共检查 5 部真片、命中 4 个 `covip` 样本：**2 通过 / 2 解析阶段失败**。通过样本：`filmId=1123571`（`960×540`，时长 `2057040ms`，自然推进 `560ms`，0 错误，释放 `16ms`，总耗时 `7473ms`）与 `filmId=1126836`（`960×540`，时长 `1481151ms`，自然推进 `640ms`，0 错误，释放 `18ms`，总耗时 `9644ms`）；失败样本：`filmId=1147932`（解析阶段超时 `25002ms`，同片对照线路 `NBY` 确认通过 `1920×826` 释放 `10ms`）与 `filmId=1136337`（解析失败 `948ms`）。本轮抽样未命中公网地区 403，地区限制分类仍以单测与本地可控样本为准 |
+
+### 3.7 Android 真机实测（2026-12-30，Xiaomi `24129PN74C`）
+
+- **设备环境**：Xiaomi `24129PN74C`（`SM8750`，`arm64-v8a`，Android 17 / API 37，`1200×2670`），通过 `ORG_GRADLE_PROJECT_qingyingLayoutPreview=true` 并存包名（`app.qingying.qingying.layoutpreview`）安装运行，未覆盖机内正式版清影（`1.1.0` 构建 `40`）；通过 `adb reverse` 转发本地 `18769`/`18775`/`18776` 端口。视频输出为默认配置（`vo=null, hwdec=null` → 实际硬解 `c2.qti.avc.decoder`），真机上 `Player.screenshot` 直接抓帧成功（`frame=true, counter_baseline=null`），无需回退模拟器帧计数模式。
+- **执行入口**：单跑 `integration_test/line_probe_page_test.dart`（`LINE_PROBE=true`）+ 单包合并入口 `integration_test/real_device_acceptance_suite.dart`（共 22 项，**21 通过 / 1 失败待查**）：
+
+| 真机验收项 | 结果 | 实测数据与证据 |
+| --- | --- | --- |
+| 播放页探测（`line_probe_page_test`） | **1/1 通过** | 13s 完成；两集均候选 2/已检查 2，`独家5=true, 坏线路=false`；真机直接抓帧 `frame=true, counter_baseline=null, errors=0`；播放器释放 `22ms` |
+| 播放器级后台解码冒烟（`line_probe_android_test`） | **1/1 通过** | `confirmMs=1461`（`1280×720`, `frame=true, errors=0`），主播放期间连续前进 `1468ms`；404 拒绝 `621ms`（释放 `8ms`）；取消 `625ms` 返回 `unavailable`（释放 `34ms`） |
+| 真机 GPU 画质与清晰度联动（`video_quality_test`，`LINE_PROBE=true`） | **6/6 通过** | 主清单 1080p/720p/480p 变体切换、403、slow、recovery、exit 及渲染档位切换/回退全部通过，无 EGL 崩溃或黑屏 |
+| 恢复中心与跨源恢复（`playback_recovery_center_test` + `source_recovery_test`，`LINE_PROBE=true`） | **10/10 通过** | 首播恢复提示 `338ms`；双后台检查繁忙时故障提示 `114/89/112ms`（均远小于 `2000ms`）；恢复后新探测轮 `total=2/checked=2/backupAllowed=true`（释放 `23–27ms`，续播 `13.5s`）；失败/取消后迟到请求无重启（`lateCalls=6/5`）；跨源恢复与耗尽 2/2 通过 |
+| T01 贯穿用例（五线路） | **通过** | C（中段 403）在 `checkingMedia` 拒绝、D（损坏流）在 `confirmingPlayback` 拒绝；常开面板由 `[0:NBY, 4:备用E]` 动态按原序插入为 `[0:NBY, 1:独家5, 4:备用E]`；选 E 续播 `18291ms→19750ms`、面板重排为 `[4:备用E, 0:NBY, 1:独家5]`；切第 3 集 E 请求 `0` 次、B 403 隐藏（`ep3B403Hits=1`）；释放 `7–31ms` |
+| K02 缓存命中与 45s TTL 到期复验 | **通过** | 有效期内开关面板命中缓存（`926ms`，`backupResolves=1`）；跨越 45 秒自动触发 `freshResolve` 并复验通过（`46413ms`，`backupResolves=2`），主播放连续推进至 `47791ms`（释放 `21–46ms`） |
+| L07 资源压力（10 次进退 + 20 次恢复交替取消） | **通过** | 10 次进入验证中退出（20 迟到回调）：最大退出 `381ms`，每次 `VideoOutput` 均配对 `wid=0` 释放，0 异常；20 次恢复（10 取消 + 10 耗尽，`attempts=20`）：0 异常，结束时活动任务归零 |
+| 120 秒主播放持续稳定性（含 3 轮后台重测） | **未通过（待排查）** | 两次实测均呈现同一现象：前 95 秒（复跑）完全平稳，4 轮后台验证（初始 + 3 次重试，释放 `20–52ms`）期间**最大停滞仅 `570ms`**、`c2.qti.avc.decoder` 恒定 24.0 FPS、0 报错；但在后台空闲后的 `t=95.6s`（首次为 `t=112.1s`），`player.state.position` 无缝回跳至 `208ms` 且 `quality-server` 收到新一套 `GET /720/index0.ts..index31.ts`，期间 `MoviePage` 未调用 `open`/`seek`、`MediaCodec` 未 flush/重建。初步指向 `libmpv`/FFmpeg HLS 解复用器在真机（含 USB `adb reverse` 路径）读取后续分片时的流重载行为，已补充 `player.stream.log` 诊断，待下次抓日志定因后再签收 |
 
 ## 4. 性能与资源记录（验收标准 §8.2）
 
 | 项目 | 本轮记录 |
 | --- | --- |
-| 恢复提示 <2000ms | 返修后最新：Windows 首播失败 778–812ms，繁忙故障 153/129/142ms（首轮 114/80/62ms）；Android 超时恢复 1267–1346ms，繁忙故障 105/57/110ms（首轮 106/163/140ms）；每次均严格 <2000ms |
-| 冷启动探测 | Windows 后台确认 1229–1266ms（1920×1080）；Android 模拟器冷确认 1768–1933ms（1280×720，帧计数严格递增如 17→23、20→27、23→30）；主播放首帧独立于后台确认 |
-| 缓存命中 | 可控时钟单测覆盖 40s 时新轮沿用 5s 剩余寿命、45s 边界失效、5s 冷却；设备端缓存命中单独计时未注入，未作为设备实测项 |
+| 恢复提示 <2000ms | Windows 首播失败 778–812ms，繁忙故障 153/129/142ms；Android 模拟器超时恢复 1267–1346ms，繁忙故障 105/57/110ms；**Android 真机**首播 `338ms`，繁忙故障 **`114/89/112ms`**；三端每次均严格 <2000ms |
+| 冷启动探测 | Windows 后台确认 1229–1266ms；Android 模拟器冷确认 1768–1933ms（帧计数递增）；**Android 真机**冷确认 **`1461ms`**（直接抓帧 `frame=true`，`1280×720`）；主播放首帧独立于后台确认 |
+| 缓存命中与 TTL | 单测覆盖 40s 剩余寿命/45s 边界/5s 冷却；实机 K02 验证有效期内命中缓存不重解析（Win `864ms` / 模拟器 `900ms` / **真机 `926ms`**），跨 45 秒自动 `freshResolve` 复验通过（Win `46.02s` / 模拟器 `46.81s` / **真机 `46.41s`**） |
 | 候选/请求峰值 | 单测受控峰值：媒体检查 2、播放确认 1；HLS 首段/中段并行探测由既有 `media_probe_test` 核对（212ms、峰值 2）；设备端 HTTP 请求峰值未单独计数 |
-| 解码器数量 | 主播放器 1 + 后台验证播放器最多 1（Windows/Android 运行日志均同时出现两个 VideoOutput 句柄）；未观察到第二个并发后台验证播放器 |
-| 资源退出 | Windows 探测播放器释放 1–16ms，取消 203ms；Android 确认释放 77–101ms，取消总耗时 432–851ms（返修复跑 766ms，其中释放 20ms 同级）；日志无迟到的 seek/open；未做 L07 连续 10 次/20 次压力计数 |
-| 主播放稳定性 | Windows 探测期间前进 1201–1267ms、错误 0；Android 冒烟前进 1768–1935ms、错误 0、持续播放；恢复后按 12–14s 续播并继续前进；120 秒持续稳定性与 L07 资源基线计数未执行，仍待验收 |
+| 解码器数量 | 主播放器 1 + 后台验证播放器最多 1（真机 `VideoService` 实测 `decMid count` 峰值为 2，释放后回落至 1）；未观察到第二个并发后台验证播放器 |
+| 资源退出与 L07 压力 | 探测播放器释放：Win `1–18ms`、模拟器 `61–116ms`、**真机 `7–52ms`**（取消总耗时 `625ms`）。L07 压力（10 进退 + 20 恢复）：Win 最大退出 `395ms`、模拟器 `449ms`、**真机 `381ms`**，三端全程 0 异常、退出后活动任务归零 |
+| 主播放稳定性（120 秒） | Windows（120.33s，最大停滞 **526ms**，错误 0）与 Android 模拟器（120.01s，最大停滞 **544ms**，错误 0）通过；**Android 真机**前 95s 含 4 轮后台探测平稳（最大停滞 **570ms**，24.0 FPS，错误 0），但在 `95.6s`/`112.1s` 出现 `libmpv` HLS 位置回跳至 0，真机 120s 稳定性暂记**待排查** |
 
 ## 5. 未验证与待签收（不虚报）
 
-- **真实公网独家5（C05/C06）样本：待签收。** 本轮只完成本地受控清单的正反对照（200/206/普通 403/地区正文 403；纯音频/解码失败/停滞/不可用）与模拟器本地媒体，公网真实片源未联网抽查。
-- **Android 真机：待签收。** 仅 `Dayweave_API36` 模拟器（API 36，x86_64）完成；真机后台解码、退出释放、主播放稳定性与真实资源独占样本未验证。模拟器结论不外推到真机。
+- **Android 真机 120 秒持续稳定性（待排查定因）：** Xiaomi `24129PN74C` 上其余 21/22 项真机验收均已通过，仅 120 秒 HLS 稳定性用例在 95.6s/112.1s 出现 `libmpv` 内部重新从 `index0.ts` 读流导致位置回跳（前 95s 含全部后台探测轮最大停滞仅 570ms、0 错误）；需下次开启 `player.stream.log` 抓出 `libmpv` 内部日志，确认是否受 USB `adb reverse` 隧道或 FFmpeg HLS 解复用行为影响。
+- **真实公网独家5（C05/C06）地区限制样本：** 2026-12-30 已在 Windows 完成 5 部真片 / 4 个 `covip` 样本脱敏抽查（2 通过含真实解码帧、2 解析失败隐藏、对照线路正常），但本次网络环境下未命中公网地区限制 403；单次抽查仅代表当次响应，地区限制 403 分类仍以单测和可控样本为依据。
 - **Windows 组合命令限制：** 规范中一次传两个集成测试文件在 Windows 上第二文件无法启动（`log reader stopped unexpectedly`），已分别单独执行并 100% 通过；未把它计作通过组合命令。
 - **预览基线：** 默认标签无基线；`qy-v2-check` 基线存在像素差异且新场景缺基线；未更新 golden。
-- **范围外全套 M/P/K/L/Q 用例：** 未逐条执行；除上述已跑自动化覆盖的条目外均标记未验证，不从单测或模拟器推断真机通过。
-- **发布：** 本轮未改版本号、未构建或发布正式 APK；签名配置与 `.local/` 未触碰。
+- **范围外其余手工单项：** 除上述自动化覆盖条目（含 T01、K02、L07、120 秒稳定性、画质联动与恢复中心）外，其余未逐条手测的 M/P/K/L/Q 单项不虚报通过。
+- **发布：** 本轮续跑验收未改生产代码、未改版本号、未构建或发布正式 APK；签名配置与 `.local/` 敏感内容未打印或提交。
 
 ## 6. 复现命令摘要
 
 ~~~powershell
 # 服务（独立终端，端口可按实际空闲端口替换）
+node verification/quality-server.cjs
 $env:QINGYING_FIXTURE_PORT = '18775'; node verification/fixture-server.cjs
 $env:QINGYING_HLS_PORT = '18776'; node verification/hls-server.cjs
 
@@ -152,16 +184,34 @@ flutter test --no-pub verification/ui_player_preview_test.dart
 # Windows（GRADLE_OPTS/NO_PROXY 见第 2 节；恢复组合命令如遇第二文件启动失败请拆成两条）
 flutter test --no-pub integration_test/line_probe_windows_test.dart -d windows
 flutter test --no-pub integration_test/line_probe_page_test.dart -d windows --dart-define=LINE_PROBE=true
+flutter test --no-pub integration_test/windows_video_quality_test.dart -d windows
+flutter test --no-pub integration_test/windows_video_quality_test.dart -d windows --dart-define=LINE_PROBE=true
+flutter test --no-pub integration_test/line_probe_acceptance_test.dart -d windows --dart-define=LINE_PROBE=true
 flutter test --no-pub integration_test/playback_recovery_center_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775
 flutter test --no-pub integration_test/source_recovery_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775
 flutter test --no-pub integration_test/playback_recovery_center_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=LINE_PROBE=true
 flutter test --no-pub integration_test/source_recovery_test.dart -d windows --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=LINE_PROBE=true
 
-# Android 模拟器 emulator-5554
+# 真实公网独家5脱敏抽查（需本地 .local/original-defines.json 与用户明确触发）
+flutter test --no-pub integration_test/covip_live_probe_test.dart -d windows --dart-define-from-file=.local/original-defines.json --dart-define=LIVE_COVIP_TEST=true
+
+# Android 模拟器 emulator-5554（需 adb -s emulator-5554 reverse tcp:18769 tcp:18769）
 flutter test --no-pub integration_test/line_probe_page_test.dart -d emulator-5554 --dart-define=LINE_PROBE=true --dart-define=PROBE_BASE=http://10.0.2.2:18775
 flutter test --no-pub integration_test/line_probe_android_test.dart -d emulator-5554 --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775
+flutter test --no-pub integration_test/video_quality_test.dart -d emulator-5554 --dart-define=LINE_PROBE=true
+flutter test --no-pub integration_test/line_probe_acceptance_test.dart -d emulator-5554 --dart-define=LINE_PROBE=true
 flutter test --no-pub integration_test/playback_recovery_center_test.dart integration_test/source_recovery_test.dart -d emulator-5554 --dart-define=QINGYING_RECOVERY_BASE=http://10.0.2.2:18775
 flutter test --no-pub integration_test/playback_recovery_center_test.dart integration_test/source_recovery_test.dart -d emulator-5554 --dart-define=QINGYING_RECOVERY_BASE=http://10.0.2.2:18775 --dart-define=LINE_PROBE=true
 flutter test --no-pub integration_test/line_removal_test.dart -d emulator-5554 --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775
 flutter test --no-pub integration_test/player_controls_test.dart -d emulator-5554 --dart-define=QINGYING_FIXTURE_BASE=http://10.0.2.2:18775 --dart-define=QINGYING_HLS_BASE=http://10.0.2.2:18776
+
+# Android 真机（并存包名模式，避免覆盖机内正式版；需先对目标设备配置 18769/18775/18776 reverse）
+$env:ORG_GRADLE_PROJECT_qingyingLayoutPreview = 'true'
+adb -s <device> reverse tcp:18769 tcp:18769
+adb -s <device> reverse tcp:18775 tcp:18775
+adb -s <device> reverse tcp:18776 tcp:18776
+flutter test --no-pub integration_test/line_probe_page_test.dart -d <device> --dart-define=LINE_PROBE=true --dart-define=PROBE_BASE=http://127.0.0.1:18775
+flutter test --no-pub integration_test/real_device_acceptance_suite.dart -d <device> --dart-define=LINE_PROBE=true --dart-define=QINGYING_FIXTURE_BASE=http://127.0.0.1:18775 --dart-define=QINGYING_RECOVERY_BASE=http://127.0.0.1:18775 --dart-define=QUALITY_BASE=http://127.0.0.1:18769
+# 单独排查真机 120 秒稳定性（已挂载 player.stream.log）
+flutter test --no-pub integration_test/line_probe_acceptance_test.dart -d <device> --dart-define=LINE_PROBE=true --dart-define=ACCEPT_CASE=stability --dart-define=QUALITY_BASE=http://127.0.0.1:18769
 ~~~

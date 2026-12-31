@@ -2,12 +2,19 @@
 
 > 本文是按时间倒序整理的发布与验收历史。当前发布版本、构建命令和限制以根目录 README 为准。Android 1.1.0.31–33 的签名连续性问题见 [`verification/ANDROID-SIGNING-INCIDENT-20261221.md`](../verification/ANDROID-SIGNING-INCIDENT-20261221.md)。
 
+## Android 1.1.0.43 与 Windows 1.1.0.38 发布基线（2026-12-31）
+
+- 发布提交：`a8ee5088fe56fc024df7096590decb9addcca2de`（标签 `qingying-v1.1.0-43` / `qingying-windows-v1.1.0-38`；功能提交 `febc66e`，验收集成测试提交 `315d3d5`）。补强新设备冷启动与弱网下的片单加载和封面重试，并新增统一网络报错类型分类与“我的 → 片源测速与诊断”一键脱敏诊断复制。
+- 验证：升版后 `flutter analyze --no-pub lib test integration_test` 无问题，`flutter test --no-pub` **389 项通过、2 项跳过**，`PUBLIC_BUILD=true` 公开空片源构建测试通过。
+- Android 正式包：`dist/release-43-38/qingying-1.1.0-43-release.apk`，108,574,022 字节，SHA-256 `a77f227890ccf284059e2f5161a2b5f312d8daefa43256ac754791b4f9ca2a89`；包名 `app.qingying.qingying`、versionCode `43`、versionName `1.1.0`、universal 三 ABI（`arm64-v8a` / `armeabi-v7a` / `x86_64`）；v2 签名通过且沿用固定 2026-10-23 证书 `9281b4df94ee2c487613c47da74b135542a6a5abc8496ac593abf2e455bcbbbd`；`zipalign -c -P 16 4` 通过；三个 ABI 的 `libapp.so` 本地混合片源参数 4/4 完整命中；GitHub Release id `504987090`，双资产 API 摘要核验一致。
+- Windows 正式包：`dist/release-43-38/Qingying-1.1.0-windows-x64-setup.exe`，29,038,971 字节，SHA-256 `7de6a10a4fa244706a15c11466895e3a9564eff4fac876f950757f91761acce6`；主程序与安装程序 `ProductVersion 1.1.0+38`、未代码签名；`data/app.so` 本地混合片源参数 4/4 完整命中；GitHub Release id `504988496`（Latest），三资产 API 摘要核验一致。
+
 ## Android 1.1.0.42 与 Windows 1.1.0.37 发布基线（2026-12-30）
 
 - 发布提交：`20e8959c9c9ab6fac213f45c27a59100488da82b`（标签 `qingying-v1.1.0-42` / `qingying-windows-v1.1.0-37`）。合并了可选播放线路探测及独家5候选恢复、收尾适配与盲审返修（`10578ca`、`d577c9b`、`bc4d255`）；编译期开关 `LINE_PROBE` 默认关闭。
 - Android 正式包：`dist/release-42-37/qingying-1.1.0-42-release.apk`，108,557,638 字节，SHA-256 `843b3038b32a6f0cb4a9b95312c9eb6bf70a77bee3795b2dc0da9b06b1a26d26`；versionCode `42`、沿用固定正式签名证书。
 - Windows 正式包：`dist/release-42-37/Qingying-1.1.0-windows-x64-setup.exe`，29,028,173 字节，SHA-256 `1141159aee08354271b9d12a66f041fac090342d8ee737a7642cc81e50f391eb`；versionCode `37`。
-- 线路探测实现范围、双端夹具测试结果与待真机签收项详见 [实施状态与验收记录](PLAYBACK_LINE_PROBE_STATUS.md) 及 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)。
+- 2026-12-30 续跑补测（基于 `231dedd`）：Windows 与 Android 模拟器完成画质联动回归（默认 + `LINE_PROBE=true`）、T01 贯穿、K02 45 秒 TTL 实机复验、120 秒持续稳定性（最大停滞 `526ms`/`544ms`，0 错误）与 L07 资源压力（10 进退 + 20 恢复，0 异常）；Windows 完成真实公网独家5脱敏抽查（5 片 / 4 样本：2 真解码通过，2 解析失败自动隐藏，同片对照正常）；Android 真机（Xiaomi `24129PN74C`，SM8750，Android 17 / API 37）完成并存包实测 **21/22 通过**（含直接抓帧 `frame=true`、释放 `7–52ms`、GPU 画质联动 6/6、恢复中心与跨源恢复 10/10、T01、K02、L07），仅 120 秒真机 HLS 稳定性在 `95.6s`/`112.1s` 出现 `libmpv` 位置回跳待抓日志定因。详见 [实施状态与验收记录](PLAYBACK_LINE_PROBE_STATUS.md) 及 [Windows 验收记录](../verification/LINE-PROBE-WINDOWS.md)。
 
 ## Android 1.1.0.39–41 与 Windows 1.1.0.34–36 发布摘要（2026-12-27–28）
 
